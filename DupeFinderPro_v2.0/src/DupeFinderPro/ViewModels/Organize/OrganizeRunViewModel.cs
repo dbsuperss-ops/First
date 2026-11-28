@@ -69,10 +69,11 @@ public sealed partial class OrganizeRunViewModel : ViewModelBase
             foreach (var r in _previewResults)
                 PreviewItems.Add(new ClassifyResultItemViewModel(r));
 
-            HasPreview = PreviewItems.Count > 0;
-            StatusText = PreviewItems.Count > 0
-                ? $"{PreviewItems.Count}개 파일이 분류될 예정입니다."
-                : "분류할 파일이 없습니다.";
+            var refused = _previewResults.Count(r => r.Problem is not null);
+            HasPreview = PreviewItems.Count > refused;
+            StatusText = PreviewItems.Count > refused
+                ? $"{PreviewItems.Count - refused}개 파일이 분류될 예정입니다." + (refused > 0 ? $" {refused}개는 옮기지 않습니다(이유는 목록에 표시)." : "")
+                : refused > 0 ? $"옮길 수 있는 파일이 없습니다. {refused}개는 옮기지 않습니다(이유는 목록에 표시)." : "분류할 파일이 없습니다.";
         }
         catch (OperationCanceledException) { StatusText = "미리보기가 취소되었습니다."; }
         catch { StatusText = "미리보기 중 오류가 발생했습니다."; }
@@ -93,15 +94,19 @@ public sealed partial class OrganizeRunViewModel : ViewModelBase
 
         try
         {
-            var total          = _previewResults.Count;
+            var total          = Math.Max(1, _previewResults.Count(r => r.Problem is null));
             var progressReport = new Progress<int>(p =>
             {
                 Progress   = (int)((double)p / total * 100);
                 StatusText = $"파일 정리 중… {p}/{total}";
             });
 
-            var count  = await _orchestrator.ExecuteAsync(_previewResults, scenario, progressReport, _cts.Token);
-            StatusText = $"완료: {count}개 파일이 정리되었습니다.";
+            var run    = await _orchestrator.ExecuteAsync(_previewResults, scenario, progressReport, _cts.Token);
+            StatusText = run.Failures.Count == 0
+                ? $"완료: {run.Moved}개 파일이 정리되었습니다."
+                : $"완료: {run.Moved}개 정리, {run.Failures.Count}개는 옮기지 않음 — " +
+                  string.Join(" / ", run.Failures.Take(3).Select(f => $"{Path.GetFileName(f.Path)}: {f.Reason}")) +
+                  (run.Failures.Count > 3 ? " …" : "");
             HasPreview = false;
             PreviewItems.Clear();
             _previewResults = [];

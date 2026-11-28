@@ -95,15 +95,20 @@
                                 <DataTemplate x:DataType="vm:ClassifyResultItemViewModel">
                                     <Border Padding="10 8" BorderThickness="0 0 0 1"
                                             BorderBrush="{StaticResource BorderBrush}">
-                                        <Grid ColumnDefinitions="*,Auto,*">
-                                            <TextBlock Text="{Binding SourceFileName}"
-                                                       Classes="muted" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="1" Text=" → "
-                                                       Foreground="{StaticResource AccentTealBrush}"
-                                                       Margin="8 0"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding TargetFolder}"
-                                                       Classes="muted" TextTrimming="CharacterEllipsis"/>
-                                        </Grid>
+                                        <StackPanel Spacing="2">
+                                            <Grid ColumnDefinitions="*,Auto,*">
+                                                <TextBlock Text="{Binding FileName}"
+                                                           Classes="muted" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1" Text=" → "
+                                                           Foreground="{StaticResource AccentTealBrush}"
+                                                           Margin="8 0"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding TargetPath}"
+                                                           Classes="muted" TextTrimming="CharacterEllipsis"/>
+                                            </Grid>
+                                            <TextBlock Text="{Binding Problem}" FontSize="12" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource StatusOrangeBrush}"
+                                                       IsVisible="{Binding HasProblem}"/>
+                                        </StackPanel>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

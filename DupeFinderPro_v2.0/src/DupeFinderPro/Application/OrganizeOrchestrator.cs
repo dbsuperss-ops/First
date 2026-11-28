@@ -20,7 +20,7 @@ public sealed class OrganizeOrchestrator
         => _classify.PreviewAsync(scenario, ct);
 
     /// <summary>중복 정리·폴더 감시와 겹치지 않게 차례를 기다린 뒤 실행한다.</summary>
-    public async Task<int> ExecuteAsync(IReadOnlyList<ClassifyResult> results, Scenario scenario,
+    public async Task<OrganizeRunResult> ExecuteAsync(IReadOnlyList<ClassifyResult> results, Scenario scenario,
         IProgress<int>? progress = null, CancellationToken ct = default)
     {
         using var turn = await _gate.EnterAsync(ct);

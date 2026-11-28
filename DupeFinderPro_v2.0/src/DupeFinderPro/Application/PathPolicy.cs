@@ -67,16 +67,20 @@ public sealed class PathPolicy
         (_referencePaths, _referenceIds) = Folders(options.ReferenceFolders ?? [], identityOf);
     }
 
+    /// <summary>child가 parent 자신이거나 그 하위인지(폴더 경계로 비교: C:\T 기준에 C:\T2는 아니다).</summary>
+    public static bool IsUnder(string child, string parent)
+    {
+        var c = Normalize(child);
+        var p = Normalize(parent);
+        return string.Equals(c, p, StringComparison.OrdinalIgnoreCase) ||
+               c.StartsWith(p.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>검색 폴더가 모두 기준 폴더 안에 있으면 처리할 수 있는 파일이 없다. 그런 검사는 시작하지 않는다.</summary>
     public static bool AllInsideReference(IReadOnlyList<string> searchFolders, IReadOnlyList<string> referenceFolders)
     {
-        var references = referenceFolders.Where(p => !string.IsNullOrWhiteSpace(p)).Select(Normalize).ToList();
-        return searchFolders.All(folder =>
-        {
-            var f = Normalize(folder);
-            return references.Any(r => string.Equals(f, r, StringComparison.OrdinalIgnoreCase) ||
-                                       f.StartsWith(r.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
-        });
+        var references = referenceFolders.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        return searchFolders.All(folder => references.Any(r => IsUnder(folder, r)));
     }
 
     /// <summary>파일의 분류. 폴더 규칙이 먼저이고, 그다음 파일 자체의 숨김·시스템 속성을 본다(기준·임시 폴더 안이어도 뺀다).</summary>

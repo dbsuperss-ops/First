@@ -11,6 +11,9 @@ public sealed class ClassifyResultItemViewModel : ViewModelBase
     public string RuleName { get; }
     public long FileSize { get; }
     public string FileSizeText { get; }
+    /// <summary>옮기지 않는 이유. 없으면 빈 문자열.</summary>
+    public string Problem { get; }
+    public bool HasProblem => Problem.Length > 0;
 
     public ClassifyResultItemViewModel(ClassifyResult result)
     {
@@ -20,6 +23,7 @@ public sealed class ClassifyResultItemViewModel : ViewModelBase
         RuleName = result.RuleName;
         FileSize = result.FileSize;
         FileSizeText = FormatSize(result.FileSize);
+        Problem = result.Problem ?? string.Empty;
     }
 
     private static string FormatSize(long bytes) =>
