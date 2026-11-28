@@ -26,12 +26,27 @@ public sealed class CleanupOrchestrator
         _log = log;
     }
 
+    /// <summary>
+    /// 실행하기 전에 동의한 계획들을 한 배치로 저장하고 배치 ID를 돌려준다. 앱이 중간에 꺼져도 무엇을 하려 했는지 남는다.
+    /// 저장하지 못하면 예외가 나고, 호출부는 실행하지 않는다.
+    /// </summary>
+    public IReadOnlyList<GroupPlan> BeginBatch(IReadOnlyList<GroupPlan> plans)
+    {
+        var batchId = Guid.NewGuid();
+        var stamped = plans.Select(p => p with { BatchId = batchId }).ToList();
+        _log.BeginBatch(batchId, stamped);
+        return stamped;
+    }
+
+    /// <summary>계획만 있고 결과가 덜 기록된 배치.</summary>
+    public IReadOnlyList<UnfinishedBatch> FindUnfinishedBatches() => _log.FindUnfinished();
+
     /// <summary>계획의 작업마다 결과를 하나씩 돌려주고 작업 기록에 남긴다. 취소되면 남은 작업은 "취소됨"이다.</summary>
     public async Task<IReadOnlyList<ActionResult>> ExecuteAsync(GroupPlan plan, CancellationToken ct = default)
     {
         var results = await RunAsync(plan, ct);
         return results
-            .Select(r => Record(r, plan.Actions.FirstOrDefault(a => a.File == r.File)?.Action.ToString() ?? "Unknown", plan.ContentHash))
+            .Select(r => Record(r, plan.Actions.FirstOrDefault(a => a.File == r.File)?.Action.ToString() ?? "Unknown", plan.ContentHash, plan.BatchId))
             .ToList();
     }
 
@@ -56,16 +71,18 @@ public sealed class CleanupOrchestrator
         {
             result = new(original, ActionOutcome.Failed, $"실패: {ex.Message}");
         }
-        return Record(result, "Restore", contentHash);
+        return Record(result, "Restore", contentHash, null);
     }
 
     /// <summary>작업 기록에 남긴다. 기록하지 못해도 이미 한 작업은 되돌리지 않고, 결과 문구에 알린다.</summary>
-    private ActionResult Record(ActionResult result, string action, string contentHash)
+    private ActionResult Record(ActionResult result, string action, string contentHash, Guid? batchId)
     {
         try
         {
             _log.Record(new CleanupLogEntry(DateTime.Now, action, result.File.FullPath, result.NewPath, contentHash,
-                result.Outcome.ToString(), result.Message, result.SurvivorPath));
+                result.Outcome.ToString(), result.Message, result.SurvivorPath,
+                Schema: 2, BatchId: batchId is { } b && b != Guid.Empty ? b : null, SizeBytes: result.File.SizeBytes,
+                SurvivorId: result.SurvivorId));
             return result;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -140,7 +157,7 @@ public sealed class CleanupOrchestrator
                     : removal.Action == FileAction.Delete
                         ? await DeleteAsync(removal, plan.ContentHash, ct)
                         : await TransferAsync(removal, plan, quarantine: true, ct);
-                results.Add(result with { SurvivorPath = survivorPath });
+                results.Add(result with { SurvivorPath = survivorPath, SurvivorId = keeper.Identity });
             }
         }
 

@@ -180,7 +180,16 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
             return;
 
         file.SelectedAction = action;
-        var plan = Plan([(file, action)], file.QuarantinePath, file.MoveToPath)!;
+        GroupPlan plan;
+        try
+        {
+            plan = _cleanup.BeginBatch([Plan([(file, action)], file.QuarantinePath, file.MoveToPath)!])[0];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            file.StatusMessage = $"작업 계획을 저장하지 못해 실행하지 않음: {ex.Message}";
+            return;
+        }
         await ExecuteAsync(plan, CancellationToken.None);
         if (action == FileAction.Delete && file.Outcome == ActionOutcome.Held)
             file.SelectedAction = FileAction.Keep;

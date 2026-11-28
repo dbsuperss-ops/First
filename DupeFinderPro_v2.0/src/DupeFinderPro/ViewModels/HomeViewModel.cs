@@ -7,6 +7,7 @@ namespace DupeFinderPro.ViewModels;
 public sealed partial class HomeViewModel : ViewModelBase
 {
     private readonly HomeStatsService _statsService;
+    private readonly CleanupOrchestrator _cleanup;
 
     // ── Navigation events wired by MainWindowViewModel ───────────────────
     public event Action? NavigateToScenarios;
@@ -27,10 +28,34 @@ public sealed partial class HomeViewModel : ViewModelBase
     [ObservableProperty] private int    _totalScansRun;
     [ObservableProperty] private string _lastScanTime         = "없음";
 
-    public HomeViewModel(HomeStatsService statsService)
+    // ── 끝나지 않은 정리 작업 ─────────────────────────────────────────────
+    [ObservableProperty] private bool   _hasUnfinishedBatches;
+    [ObservableProperty] private string _unfinishedBatchSummary = string.Empty;
+
+    public HomeViewModel(HomeStatsService statsService, CleanupOrchestrator cleanup)
     {
         _statsService = statsService;
+        _cleanup = cleanup;
         Refresh();
+        ShowUnfinishedBatches();
+    }
+
+    /// <summary>계획만 저장되고 결과가 덜 기록된 정리 작업을 알린다. 기록을 읽지 못해도 앱 시작은 막지 않는다.</summary>
+    private void ShowUnfinishedBatches()
+    {
+        try
+        {
+            var batches = _cleanup.FindUnfinishedBatches();
+            HasUnfinishedBatches = batches.Count > 0;
+            UnfinishedBatchSummary = "끝나지 않은 정리 작업이 있습니다(실행 중 앱이 꺼졌을 수 있음). " +
+                string.Join(" / ", batches.Select(b =>
+                    $"{b.Started:yyyy-MM-dd HH:mm}: 계획 {b.Planned}개 중 기록 {b.Recorded}개, 기록 없는 파일 중 원래 자리에 있는 것 {b.StillPresent}개"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            HasUnfinishedBatches = true;
+            UnfinishedBatchSummary = $"정리 작업 기록을 읽지 못했습니다: {ex.Message}";
+        }
     }
 
     public void Refresh()

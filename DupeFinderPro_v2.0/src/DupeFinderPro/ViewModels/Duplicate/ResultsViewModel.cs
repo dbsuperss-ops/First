@@ -357,16 +357,32 @@ public sealed partial class ResultsViewModel : ViewModelBase
         IsApplying = true;
         try
         {
-            var plans = Groups
+            var planned = Groups
                 .Select(g => (Group: g, Plan: planFor(g)))
                 .Where(x => x.Plan is not null)
                 .Select(x => (x.Group, Plan: x.Plan!))
                 .ToList();
 
-            var deleteCount = plans.Sum(x => x.Plan.Actions.Count(a => a.Action == FileAction.Delete));
+            var deleteCount = planned.Sum(x => x.Plan.Actions.Count(a => a.Action == FileAction.Delete));
             if (deleteCount > 0 &&
                 (ConfirmDeleteAsync is null || !await ConfirmDeleteAsync(deleteCount)))
                 return;
+            if (planned.Count == 0)
+                return;
+
+            // 동의한 계획을 실행 전에 저장한다. 저장하지 못하면 실행하지 않는다.
+            IReadOnlyList<GroupPlan> stamped;
+            try
+            {
+                stamped = _cleanup.BeginBatch(planned.Select(x => x.Plan).ToList());
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                HasScanError = true;
+                ErrorMessage = $"작업 계획을 저장하지 못해 실행하지 않았습니다: {ex.Message}";
+                return;
+            }
+            var plans = planned.Select((x, i) => (x.Group, Plan: stamped[i])).ToList();
 
             if (showPlan)
                 foreach (var (group, plan) in plans)

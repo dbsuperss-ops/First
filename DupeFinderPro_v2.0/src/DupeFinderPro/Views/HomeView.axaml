@@ -13,6 +13,12 @@
                 <TextBlock Classes="muted" Text="파일 분류 현황 및 중복 탐지 요약을 확인합니다."/>
             </StackPanel>
 
+            <!-- ── 끝나지 않은 정리 작업(실행 중 앱이 꺼진 경우) ── -->
+            <Border Classes="card" IsVisible="{Binding HasUnfinishedBatches}">
+                <TextBlock Foreground="{StaticResource StatusOrangeBrush}" TextWrapping="Wrap"
+                           Text="{Binding UnfinishedBatchSummary}"/>
+            </Border>
+
             <!-- ══════════ 파일 분류 섹션 ══════════ -->
             <StackPanel Spacing="16">
                 <Grid ColumnDefinitions="*,Auto">

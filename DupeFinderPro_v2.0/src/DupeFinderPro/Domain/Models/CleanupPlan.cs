@@ -12,15 +12,20 @@ public enum ActionOutcome { None, Succeeded, Failed, Skipped, Held, Cancelled }
 /// <param name="Candidates">남는 사본 후보: 지금 위치에 있는 그룹의 파일(이전에 옮긴 파일은 옮긴 위치).</param>
 /// <param name="Actions">실행할 작업. 유지(Keep)는 넣지 않는다.</param>
 /// <param name="QuarantineFolder">격리 폴더. 이동 목적지가 이 폴더면 거부한다.</param>
+/// <param name="BatchId">이 계획이 속한 배치(한 번의 동의). 작업 기록과 저장한 계획을 잇는다.</param>
 public sealed record GroupPlan(
     string ContentHash,
     IReadOnlyList<FileEntry> Candidates,
     IReadOnlyList<PlannedAction> Actions,
-    string QuarantineFolder);
+    string QuarantineFolder,
+    Guid BatchId = default);
 
 /// <param name="Destination">이동(MoveToFolder)일 때의 목적지 폴더. 그 밖에는 무시한다.</param>
 public sealed record PlannedAction(FileEntry File, FileAction Action, string Destination);
 
 /// <param name="NewPath">이동·격리에 성공했을 때 파일의 실제 위치.</param>
 /// <param name="SurvivorPath">삭제·격리하는 동안 잠가 둔 남는 사본.</param>
-public sealed record ActionResult(FileEntry File, ActionOutcome Outcome, string Message, string? NewPath = null, string? SurvivorPath = null);
+/// <param name="SurvivorId">그 사본의 실제 파일 ID.</param>
+public sealed record ActionResult(
+    FileEntry File, ActionOutcome Outcome, string Message, string? NewPath = null,
+    string? SurvivorPath = null, FileIdentity? SurvivorId = null);

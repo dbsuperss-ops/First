@@ -6,6 +6,7 @@ using DupeFinderPro.ViewModels.Duplicate;
 using DupeFinderPro.Infrastructure.Detection;
 using DupeFinderPro.Infrastructure.Hashing;
 using DupeFinderPro.Infrastructure.FileSystem;
+using DupeFinderPro.Infrastructure.Storage;
 
 // 실제 Windows 환경 검사(subst·매핑 드라이브·UNC·대용량)는 따로 실행한다: dotnet run -- --env
 if (args.Contains("--env"))
@@ -192,6 +193,39 @@ try
     await Delete(s.Vm, 0);
     Check($"S3-4 the copy kept open during a delete is the recommended file ({log.Entries.LastOrDefault()?.SurvivorPath})",
         log.Entries.LastOrDefault()?.SurvivorPath == s.Copies[2].FullPath);
+
+    // ── 작업 기록 v2(S4) ─────────────────────────────────────────────────
+    s = Setup("log-v2", 3, true, keep: 1);
+    var batchesBefore = log.Batches.Count;
+    await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
+    {
+        var mine = log.Entries.Where(e => e.OriginalPath.Contains("log-v2-")).ToList();
+        var batch = log.Batches.Skip(batchesBefore).FirstOrDefault();
+        Check($"S4-1 log lines carry schema 2, batch, size and the surviving copy ({string.Join(" | ", mine.Select(e => $"{e.Schema},{e.SizeBytes},{Path.GetFileName(e.SurvivorPath)},{e.SurvivorId is not null}"))})",
+            mine.Count == 2 && mine.All(e => e.Schema == 2 && e.BatchId == batch.BatchId && e.SizeBytes == 50 &&
+                                              e.SurvivorPath == s.Copies[1].FullPath && e.SurvivorId is not null));
+        Check($"S4-3 the agreed plan is saved before anything runs (actions={batch.Actions}, entries before={batch.EntriesBefore})",
+            batch.BatchId != Guid.Empty && batch.Actions == 2 && log.Entries.Take(batch.EntriesBefore).All(e => !e.OriginalPath.Contains("log-v2-")));
+    }
+    {
+        var journalDir = Path.Combine(dir, "journal");
+        var journal = new JsonlCleanupLog(Path.Combine(journalDir, "cleanup-log.jsonl"));
+        Directory.CreateDirectory(journalDir);
+        File.WriteAllText(Path.Combine(journalDir, "cleanup-log.jsonl"),
+            "{\"Time\":\"2026-11-26T17:32:44+09:00\",\"Action\":\"Delete\",\"OriginalPath\":\"C:\\\\old.bin\",\"NewPath\":null,\"ContentHash\":\"AA\",\"Outcome\":\"Succeeded\",\"Message\":\"완료\"}" + Environment.NewLine);
+        var unfinishedFiles = new[] { Make("journal-0.bin", 50, 12), Make("journal-1.bin", 50, 12) };
+        var batchId = Guid.NewGuid();
+        journal.BeginBatch(batchId, [new GroupPlan(HashOf(unfinishedFiles[0].FullPath), unfinishedFiles,
+            unfinishedFiles.Select(f => new PlannedAction(f, FileAction.Delete, "")).ToList(), "", batchId)]);
+        journal.Record(new CleanupLogEntry(DateTime.Now, "Delete", unfinishedFiles[0].FullPath, null, "AA", "Held", "보류",
+            Schema: 2, BatchId: batchId));
+        var all = journal.ReadAll();
+        Check($"S4-2 old (v1) and new (v2) lines are both read ({string.Join(",", all.Select(e => e.Schema))})",
+            all.Count == 2 && all[0].Schema == 1 && all[1].Schema == 2 && all[1].BatchId == batchId);
+        var unfinished = journal.FindUnfinished();
+        Check($"S4-4 a batch with a saved plan but only some results is found as unfinished ({string.Join(",", unfinished.Select(u => $"{u.Planned}/{u.Recorded}/{u.StillPresent}"))})",
+            unfinished.Count == 1 && unfinished[0].BatchId == batchId && unfinished[0].Planned == 2 && unfinished[0].Recorded == 1 && unfinished[0].StillPresent == 1);
+    }
 
     // ── 검색 폴더 겹침 ─────────────────────────────────────────────────
     var root = Path.Combine(dir, "scan");
@@ -619,7 +653,13 @@ static string? OtherVolumeDir(string dir)
 sealed class MemoryLog : ICleanupLog
 {
     public List<CleanupLogEntry> Entries { get; } = [];
+    public List<(Guid BatchId, int Actions, int EntriesBefore)> Batches { get; } = [];
     public void Record(CleanupLogEntry entry) { lock (Entries) Entries.Add(entry); }
+    public void BeginBatch(Guid batchId, IReadOnlyList<GroupPlan> plans)
+    {
+        lock (Entries) Batches.Add((batchId, plans.Sum(p => p.Actions.Count), Entries.Count));
+    }
+    public IReadOnlyList<UnfinishedBatch> FindUnfinished() => [];
 }
 
 /// <summary>휴지통 대신 임시 폴더의 파일을 바로 지운다. 이동·격리·되돌리기는 실제 구현을 쓴다.</summary>
