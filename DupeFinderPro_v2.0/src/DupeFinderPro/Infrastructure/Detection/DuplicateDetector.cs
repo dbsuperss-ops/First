@@ -8,11 +8,14 @@ public sealed class DuplicateDetector : IDuplicateDetector
 {
     private readonly IHashingService _hasher;
     private readonly IAutoSelectStrategy _autoSelect;
+    private readonly Func<string, int> _parallelismFor;
 
-    public DuplicateDetector(IHashingService hasher, IAutoSelectStrategy autoSelect)
+    /// <param name="parallelismFor">볼륨(드라이브 루트·네트워크 공유)마다 동시에 읽을 파일 수. 기본은 장치 종류에 따라 정한다.</param>
+    public DuplicateDetector(IHashingService hasher, IAutoSelectStrategy autoSelect, Func<string, int>? parallelismFor = null)
     {
         _hasher = hasher;
         _autoSelect = autoSelect;
+        _parallelismFor = parallelismFor ?? DeviceProfile.ParallelismFor;
     }
 
     public async Task<DetectionResult> DetectAsync(
@@ -26,12 +29,13 @@ public sealed class DuplicateDetector : IDuplicateDetector
         // Step 1b: 경로가 달라도 실제 파일이 같으면(정션·매핑 드라이브·UNC·하드 링크) 한 항목만 남긴다.
         // 둘 다 남기면 하나뿐인 파일이 자기 자신의 중복이 되어 삭제될 수 있다.
         // ID를 읽지 못한 파일은 다른 파일과 같은지 알 수 없으므로 비교하지 않는다.
-        var identified = await Task.Run(() => sameSize
-            .AsParallel().AsOrdered()
-            .WithDegreeOfParallelism(4)
-            .WithCancellation(ct)
-            .Select(f => f with { Identity = FileIdentityReader.TryGet(f.FullPath) })
-            .ToList(), ct);
+        var identifiedArray = new FileEntry[sameSize.Count];
+        await ForEachByVolumeAsync(sameSize, (f, i) =>
+        {
+            identifiedArray[i] = f with { Identity = FileIdentityReader.TryGet(f.FullPath) };
+            return ValueTask.CompletedTask;
+        }, ct);
+        var identified = identifiedArray.ToList();
 
         var skipped = identified.Where(f => f.Identity is null).ToList();
         var aliases = new List<FileEntry>();
@@ -107,7 +111,19 @@ public sealed class DuplicateDetector : IDuplicateDetector
             .ToList();
 
     /// <summary>해시를 계산해 채운 항목을 돌려준다. 읽지 못한 파일은 그대로 돌려주므로 호출부가 해시 없음으로 걸러낸다.</summary>
-    private static async Task<List<FileEntry>> ComputeHashesAsync(
+    /// <summary>
+    /// 볼륨마다 장치에 맞는 병렬도로 처리하고, 서로 다른 볼륨은 함께 처리한다.
+    /// 2026-11-28 이전에는 장치와 상관없이 4로 고정이었다(fclones 측정: SSD는 스레드가 많을수록, HDD는 하나일 때 빠르다).
+    /// </summary>
+    private Task ForEachByVolumeAsync(IReadOnlyList<FileEntry> files, Func<FileEntry, int, ValueTask> body, CancellationToken ct) =>
+        Task.WhenAll(files
+            .Select((f, i) => (File: f, Index: i))
+            .GroupBy(x => DeviceProfile.VolumeKey(x.File.FullPath), StringComparer.OrdinalIgnoreCase)
+            .Select(volume => Parallel.ForEachAsync(volume,
+                new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, _parallelismFor(volume.Key)), CancellationToken = ct },
+                (x, _) => body(x.File, x.Index))));
+
+    private async Task<List<FileEntry>> ComputeHashesAsync(
         List<FileEntry> files,
         Func<FileEntry, Task<FileEntry>> hash,
         ScanPhase phase,
@@ -118,33 +134,23 @@ public sealed class DuplicateDetector : IDuplicateDetector
         var results = new FileEntry[files.Count];
         var processed = 0;
 
-        await Parallel.ForEachAsync(
-            files.Select((f, i) => (f, i)),
-            new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
-            async (item, _) =>
+        await ForEachByVolumeAsync(files, async (f, i) =>
+        {
+            try
             {
-                try
-                {
-                    if (IsCloudOnlyFile(item.f.FullPath))
-                    {
-                        results[item.i] = item.f;
-                    }
-                    else
-                    {
-                        results[item.i] = await hash(item.f);
-                    }
-                }
-                catch (Exception ex) when (FileScanner.IsFileAccessError(ex))
-                {
-                    // 해시가 없는 항목은 호출부에서 비교 대상에서 빼고 SkippedFiles로 보고한다.
-                    // 그 밖의 예외는 버그일 수 있으므로 삼키지 않고 스캔 실패로 드러낸다.
-                    results[item.i] = item.f;
-                }
+                results[i] = IsCloudOnlyFile(f.FullPath) ? f : await hash(f);
+            }
+            catch (Exception ex) when (FileScanner.IsFileAccessError(ex))
+            {
+                // 해시가 없는 항목은 호출부에서 비교 대상에서 빼고 SkippedFiles로 보고한다.
+                // 그 밖의 예외는 버그일 수 있으므로 삼키지 않고 스캔 실패로 드러낸다.
+                results[i] = f;
+            }
 
-                var current = Interlocked.Increment(ref processed);
-                if (current % 50 == 0)
-                    progress.Report(new ScanProgress(phase, current, total, 0, item.f.FullPath));
-            });
+            var current = Interlocked.Increment(ref processed);
+            if (current % 50 == 0)
+                progress.Report(new ScanProgress(phase, current, total, 0, f.FullPath));
+        }, ct);
 
         return results.ToList();
     }

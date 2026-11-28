@@ -14,7 +14,7 @@ if (args.Contains("--env"))
 // 탐지 성능 측정: dotnet run -- --perf
 // 디스크 읽기 성능 측정(C단계): dotnet run -- --perf-io
 if (args.Contains("--perf-io"))
-    return await IoPerfChecks.RunAsync();
+    return await IoPerfChecks.RunAsync(args.SkipWhile(a => a != "--degree").Skip(1).Select(int.Parse).Cast<int?>().FirstOrDefault());
 if (args.Contains("--perf"))
     return await PerfChecks.RunAsync();
 
@@ -748,6 +748,14 @@ try
         Check("cancellation propagates", false);
     }
     catch (OperationCanceledException) { Check("cancellation propagates", true); }
+
+    // ── 장치 판정(S11-2): 로컬 디스크는 SSD·HDD로, 네트워크 경로는 네트워크로 알아본다 ──
+    {
+        var localKind = DeviceProfile.KindOf(dir);
+        var uncKind = DeviceProfile.KindOf($@"\\localhost\{dir[0]}${dir[2..]}");
+        Check($"S11-2 device kinds: local={localKind} ({DeviceProfile.ParallelismFor(dir)} at once), network path={uncKind}",
+            localKind is DeviceKind.Ssd or DeviceKind.Hdd && uncKind == DeviceKind.Network);
+    }
 
     await OrganizeChecks.RunAsync(dir, Check);
 }

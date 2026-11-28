@@ -18,9 +18,11 @@ static class IoPerfChecks
 {
     private const string Root = @"F:\dfp-test\io-perf";
 
-    public static async Task<int> RunAsync()
+    /// <param name="degree">주면 모든 볼륨을 이 병렬도로 잰다(비교용). 없으면 장치 종류에 따른 기본값.</param>
+    public static async Task<int> RunAsync(int? degree = null)
     {
         var failures = 0;
+        Console.WriteLine($"IO parallelism: {(degree is { } d ? d.ToString() : $"device default (local={DeviceProfile.KindOf(Root)}:{DeviceProfile.ParallelismFor(Root)})")}");
         Prepare();
         var targets = new List<(string Label, string Path)> { ("local", Root) };
         var unc = $@"\\localhost\{Root[0]}${Root[2..]}";
@@ -39,7 +41,7 @@ static class IoPerfChecks
                     var scan = await new FileScanner().ScanAsync(
                         ScanFilter.Empty with { IncludePaths = [folder], ExcludeSystemFiles = false }, new Progress<ScanProgress>());
                     var scanMs = sw.ElapsedMilliseconds;
-                    var (groups, skipped, _) = await new DuplicateDetector(hasher, new KeeperRanker())
+                    var (groups, skipped, _) = await new DuplicateDetector(hasher, new KeeperRanker(), degree is { } n ? _ => n : null)
                         .DetectAsync(scan.Files, new Progress<ScanProgress>());
                     var totalMs = sw.ElapsedMilliseconds;
                     Console.WriteLine($"IO {label}/{set.Item1} run {run}: files={scan.Files.Count} groups={groups.Count} skipped={skipped.Count} " +
