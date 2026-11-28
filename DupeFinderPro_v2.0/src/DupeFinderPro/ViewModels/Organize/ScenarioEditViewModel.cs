@@ -30,6 +30,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
 
     // ── Schedule ─────────────────────────────────────────────────────────
     [ObservableProperty] private bool _isScheduled;
+    [ObservableProperty] private bool _allowAutoRun;
     [ObservableProperty] private string _scheduleTime = "09:00";
 
     public ObservableCollection<string>              ScheduleDays { get; } = [];
@@ -85,7 +86,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             id, Name.Trim(), IsActive, SourceFolder.Trim(), TargetFolder.Trim(),
             IncludeSubfolders, ExcludeSystemFiles, CleanupEmptyFolders, ConflictMode,
             Rules.Select(r => r.ToModel()).ToList(),
-            IsScheduled, ScheduleTime, [.. ScheduleDays]);
+            IsScheduled, ScheduleTime, [.. ScheduleDays], AllowAutoRun);
 
         var all = _repo.GetAll().ToList();
         var idx = all.FindIndex(s => s.Id == id);
@@ -130,6 +131,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             CleanupEmptyFolders = false;
             ConflictMode       = ConflictMode.Rename;
             IsScheduled        = false;
+        AllowAutoRun       = false;
             ScheduleTime       = "09:00";
         }
         else
@@ -144,6 +146,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             CleanupEmptyFolders = scenario.CleanupEmptyFolders;
             ConflictMode        = scenario.ConflictMode;
             IsScheduled         = scenario.IsScheduled;
+        AllowAutoRun        = scenario.AllowAutoRun;
             ScheduleTime        = scenario.ScheduleTime;
             foreach (var day  in scenario.ScheduleDays) ScheduleDays.Add(day);
             foreach (var rule in scenario.Rules)        Rules.Add(new ClassifyRuleViewModel(rule));

@@ -17,8 +17,8 @@ static class OrganizeChecks
             var gate = new OperationGate();
             using var watchStaging = Staging(dir, "org-staging-watch");
             var classify = new ClassifyService(new MemoryOrganizeLog(), new MemoryClassifyRecords(), watchStaging);
-            using var watcher = new WatcherService(classify, gate);
-            var scenario = Scenario("watch", source, target);
+            using var watcher = new WatcherService(classify, gate, Path.Combine(dir, "org-watch-journal.jsonl"));
+            var scenario = Scenario("watch", source, target) with { AllowAutoRun = true };
             var held = await gate.EnterAsync();
             watcher.Start(scenario);
             var file = Path.Combine(source, "a.txt");
@@ -33,6 +33,7 @@ static class OrganizeChecks
 
         await OverwriteAsync(dir, check);
         await GuardsAsync(dir, check);
+        await AutoRunAsync(dir, check);
     }
 
     /// <summary>B2: 덮어쓰기는 기존 파일을 보관함에 먼저 옮기고, 같은 일괄 안의 이름 충돌은 덮어쓰지 않는다.</summary>
@@ -138,6 +139,49 @@ static class OrganizeChecks
             run3 = await classify.ExecuteAsync(p3, normal);
         check($"S9-5 a file that fails to move is reported with a reason (moved={run3.Moved}, failures={string.Join(" | ", run3.Failures.Select(f => $"{Path.GetFileName(f.Path)}: {f.Reason}"))})",
             run3.Moved == 0 && run3.Failures.Count == 1 && run3.Failures[0].Path == locked && !string.IsNullOrWhiteSpace(run3.Failures[0].Reason));
+    }
+
+    /// <summary>B4: 자동 실행을 허용하지 않은 시나리오는 감시가 파일을 옮기지 않고 기록만 남긴다. 감시 실패도 기록한다.</summary>
+    public static async Task AutoRunAsync(string dir, Action<string, bool> check)
+    {
+        using var staging = Staging(dir, "org-staging-auto");
+        var classify = new ClassifyService(new MemoryOrganizeLog(), new MemoryClassifyRecords(), staging);
+        var journal = Path.Combine(dir, "org-auto-journal.jsonl");
+        using var watcher = new WatcherService(classify, new OperationGate(), journal);
+        string? alert = null;
+        watcher.Problem += m => alert = m;
+
+        var src = Path.Combine(dir, "org-auto-src");
+        var dst = Path.Combine(dir, "org-auto-dst");
+        Directory.CreateDirectory(src);
+        var off = Scenario("auto-off", src, dst);
+        watcher.Start(off);
+        var file = Path.Combine(src, "a.txt");
+        File.WriteAllText(file, "stay");
+        var noted = await WaitUntilAsync(() => File.Exists(journal) && Lines(journal).Any(l => l.Contains("a.txt")), TimeSpan.FromSeconds(10));
+        check($"S10-1 with auto-run off the watcher only records the file (moved={!File.Exists(file)}, noted={noted})",
+            File.Exists(file) && noted && Lines(journal).Any(l => l.Contains("auto-off") && l.Contains("자동 실행")));
+        watcher.Stop(off.Id);
+
+        var repo = Path.Combine(dir, "org-auto-repo");
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        var src2 = Path.Combine(dir, "org-auto-src2");
+        Directory.CreateDirectory(src2);
+        var bad = Scenario("auto-bad", src2, Path.Combine(repo, "inbox")) with { AllowAutoRun = true };
+        watcher.Start(bad);
+        var file2 = Path.Combine(src2, "b.txt");
+        File.WriteAllText(file2, "refused");
+        var failed = await WaitUntilAsync(() => File.Exists(journal) && Lines(journal).Any(l => l.Contains("b.txt")), TimeSpan.FromSeconds(10));
+        check($"S10-2 a watcher failure is written to the journal and raised to the app (logged={failed}, alert={alert})",
+            failed && File.Exists(file2) && alert is not null && alert.Contains("b.txt"));
+        watcher.Stop(bad.Id);
+    }
+
+    private static string[] Lines(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
     public static StagingStore Staging(string dir, string name)

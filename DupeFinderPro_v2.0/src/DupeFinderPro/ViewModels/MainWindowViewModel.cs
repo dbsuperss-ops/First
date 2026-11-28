@@ -1,5 +1,7 @@
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.ViewModels.Duplicate;
 using DupeFinderPro.ViewModels.Organize;
 
@@ -40,6 +42,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private AppPage      _activePage = AppPage.Home;
     [ObservableProperty] private ViewModelBase _currentView;
 
+    /// <summary>창 위쪽 알림(폴더 감시 실패, 자동 실행이 꺼진 감시 시나리오).</summary>
+    [ObservableProperty] private string _alert = string.Empty;
+    public bool HasAlert => Alert.Length > 0;
+    partial void OnAlertChanged(string value) => OnPropertyChanged(nameof(HasAlert));
+
+    [RelayCommand] private void DismissAlert() => Alert = string.Empty;
+
     public MainWindowViewModel(
         HomeViewModel              homeVm,
         ScenarioListViewModel      scenarioListVm,
@@ -50,7 +59,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         DuplicateScanViewModel     duplicateScanVm,
         ResultsViewModel           resultsVm,
         ScanHistoryViewModel       historyVm,
-        StagingViewModel           stagingVm)
+        StagingViewModel           stagingVm,
+        IWatcherService            watcher,
+        IScenarioRepository        scenarios)
     {
         _homeVm          = homeVm;
         _scenarioListVm  = scenarioListVm;
@@ -63,6 +74,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _historyVm       = historyVm;
         _stagingVm       = stagingVm;
         _currentView     = homeVm;
+
+        // 폴더 감시 실패는 백그라운드에서 온다. 화면 스레드로 넘겨 창 위쪽에 보인다.
+        watcher.Problem += message => Dispatcher.UIThread.Post(() => Alert = message);
+        // 이전 버전의 감시 시나리오는 자동 실행이 꺼진 상태로 읽힌다. 한 번 알린다.
+        if (scenarios.GetAll().Any(s => s.IsActive && !s.AllowAutoRun))
+            _alert = "켜져 있는 파일 분류 시나리오의 자동 실행이 꺼져 있습니다. 폴더 감시는 새 파일을 옮기지 않고 기록만 남깁니다. " +
+                     "자동으로 옮기려면 시나리오 편집에서 \"자동 실행\"을 허용하세요.";
 
         // Home → 파일 분류 네비게이션
         _homeVm.NavigateToScenarios += () => NavigateTo(AppPage.ScenarioList);

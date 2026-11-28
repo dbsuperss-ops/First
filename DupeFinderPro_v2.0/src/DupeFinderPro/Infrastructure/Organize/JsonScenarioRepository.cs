@@ -86,6 +86,7 @@ public sealed class JsonScenarioRepository : IScenarioRepository
         public bool IsScheduled { get; set; }
         public string ScheduleTime { get; set; } = "09:00";
         public List<string> ScheduleDays { get; set; } = [];
+        public bool AllowAutoRun { get; set; }
     }
 
     private sealed class ClassifyRuleDto
@@ -114,7 +115,7 @@ public sealed class JsonScenarioRepository : IScenarioRepository
             r.RuleName,
             r.Conditions.Select(c => new FileCondition(c.Type, c.Operator, c.Value, c.Unit)).ToList(),
             r.Logic, r.TargetPath, r.Destination, r.DestinationMode)).ToList(),
-        d.IsScheduled, d.ScheduleTime, d.ScheduleDays);
+        d.IsScheduled, d.ScheduleTime, d.ScheduleDays, d.AllowAutoRun);
 
     private static ScenarioDto ToDto(Scenario s) => new()
     {
@@ -130,6 +131,7 @@ public sealed class JsonScenarioRepository : IScenarioRepository
                 { Type = c.Type, Operator = c.Operator, Value = c.Value, Unit = c.Unit }).ToList()
         }).ToList(),
         IsScheduled = s.IsScheduled, ScheduleTime = s.ScheduleTime,
-        ScheduleDays = s.ScheduleDays.ToList()
+        ScheduleDays = s.ScheduleDays.ToList(),
+        AllowAutoRun = s.AllowAutoRun
     };
 }
