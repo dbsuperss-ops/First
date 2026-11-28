@@ -12,7 +12,7 @@ public sealed partial class FileEntryViewModel : ObservableObject
     [ObservableProperty] private FileAction _selectedAction = FileAction.Keep;
     [ObservableProperty] private bool _isProcessing;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRestore))]
+    [NotifyPropertyChangedFor(nameof(CanRestore), nameof(CanAct))]
     private bool _isDone;
     [ObservableProperty] private ActionOutcome _outcome;
     [ObservableProperty] private string _statusMessage = string.Empty;
@@ -37,6 +37,10 @@ public sealed partial class FileEntryViewModel : ObservableObject
     public string MoveToPath     { get; set; } = string.Empty;
 
     public FileEntry Entry { get; }
+
+    /// <summary>기준 폴더의 파일. 작업 버튼을 보이지 않고, 계획에도 넣지 않는다.</summary>
+    public bool IsReference => Entry.Class == PathClass.Reference;
+    public bool CanAct      => !IsDone && !IsReference;
 
     public string FileName      => Entry.FileName;
     public string FullPath      => CurrentPath;

@@ -83,6 +83,14 @@ public partial class DuplicateScanView : UserControl
             vm.AddExcludePathCommand.Execute(path);
     }
 
+    private async void BrowseReferenceFolder_Click(object? sender, RoutedEventArgs e)
+    {
+        var paths = await PickFoldersAsync();
+        if (DataContext is not DuplicateScanViewModel vm) return;
+        foreach (var path in paths)
+            vm.AddReferencePathCommand.Execute(path);
+    }
+
     private async Task<IReadOnlyList<string>> PickFoldersAsync()
     {
         try

@@ -9,6 +9,8 @@ public sealed record FileEntry(
     int SourcePriority)
 {
     public FileIdentity? Identity { get; init; }
+    /// <summary>경로 규칙의 분류. 기준 폴더(Reference)의 파일은 어떤 경로로도 처리하지 않는다.</summary>
+    public PathClass Class { get; init; }
     public string? PartialHash { get; init; }
     public string? FullHash { get; init; }
 }

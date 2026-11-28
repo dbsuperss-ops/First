@@ -16,6 +16,7 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
     // ── Paths ────────────────────────────────────────────────────────────
     public ObservableCollection<string> IncludePaths { get; } = [];
     public ObservableCollection<string> ExcludePaths { get; } = [];
+    public ObservableCollection<string> ReferencePaths { get; } = [];
 
     // ── File Types ────────────────────────────────────────────────────────
     public ObservableCollection<FileTypeCategoryViewModel> FileTypeCategories { get; } =
@@ -90,6 +91,17 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
     [RelayCommand]
     private void RemoveExcludePath(string path) => ExcludePaths.Remove(path);
 
+    [RelayCommand]
+    private void AddReferencePath(string path)
+    {
+        path = path.Trim();
+        if (!string.IsNullOrEmpty(path) && !ReferencePaths.Contains(path))
+            ReferencePaths.Add(path);
+    }
+
+    [RelayCommand]
+    private void RemoveReferencePath(string path) => ReferencePaths.Remove(path);
+
     // ── File-type commands ────────────────────────────────────────────────
     [RelayCommand]
     private void SelectAllFileTypes()
@@ -130,6 +142,12 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
             HasValidationError = true;
             return false;
         }
+        if (PathPolicy.AllInsideReference([.. IncludePaths], [.. ReferencePaths]))
+        {
+            ValidationError    = ScanOrchestrator.NoSearchFolderMessage;
+            HasValidationError = true;
+            return false;
+        }
         HasValidationError = false;
         ValidationError    = string.Empty;
         return true;
@@ -159,7 +177,8 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
             ExcludeSystemFiles: ExcludeSystemFiles,
             Recursive:         Recursive,
             IncludeEmptyFiles: IncludeEmptyFiles,
-            IncludeRiskyFolders: IncludeRiskyFolders);
+            IncludeRiskyFolders: IncludeRiskyFolders,
+            ReferencePaths:    [.. ReferencePaths]);
     }
 
     private void ResetForm()
@@ -167,6 +186,7 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
         ScanName = $"스캔 {DateTime.Now:yyyy-MM-dd HH:mm}";
         IncludePaths.Clear();
         ExcludePaths.Clear();
+        ReferencePaths.Clear();
         IncludeExtensionsRaw = string.Empty;
         ExcludeExtensionsRaw = string.Empty;
         IncludeKeywordsRaw   = string.Empty;

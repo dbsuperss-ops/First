@@ -5,10 +5,12 @@ namespace DupeFinderPro.Application;
 /// <param name="UserExcludedFolders">사용자가 지정한 제외 폴더. 그 폴더와 하위만 뺀다(C:\Data를 빼도 C:\Database는 남는다).</param>
 /// <param name="ExcludeHiddenAndSystem">숨김·시스템 속성 파일과, 그런 속성의 폴더 안 파일을 뺀다("시스템 파일 제외").</param>
 /// <param name="IncludeRiskyFolders">위험 폴더(패키지·빌드 출력·점 폴더·백업·설치된 프로그램)도 검사에 넣는다. 기본은 뺀다.</param>
+/// <param name="ReferenceFolders">기준 폴더. 그 안의 파일은 비교만 하고 처리하지 않는다(dupeGuru·Czkawka의 Reference).</param>
 public sealed record PathPolicyOptions(
     IReadOnlyList<string> UserExcludedFolders,
     bool ExcludeHiddenAndSystem,
-    bool IncludeRiskyFolders = false);
+    bool IncludeRiskyFolders = false,
+    IReadOnlyList<string>? ReferenceFolders = null);
 
 /// <summary>
 /// 파일을 검사에 넣을지 정하는 경로 규칙. 사본이 있어도 그 위치에 있어야 하는 파일(프로그램·저장소·백업)은 빼야 한다.
@@ -47,31 +49,46 @@ public sealed class PathPolicy
     private readonly Func<string, FileIdentity?> _identityOf;
     private readonly HashSet<string> _excludedPaths;
     private readonly HashSet<FileIdentity> _excludedIds;
+    private readonly HashSet<string> _referencePaths;
+    private readonly HashSet<FileIdentity> _referenceIds;
     private readonly Dictionary<string, PathVerdict> _folders = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <param name="identityOf">폴더의 실제 ID. 정션·매핑 드라이브로 가리킨 제외 폴더도 같은 폴더로 알아보는 데 쓴다.</param>
+    /// <param name="identityOf">폴더의 실제 ID. 정션·매핑 드라이브로 가리킨 제외·기준 폴더도 같은 폴더로 알아보는 데 쓴다.</param>
     public PathPolicy(PathPolicyOptions options, Func<string, FileIdentity?> identityOf)
     {
         _options = options;
         _identityOf = identityOf;
-        var excluded = options.UserExcludedFolders.Where(p => !string.IsNullOrWhiteSpace(p)).Select(Normalize).ToList();
-        _excludedPaths = new HashSet<string>(excluded, StringComparer.OrdinalIgnoreCase);
-        _excludedIds = excluded.Select(identityOf).OfType<FileIdentity>().ToHashSet();
+        (_excludedPaths, _excludedIds) = Folders(options.UserExcludedFolders, identityOf);
+        (_referencePaths, _referenceIds) = Folders(options.ReferenceFolders ?? [], identityOf);
     }
 
-    /// <summary>파일의 분류. 폴더 규칙이 먼저이고, 그다음 파일 자체의 숨김·시스템 속성을 본다.</summary>
+    /// <summary>검색 폴더가 모두 기준 폴더 안에 있으면 처리할 수 있는 파일이 없다. 그런 검사는 시작하지 않는다.</summary>
+    public static bool AllInsideReference(IReadOnlyList<string> searchFolders, IReadOnlyList<string> referenceFolders)
+    {
+        var references = referenceFolders.Where(p => !string.IsNullOrWhiteSpace(p)).Select(Normalize).ToList();
+        return searchFolders.All(folder =>
+        {
+            var f = Normalize(folder);
+            return references.Any(r => string.Equals(f, r, StringComparison.OrdinalIgnoreCase) ||
+                                       f.StartsWith(r.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        });
+    }
+
+    /// <summary>파일의 분류. 폴더 규칙이 먼저이고, 그다음 파일 자체의 숨김·시스템 속성을 본다(기준 폴더는 그대로 기준).</summary>
     public PathVerdict Classify(string filePath, FileAttributes attributes)
     {
         var folder = Path.GetDirectoryName(filePath);
         var verdict = folder is null ? PathVerdict.Normal : ClassifyFolder(folder);
-        if (verdict.Class == PathClass.Excluded)
+        if (verdict.Class != PathClass.Normal)
             return verdict;
         if (_options.ExcludeHiddenAndSystem && (attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0)
             return PathVerdict.Excluded(HiddenReason);
         return PathVerdict.Normal;
     }
 
-    /// <summary>폴더의 분류. 상위 폴더가 빠지면 같은 이유로 빠진다.</summary>
+    /// <summary>
+    /// 폴더의 분류. 상위 폴더가 빠지면 같은 이유로 빠진다. 기준 폴더 아래의 폴더는, 그 폴더 자체가 빠질 이유가 없으면 기준이다.
+    /// </summary>
     public PathVerdict ClassifyFolder(string folder)
     {
         folder = Normalize(folder);
@@ -79,9 +96,9 @@ public sealed class PathPolicy
             return cached;
 
         var parent = Path.GetDirectoryName(folder);
-        var verdict = parent is not null && ClassifyFolder(parent) is { Class: PathClass.Excluded } inherited
-            ? inherited
-            : OwnVerdict(folder);
+        var parentVerdict = parent is null ? PathVerdict.Normal : ClassifyFolder(parent);
+        var own = parentVerdict.Class == PathClass.Excluded ? parentVerdict : OwnVerdict(folder);
+        var verdict = own.Class == PathClass.Normal && parentVerdict.Class == PathClass.Reference ? parentVerdict : own;
         _folders[folder] = verdict;
         return verdict;
     }
@@ -110,6 +127,10 @@ public sealed class PathPolicy
         if (_excludedPaths.Contains(folder) ||
             (_excludedIds.Count > 0 && _identityOf(folder) is { } id && _excludedIds.Contains(id)))
             return PathVerdict.Excluded(UserExcludedReason);
+
+        if (_referencePaths.Contains(folder) ||
+            (_referenceIds.Count > 0 && _identityOf(folder) is { } refId && _referenceIds.Contains(refId)))
+            return PathVerdict.Reference;
 
         if (_options.ExcludeHiddenAndSystem && IsHiddenOrSystem(folder))
             return PathVerdict.Excluded(HiddenReason);
@@ -173,6 +194,13 @@ public sealed class PathPolicy
         var trimmed = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         // "C:"는 현재 폴더를 뜻하므로 드라이브 루트는 구분자를 남긴다.
         return trimmed.Length == 2 && trimmed[1] == ':' ? trimmed + Path.DirectorySeparatorChar : trimmed;
+    }
+
+    private static (HashSet<string> Paths, HashSet<FileIdentity> Ids) Folders(
+        IReadOnlyList<string> folders, Func<string, FileIdentity?> identityOf)
+    {
+        var paths = folders.Where(p => !string.IsNullOrWhiteSpace(p)).Select(Normalize).ToList();
+        return (new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase), paths.Select(identityOf).OfType<FileIdentity>().ToHashSet());
     }
 
     private static HashSet<string> Names(params string[] names) => new(names, StringComparer.OrdinalIgnoreCase);

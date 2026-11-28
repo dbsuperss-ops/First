@@ -131,6 +131,37 @@
                 </StackPanel>
             </Border>
 
+            <!-- ── 기준 폴더 ── -->
+            <Border Classes="card">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="section-title" Text="기준 폴더 (지우지 않음, 선택사항)"/>
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="원본·백업처럼 그대로 둘 폴더입니다. 비교에는 쓰지만 이 폴더의 파일은 삭제·이동·격리하지 않습니다. 폴더 이름만으로 알 수 없는 백업은 여기에 넣으세요."/>
+                    <Button Classes="secondary" Content="기준 폴더 추가…"
+                            HorizontalAlignment="Left"
+                            Click="BrowseReferenceFolder_Click"/>
+
+                    <ItemsControl ItemsSource="{Binding ReferencePaths}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <Grid ColumnDefinitions="*,Auto" Margin="0 2">
+                                    <Border CornerRadius="4" Padding="8 4"
+                                            Background="#1A10B981" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding}"
+                                                   Foreground="{StaticResource StatusGreenBrush}"
+                                                   FontSize="13"/>
+                                    </Border>
+                                    <Button Grid.Column="1" Classes="secondary" Content="✕"
+                                            Margin="4 0 0 0"
+                                            Command="{Binding $parent[ItemsControl].DataContext.RemoveReferencePathCommand}"
+                                            CommandParameter="{Binding}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- ── 파일 형식 ── -->
             <Border Classes="card">
                 <StackPanel Spacing="12">

@@ -13,6 +13,7 @@ public sealed class CleanupOrchestrator
     public const string UnknownIdentityMessage = "같은 파일인지 확인할 수 없어 삭제하지 않음";
     public const string ChangedMessage = "내용이 검사 때와 달라 삭제하지 않음";
     public const string NotRecyclableMessage = "휴지통에 넣을 수 없는 위치라 삭제하지 않음 (격리는 가능)";
+    public const string ReferenceMessage = "기준 폴더의 파일이라 처리하지 않음";
 
     private readonly IFileOperationService _fileOp;
     private readonly IFileVerifier _verifier;
@@ -75,8 +76,9 @@ public sealed class CleanupOrchestrator
 
     private async Task<List<ActionResult>> RunAsync(GroupPlan plan, CancellationToken ct)
     {
-        var results = new List<ActionResult>();
-        var pending = plan.Actions.Where(a => a.Action != FileAction.Keep).ToList();
+        // 기준 폴더의 파일은 화면을 거치지 않고 들어와도 처리하지 않는다. 남는 사본 후보로는 그대로 쓴다.
+        var results = Hold(plan.Actions.Where(a => a.Action != FileAction.Keep && a.File.Class == PathClass.Reference), ReferenceMessage).ToList();
+        var pending = plan.Actions.Where(a => a.Action != FileAction.Keep && a.File.Class != PathClass.Reference).ToList();
         var candidates = plan.Candidates.Where(c => !pending.Any(a => SamePath(a.File, c))).ToList();
 
         // 1. 이동: 원래 위치에 사본을 남기지 않아도 된다. 옮긴 파일은 옮긴 위치에서 다시 확인될 때만 남는 사본이 된다.

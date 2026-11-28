@@ -17,7 +17,8 @@ public sealed record ScanFilter(
     bool ExcludeSystemFiles,
     bool Recursive,
     bool IncludeEmptyFiles = false,
-    bool IncludeRiskyFolders = false)
+    bool IncludeRiskyFolders = false,
+    IReadOnlyList<string>? ReferencePaths = null)
 {
     public static readonly ScanFilter Empty = new(
         IncludePaths: [],

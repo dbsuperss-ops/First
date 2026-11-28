@@ -74,7 +74,7 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
     // ── 계획 ─────────────────────────────────────────────────────────────
     /// <summary>"전체 적용": 체크된, 아직 처리하지 않은 파일의 선택값. 실행할 작업이 없으면 null.</summary>
     public GroupPlan? PlanChecked(string quarantinePath, string moveToPath) =>
-        Plan(Files.Where(f => f.IsChecked && !f.IsDone && !f.IsKeep && !f.IsProcessing)
+        Plan(Files.Where(f => f.IsChecked && !f.IsDone && !f.IsKeep && !f.IsProcessing && !f.IsReference)
                   .Select(f => (f, f.SelectedAction)), quarantinePath, moveToPath);
 
     /// <summary>"중복 삭제": 선택값을 바꾸지 않고, 추천 파일만 남기고 나머지를 지우는 계획.</summary>
@@ -83,7 +83,7 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
         var keeper = FindKeeper();
         return keeper is null
             ? null
-            : Plan(Files.Where(f => f != keeper && !f.IsDone && !f.IsProcessing)
+            : Plan(Files.Where(f => f != keeper && !f.IsDone && !f.IsProcessing && !f.IsReference)
                         .Select(f => (f, FileAction.Delete)), quarantinePath, moveToPath);
     }
 
@@ -161,7 +161,7 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
     /// <summary>파일별 버튼. 일괄 처리와 같은 실행 경로를 지나며, 삭제는 확인을 받는다.</summary>
     private async Task RunSingleAsync(FileEntryViewModel file, FileAction action)
     {
-        if (file.IsDone || file.IsProcessing)
+        if (file.IsDone || file.IsProcessing || file.IsReference)
             return;
         // 동의하지 않으면 선택값도 바꾸지 않는다.
         if (action == FileAction.Delete && !await _confirmDelete(1))
@@ -201,7 +201,7 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
         var keeper = FindKeeper();
 
         foreach (var file in Files.Where(f => !f.IsDone))
-            file.SelectedAction = file == keeper ? FileAction.Keep : FileAction.Delete;
+            file.SelectedAction = file == keeper || file.IsReference ? FileAction.Keep : FileAction.Delete;
     }
 
     [RelayCommand]

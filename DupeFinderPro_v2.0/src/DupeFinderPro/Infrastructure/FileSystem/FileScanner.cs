@@ -16,12 +16,13 @@ public sealed class FileScanner : IFileScanner
         var excludedByRule = new Dictionary<string, int>();
         var allowedExtensions = filter.GetAllowedExtensions();
         var policy = new PathPolicy(
-            new PathPolicyOptions(filter.ExcludePaths, filter.ExcludeSystemFiles, filter.IncludeRiskyFolders),
+            new PathPolicyOptions(filter.ExcludePaths, filter.ExcludeSystemFiles, filter.IncludeRiskyFolders, filter.ReferencePaths),
             FileIdentityReader.TryGet);
 
         await Task.Run(() =>
         {
-            var paths = filter.IncludePaths
+            // 기준 폴더도 비교 대상이다. 검색 폴더 안에 있으면 이미 수집되고, 밖에 있으면 여기서 함께 훑는다.
+            var paths = filter.IncludePaths.Concat(filter.ReferencePaths ?? [])
                 .Select((p, i) => (Path: p, Priority: i))
                 .Where(x => Directory.Exists(x.Path))
                 .Select(x => (Path: Path.GetFullPath(x.Path), x.Priority))
@@ -70,7 +71,7 @@ public sealed class FileScanner : IFileScanner
                             SizeBytes: info.Length,
                             LastModified: info.LastWriteTime,
                             CreatedAt: info.CreationTime,
-                            SourcePriority: priority));
+                            SourcePriority: priority) { Class = verdict.Class });
 
                         if (results.Count % 100 == 0)
                             progress.Report(new ScanProgress(ScanPhase.Collecting, results.Count, 0, 0, filePath));

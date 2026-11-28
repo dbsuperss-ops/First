@@ -55,9 +55,11 @@ try
     }
 
     // ── 결과 화면 준비 ─────────────────────────────────────────────────
-    (ResultsViewModel Vm, FileEntry[] Copies, TempDelete Ops) Setup(string tag, int count, bool? consent, int keep = 0)
+    (ResultsViewModel Vm, FileEntry[] Copies, TempDelete Ops) Setup(string tag, int count, bool? consent, int keep = 0, int[]? reference = null)
     {
-        var copies = Enumerable.Range(0, count).Select(i => Make($"{tag}-{i}.bin", 50, 9)).ToArray();
+        var copies = Enumerable.Range(0, count)
+            .Select(i => Make($"{tag}-{i}.bin", 50, 9) with { Class = reference?.Contains(i) == true ? PathClass.Reference : PathClass.Normal })
+            .ToArray();
         var group = new DuplicateGroup(HashOf(copies[0].FullPath), copies) { SuggestedKeep = copies[keep] };
         var ops = new TempDelete(dir);
         var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log))
@@ -145,6 +147,26 @@ try
         Check($"declined delete-duplicates keeps selections (after={State()})", State() == before && Alive(s.Copies) == 3);
     }
 
+    // ── 기준 폴더(S2): 기준 폴더의 파일은 어떤 경로로도 처리하지 않는다 ──────────
+    s = Setup("ref-bulk", 3, true, keep: 1, reference: [0]);
+    await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
+    Check($"S2-1 delete-duplicates leaves files in a reference folder (alive={string.Join(",", s.Copies.Select(c => File.Exists(c.FullPath) ? 1 : 0))})",
+        File.Exists(s.Copies[0].FullPath) && File.Exists(s.Copies[1].FullPath) && !File.Exists(s.Copies[2].FullPath));
+    s = Setup("ref-single", 2, true, reference: [1]);
+    await Delete(s.Vm, 1);
+    s.Vm.Groups[0].AutoSelectCommand.Execute(null);
+    F(s.Vm, 1).SelectedAction = FileAction.Delete;
+    await s.Vm.ApplyAllCommand.ExecuteAsync(null);
+    Check($"S2-1 per-file and apply-all actions skip a reference file (ref alive={File.Exists(s.Copies[1].FullPath)}, other alive={File.Exists(s.Copies[0].FullPath)})",
+        File.Exists(s.Copies[1].FullPath) && File.Exists(s.Copies[0].FullPath));
+    {
+        var refCopies = new[] { Make("ref-direct-0.bin", 50, 11), Make("ref-direct-1.bin", 50, 11) with { Class = PathClass.Reference } };
+        var direct = await new CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), log).ExecuteAsync(new GroupPlan(
+            HashOf(refCopies[0].FullPath), refCopies, [new PlannedAction(refCopies[1], FileAction.Delete, "")], Path.Combine(dir, "quarantine")));
+        Check($"S2-2 the orchestrator holds a reference file even when asked directly ({direct[0].Outcome}: {direct[0].Message})",
+            direct[0].Outcome == ActionOutcome.Held && File.Exists(refCopies[1].FullPath));
+    }
+
     // ── 검색 폴더 겹침 ─────────────────────────────────────────────────
     var root = Path.Combine(dir, "scan");
     var sub = Path.Combine(root, "sub");
@@ -172,6 +194,28 @@ try
 
     var link = Path.Combine(dir, "scan-junction");
     Mklink($"/J \"{link}\" \"{root}\"");
+    var refReal = Path.Combine(dir, "ref-real");
+    var refJunction = Path.Combine(dir, "ref-junction");
+    Directory.CreateDirectory(Path.Combine(refReal, "sub"));
+    File.WriteAllBytes(Path.Combine(refReal, "sub", "a.bin"), new byte[64]);
+    var refOther = Path.Combine(dir, "ref-other");
+    Directory.CreateDirectory(refOther);
+    File.WriteAllBytes(Path.Combine(refOther, "a.bin"), new byte[64]);
+    Mklink($"/J \"{refJunction}\" \"{refReal}\"");
+    var refScan = (await new FileScanner().ScanAsync(
+        ScanFilter.Empty with { IncludePaths = [refReal, refOther], ReferencePaths = [refJunction], ExcludeSystemFiles = false },
+        new Progress<ScanProgress>())).Files;
+    // 기준 폴더도 함께 훑으므로 정션 경로의 같은 파일이 한 번 더 나온다(탐지 단계에서 같은 실제 파일로 합쳐진다).
+    Check($"S2-3 a reference folder given through a junction marks the real folder ({string.Join(",", refScan.Select(f => $"{Path.GetRelativePath(dir, f.FullPath)}={f.Class}"))})",
+        refScan.Where(f => !f.FullPath.StartsWith(refOther)).All(f => f.Class == PathClass.Reference) &&
+        refScan.Any(f => f.FullPath.StartsWith(refReal)) &&
+        refScan.Single(f => f.FullPath.StartsWith(refOther)).Class == PathClass.Normal);
+    if (Directory.Exists(refJunction)) Directory.Delete(refJunction);
+    Check("S2-4 a scan whose search folders all sit inside reference folders is refused",
+        PathPolicy.AllInsideReference([Path.Combine(refReal, "sub"), refReal], [refReal]) &&
+        !PathPolicy.AllInsideReference([refReal, refOther], [refReal]) &&
+        !PathPolicy.AllInsideReference([refReal], []));
+
     var linked = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [root, link], ExcludeSystemFiles = false }, new Progress<ScanProgress>())).Files;
     var (jGroups, _, jAliases) = await detector.DetectAsync(linked, new Progress<ScanProgress>());
     Check($"I1 junction root: one physical file is not its own duplicate (junction={Directory.Exists(link)}, entries={linked.Count}, groups={jGroups.Count}, merged={jAliases.Count})",

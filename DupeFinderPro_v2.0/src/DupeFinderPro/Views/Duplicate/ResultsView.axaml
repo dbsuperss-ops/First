@@ -365,12 +365,20 @@
                                                                 IsVisible="{Binding CanRestore}"
                                                                 Command="{Binding RestoreCommand}"/>
 
+                                                        <!-- 기준 폴더의 파일: 작업 버튼 없음 -->
+                                                        <TextBlock Grid.Column="4"
+                                                                   Classes="muted"
+                                                                   Text="기준 폴더 (지우지 않음)"
+                                                                   HorizontalAlignment="Right"
+                                                                   VerticalAlignment="Center"
+                                                                   IsVisible="{Binding IsReference}"/>
+
                                                         <!-- 작업 버튼 (즉시 처리) -->
                                                         <StackPanel Grid.Column="4"
                                                                     Orientation="Horizontal"
                                                                     Spacing="4"
                                                                     VerticalAlignment="Center"
-                                                                    IsVisible="{Binding !IsDone}">
+                                                                    IsVisible="{Binding CanAct}">
                                                             <Button Padding="8 4"
                                                                     FontSize="12"
                                                                     Content="유지"
