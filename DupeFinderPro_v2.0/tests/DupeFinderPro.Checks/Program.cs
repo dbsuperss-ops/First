@@ -859,5 +859,4 @@ sealed class TempDelete(string root) : IFileOperationService
     public Task<bool> MoveToPathAsync(string currentPath, string destinationPath, CancellationToken ct = default) =>
         _real.MoveToPathAsync(currentPath, destinationPath, ct);
 
-    public Task<int> DeleteEmptyFoldersAsync(string rootPath, CancellationToken ct = default) => throw new NotSupportedException();
 }

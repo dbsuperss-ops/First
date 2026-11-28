@@ -29,6 +29,4 @@ public interface IFileOperationService
     /// 목적지에 파일이 있으면 덮어쓰지 않고 실패한다.
     /// </summary>
     Task<bool> MoveToPathAsync(string currentPath, string destinationPath, CancellationToken ct = default);
-
-    Task<int> DeleteEmptyFoldersAsync(string rootPath, CancellationToken ct = default);
 }
