@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models.Organize;
@@ -8,6 +9,7 @@ public sealed class ClassifyService : IClassifyService
 {
     private readonly IOrganizeLogRepository _logRepo;
     private readonly IClassifyRecordRepository _recordRepo;
+    private readonly IStagingStore _staging;
 
     private static readonly string[] SystemDirs =
         [@"\Windows\", @"\Program Files\", @"\Program Files (x86)\", @"\ProgramData\", @"\AppData\"];
@@ -18,10 +20,12 @@ public sealed class ClassifyService : IClassifyService
         @"(?<!\d)((?:19|20)\d{2})[-._](0[1-9]|1[0-2])[-._](0[1-9]|[12]\d|3[01])(?!\d)"
     ];
 
-    public ClassifyService(IOrganizeLogRepository logRepo, IClassifyRecordRepository recordRepo)
+    /// <param name="staging">덮어쓰기 전에 기존 파일을 옮겨 둘 보관함. 덮어쓰기로 파일을 영구 삭제하지 않는다.</param>
+    public ClassifyService(IOrganizeLogRepository logRepo, IClassifyRecordRepository recordRepo, IStagingStore staging)
     {
         _logRepo = logRepo;
         _recordRepo = recordRepo;
+        _staging = staging;
     }
 
     public Task<IReadOnlyList<ClassifyResult>> PreviewAsync(Scenario scenario, CancellationToken ct = default)
@@ -105,6 +109,9 @@ public sealed class ClassifyService : IClassifyService
         try { files = Directory.GetFiles(scenario.SourceFolder, "*", enumOpt); }
         catch { return results; }
 
+        // 같은 일괄 안에서 두 파일이 같은 대상으로 가면, 덮어쓰기 모드여도 두 번째부터 이름을 바꾼다.
+        // 그대로 두면 두 번째 파일이 방금 옮긴 첫 번째 파일을 덮어쓴다.
+        var planned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in files)
         {
             ct.ThrowIfCancellationRequested();
@@ -116,7 +123,11 @@ public sealed class ClassifyService : IClassifyService
                 foreach (var rule in scenario.Rules)
                 {
                     if (!MatchesRule(fi, rule)) continue;
-                    results.Add(new ClassifyResult(fi.Name, file, BuildTargetPath(fi, rule, scenario.TargetFolder), rule.RuleName, fi.Length));
+                    var target = BuildTargetPath(fi, rule, scenario.TargetFolder);
+                    if (planned.Contains(target))
+                        target = FreeName(target, planned);
+                    planned.Add(target);
+                    results.Add(new ClassifyResult(fi.Name, file, target, rule.RuleName, fi.Length));
                     break;
                 }
             }
@@ -134,6 +145,7 @@ public sealed class ClassifyService : IClassifyService
         var logs = new List<OrganizeLogEntry>();
         var movedFrom = new HashSet<string>();
         var fileMoves = new List<FileMove>();
+        var movedTo = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var r in results)
         {
@@ -148,13 +160,20 @@ public sealed class ClassifyService : IClassifyService
                 if (dir == null) continue;
                 Directory.CreateDirectory(dir);
 
-                string finalTarget = ResolveConflict(r.TargetPath, scenario.ConflictMode);
+                // 이번 실행에서 옮겨 놓은 파일은 덮어쓰지 않는다(이름 바꾸기).
+                var mode = movedTo.Contains(r.TargetPath) ? ConflictMode.Rename : scenario.ConflictMode;
+                string finalTarget = ResolveConflict(r.TargetPath, mode);
                 if (string.IsNullOrEmpty(finalTarget)) continue;
 
-                if (scenario.ConflictMode == ConflictMode.Overwrite && File.Exists(finalTarget))
-                    File.Delete(finalTarget);
+                // 덮어쓰기: 기존 파일을 지우지 않고 보관함으로 먼저 옮긴다. 옮기지 못하면 이 파일은 건너뛴다.
+                if (mode == ConflictMode.Overwrite && File.Exists(finalTarget))
+                {
+                    if (StageReplaced(finalTarget, batchId, ct) is not { } staged) continue;
+                    logs.Add(new OrganizeLogEntry(batchId, DateTime.Now, Path.GetFileName(finalTarget), finalTarget, staged, "덮어쓰기 전 보관함으로 옮김"));
+                }
 
                 File.Move(r.SourcePath, finalTarget);
+                movedTo.Add(finalTarget);
                 count++;
                 progress?.Report(count);
                 movedFrom.Add(Path.GetDirectoryName(r.SourcePath) ?? "");
@@ -185,6 +204,33 @@ public sealed class ClassifyService : IClassifyService
         }
 
         return count;
+    }
+
+    private string? StageReplaced(string path, Guid batchId, CancellationToken ct)
+    {
+        try
+        {
+            string hash;
+            using (var stream = File.OpenRead(path))
+                hash = Convert.ToHexString(SHA256.HashData(stream));
+            return _staging.StageAsync(path, new FileInfo(path).Length, hash, batchId, ct: ct).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>대상 폴더에 없고 이번 계획에도 없는 이름(name_1.ext, name_2.ext …).</summary>
+    private static string FreeName(string target, ISet<string> planned)
+    {
+        string dir = Path.GetDirectoryName(target) ?? "";
+        string name = Path.GetFileNameWithoutExtension(target);
+        string ext = Path.GetExtension(target);
+        int i = 1;
+        string result;
+        do { result = Path.Combine(dir, $"{name}_{i++}{ext}"); } while (File.Exists(result) || planned.Contains(result));
+        return result;
     }
 
     private static bool IsSystemFile(FileInfo fi, string path)
