@@ -12,6 +12,9 @@ using DupeFinderPro.Infrastructure.Storage;
 if (args.Contains("--env"))
     return await EnvChecks.RunAsync();
 // 탐지 성능 측정: dotnet run -- --perf
+// 디스크 읽기 성능 측정(C단계): dotnet run -- --perf-io
+if (args.Contains("--perf-io"))
+    return await IoPerfChecks.RunAsync();
 if (args.Contains("--perf"))
     return await PerfChecks.RunAsync();
 

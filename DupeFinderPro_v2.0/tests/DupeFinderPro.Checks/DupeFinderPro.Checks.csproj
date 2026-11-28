@@ -14,7 +14,7 @@
     <Src>..\..\src\DupeFinderPro</Src>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Program.cs;EnvChecks.cs;PerfChecks.cs;OrganizeChecks.cs" />
+    <Compile Include="Program.cs;EnvChecks.cs;PerfChecks.cs;OrganizeChecks.cs;IoPerfChecks.cs" />
     <Compile Include="$(Src)\Infrastructure\Organize\ClassifyService.cs;$(Src)\Infrastructure\Organize\WatcherService.cs;$(Src)\Application\OperationGate.cs" />
     <Compile Include="$(Src)\Domain\**\*.cs" />
     <Compile Include="$(Src)\Infrastructure\Detection\*.cs" />
