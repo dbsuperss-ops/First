@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models;
+using DupeFinderPro.Infrastructure.Storage;
 
 namespace DupeFinderPro.Infrastructure.FileSystem;
 
@@ -10,7 +11,7 @@ namespace DupeFinderPro.Infrastructure.FileSystem;
 /// 같은 볼륨 안의 이동이라 이름 바꾸기로 끝나고 디스크를 더 쓰지 않는다. 볼륨 루트를 쓸 수 없으면 사용자 프로필 아래
 /// 보관 폴더로 옮긴다(다른 볼륨이면 복사 → 내용 확인 → 원본 삭제). 배치 폴더마다 manifest.jsonl에 보관한 파일을 적는다.
 /// </summary>
-public sealed class StagingStore : IStagingStore
+public sealed class StagingStore : IStagingStore, IDisposable
 {
     public const string FolderName = ".DupeFinderPro-Staging";
     private const string ManifestName = "manifest.jsonl";
@@ -21,6 +22,8 @@ public sealed class StagingStore : IStagingStore
     private readonly string _fallbackRoot;
     private readonly Func<IEnumerable<string>> _roots;
     private readonly object _lock = new();
+    // 배치마다 manifest를 열어 둔 채로 쓴다. 되돌리기·비우기 전에는 닫는다.
+    private readonly Dictionary<string, AppendOnlyFile> _manifests = new(StringComparer.OrdinalIgnoreCase);
 
     public StagingStore(IFileOperationService fileOp) : this(fileOp,
         path => Path.Combine(Path.GetPathRoot(Path.GetFullPath(path))!, FolderName),
@@ -64,8 +67,13 @@ public sealed class StagingStore : IStagingStore
             return null;
 
         var line = JsonSerializer.Serialize(new ManifestLine(full, target, sizeBytes, contentHash, stagedAt ?? DateTime.Now), JsonOpt);
+        AppendOnlyFile manifest;
         lock (_lock)
-            File.AppendAllText(Path.Combine(batchFolder, ManifestName), line + Environment.NewLine);
+        {
+            if (!_manifests.TryGetValue(batchFolder, out manifest!))
+                _manifests[batchFolder] = manifest = new AppendOnlyFile(Path.Combine(batchFolder, ManifestName));
+        }
+        manifest.AppendLine(line);
         return target;
     }
 
@@ -113,8 +121,30 @@ public sealed class StagingStore : IStagingStore
     {
         var ok = true;
         foreach (var folder in BatchFolders(batchId))
+        {
+            CloseManifest(folder);
             ok &= await _fileOp.MoveToRecycleBinAsync(folder, ct) == RecycleOutcome.Recycled;
+        }
         return ok;
+    }
+
+    private void CloseManifest(string batchFolder)
+    {
+        lock (_lock)
+        {
+            if (_manifests.Remove(batchFolder, out var manifest))
+                manifest.Dispose();
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            foreach (var manifest in _manifests.Values)
+                manifest.Dispose();
+            _manifests.Clear();
+        }
     }
 
     private IEnumerable<string> BatchFolders(Guid batchId) =>
@@ -148,8 +178,7 @@ public sealed class StagingStore : IStagingStore
         var path = Path.Combine(batchFolder, ManifestName);
         if (!File.Exists(path))
             return null;
-        return File.ReadLines(path)
-            .Where(l => !string.IsNullOrWhiteSpace(l))
+        return AppendOnlyFile.ReadLines(path)
             .Select(l => JsonSerializer.Deserialize<ManifestLine>(l, JsonOpt))
             .OfType<ManifestLine>()
             .ToList();

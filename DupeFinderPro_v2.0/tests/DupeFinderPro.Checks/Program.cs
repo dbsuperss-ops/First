@@ -20,6 +20,7 @@ var dir = Directory.CreateTempSubdirectory("dupe-checks-").FullName;
 var otherVolumeDir = OtherVolumeDir(dir);
 var log = new MemoryLog();
 var failures = 0;
+var disposables = new List<IDisposable>();
 try
 {
     FileEntry Make(string name, int size, byte fill)
@@ -91,9 +92,14 @@ try
     }
 
     // 보관함 시험용: 볼륨 루트 대신 이 검사의 임시 폴더 아래에 보관한다.
-    StagingStore TestStaging(IFileOperationService ops, string? rootOverride = null) => new(ops,
-        _ => rootOverride ?? Path.Combine(dir, "staging-root"), Path.Combine(dir, "staging-fallback"),
-        () => [rootOverride ?? Path.Combine(dir, "staging-root"), Path.Combine(dir, "staging-fallback")]);
+    StagingStore TestStaging(IFileOperationService ops, string? rootOverride = null)
+    {
+        var store = new StagingStore(ops,
+            _ => rootOverride ?? Path.Combine(dir, "staging-root"), Path.Combine(dir, "staging-fallback"),
+            () => [rootOverride ?? Path.Combine(dir, "staging-root"), Path.Combine(dir, "staging-fallback")]);
+        disposables.Add(store);
+        return store;
+    }
 
     var r = await BulkDelete("yes", true, null);
     Check($"confirmed delete keeps only the recommended file (asked={r.Asked})", r.Left.SequenceEqual(["1"]) && r.Asked == 2);
@@ -216,6 +222,7 @@ try
     {
         var journalDir = Path.Combine(dir, "journal");
         var journal = new JsonlCleanupLog(Path.Combine(journalDir, "cleanup-log.jsonl"));
+        disposables.Add(journal);
         Directory.CreateDirectory(journalDir);
         File.WriteAllText(Path.Combine(journalDir, "cleanup-log.jsonl"),
             "{\"Time\":\"2026-11-26T17:32:44+09:00\",\"Action\":\"Delete\",\"OriginalPath\":\"C:\\\\old.bin\",\"NewPath\":null,\"ContentHash\":\"AA\",\"Outcome\":\"Succeeded\",\"Message\":\"완료\"}" + Environment.NewLine);
@@ -263,6 +270,7 @@ try
 
         var noRoot = new StagingStore(ops, _ => @"Q:\no-such-drive\.DupeFinderPro-Staging", Path.Combine(dir, "staging-fallback"),
             () => [Path.Combine(dir, "staging-fallback")]);
+        disposables.Add(noRoot);
         var k = Make("stage-d.bin", 50, 16);
         var fallbackPath = await noRoot.StageAsync(k.FullPath, k.SizeBytes, HashOf(k.FullPath), Guid.NewGuid());
         Check($"S5-5 if the volume root cannot be used, the fallback staging folder is used ({fallbackPath})",
@@ -740,6 +748,7 @@ try
 }
 finally
 {
+    foreach (var d in disposables) d.Dispose();
     Directory.Delete(dir, true);
     if (otherVolumeDir is not null && Directory.Exists(otherVolumeDir))
         Directory.Delete(otherVolumeDir, true);

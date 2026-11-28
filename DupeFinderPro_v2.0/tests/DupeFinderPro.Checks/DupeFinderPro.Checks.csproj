@@ -19,10 +19,10 @@
     <Compile Include="$(Src)\Infrastructure\Detection\*.cs" />
     <Compile Include="$(Src)\Infrastructure\Hashing\*.cs" />
     <Compile Include="$(Src)\Infrastructure\FileSystem\*.cs" />
-    <Compile Include="$(Src)\Infrastructure\Storage\JsonlCleanupLog.cs" />
+    <Compile Include="$(Src)\Infrastructure\Storage\JsonlCleanupLog.cs;$(Src)\Infrastructure\Storage\AppendOnlyFile.cs" />
     <Compile Include="$(Src)\Application\CleanupOrchestrator.cs;$(Src)\Application\ScanOrchestrator.cs;$(Src)\Application\ScanJobService.cs;$(Src)\Application\PathPolicy.cs" />
     <Compile Include="$(Src)\ViewModels\ViewModelBase.cs" />
-    <Compile Include="$(Src)\ViewModels\Duplicate\ResultsViewModel.cs;$(Src)\ViewModels\Duplicate\DuplicateGroupViewModel.cs;$(Src)\ViewModels\Duplicate\FileEntryViewModel.cs" />
+    <Compile Include="$(Src)\ViewModels\Duplicate\ResultsViewModel.cs;$(Src)\ViewModels\Duplicate\DuplicateGroupViewModel.cs;$(Src)\ViewModels\Duplicate\FileEntryViewModel.cs;$(Src)\ViewModels\Duplicate\StagingViewModel.cs" />
     <PackageReference Include="Avalonia" Version="11.3.12" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.1" />
   </ItemGroup>

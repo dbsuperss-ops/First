@@ -8,11 +8,12 @@ namespace DupeFinderPro.Infrastructure.Storage;
 /// <summary>
 /// %AppData%\DupeFinderPro\cleanup-log.jsonl에 한 줄씩 덧붙이고, 배치마다 동의한 계획을 plans\plan-{배치ID}.json에 먼저 저장한다.
 /// </summary>
-public sealed class JsonlCleanupLog : ICleanupLog
+public sealed class JsonlCleanupLog : ICleanupLog, IDisposable
 {
     private static readonly JsonSerializerOptions JsonOpt = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly string _filePath;
     private readonly string _plansDir;
+    private readonly AppendOnlyFile _writer;
     private readonly object _lock = new();
 
     public JsonlCleanupLog() : this(Path.Combine(
@@ -24,17 +25,12 @@ public sealed class JsonlCleanupLog : ICleanupLog
     {
         _filePath = filePath;
         _plansDir = Path.Combine(Path.GetDirectoryName(filePath)!, "plans");
+        _writer = new AppendOnlyFile(filePath);
     }
 
-    public void Record(CleanupLogEntry entry)
-    {
-        var line = JsonSerializer.Serialize(entry, JsonOpt) + Environment.NewLine;
-        lock (_lock)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
-            File.AppendAllText(_filePath, line);
-        }
-    }
+    public void Record(CleanupLogEntry entry) => _writer.AppendLine(JsonSerializer.Serialize(entry, JsonOpt));
+
+    public void Dispose() => _writer.Dispose();
 
     public void BeginBatch(Guid batchId, IReadOnlyList<GroupPlan> plans)
     {
@@ -78,16 +74,10 @@ public sealed class JsonlCleanupLog : ICleanupLog
     /// <summary>기록 전체. 형식 필드가 없는 옛 줄도 읽는다(Schema=1).</summary>
     public IReadOnlyList<CleanupLogEntry> ReadAll()
     {
-        lock (_lock)
-        {
-            if (!File.Exists(_filePath))
-                return [];
-            return File.ReadLines(_filePath)
-                .Where(l => !string.IsNullOrWhiteSpace(l))
-                .Select(l => JsonSerializer.Deserialize<CleanupLogEntry>(l, JsonOpt))
-                .OfType<CleanupLogEntry>()
-                .ToList();
-        }
+        return AppendOnlyFile.ReadLines(_filePath)
+            .Select(l => JsonSerializer.Deserialize<CleanupLogEntry>(l, JsonOpt))
+            .OfType<CleanupLogEntry>()
+            .ToList();
     }
 
     private string PlanPath(Guid batchId) => Path.Combine(_plansDir, $"plan-{batchId:N}.json");

@@ -79,8 +79,9 @@ static class PerfChecks
                     }).ToArray();
                     return new DuplicateGroup(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), files) { SuggestedKeep = files[0] };
                 }).ToList();
+                using var staging = Staging(dir);
                 var vm = new DupeFinderPro.ViewModels.Duplicate.ResultsViewModel(null!,
-                    new DupeFinderPro.Application.CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), new MemoryLog(), Staging(dir)));
+                    new DupeFinderPro.Application.CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), new MemoryLog(), staging));
                 vm.LoadJob(new ScanJob("bulk", null!) { Result = new ScanResult(bulkGroups, n * 2, 0, TimeSpan.Zero, []) });
                 var sw = Stopwatch.StartNew();
                 long planMs = 0;
@@ -97,6 +98,25 @@ static class PerfChecks
                     Console.WriteLine($"FAIL bulk delete {n}: expected {n} files left");
                     failures++;
                 }
+                // A7 목표(S12-1): 화면 스레드가 한 번에 100ms 넘게 묶이지 않고, 묶인 시간 합이 처리 시간의 20% 이하.
+                if (n == 2000 && (ui.LongestMs > 100 || ui.BusyMs > sw.ElapsedMilliseconds / 5))
+                {
+                    Console.WriteLine($"FAIL S12-1 ui thread held too long (longest {ui.LongestMs}ms, busy {ui.BusyMs}ms of {sw.ElapsedMilliseconds}ms)");
+                    failures++;
+                }
+                else if (n == 2000)
+                    Console.WriteLine("PASS S12-1 ui thread stays responsive during a 2,000-group bulk run");
+                // S12-3: 일괄 처리 뒤 요약이 다시 센 값과 같다(남은 중복 그룹 0, 보관함으로 옮긴 양 = 지운 사본 크기 합).
+                var stagedBytes = bulkGroups.Sum(g => g.SizeBytes);
+                var expectedStaged = new DupeFinderPro.ViewModels.Duplicate.StagedBatchItem(new StagedBatch(Guid.Empty, DateTime.Now, 0, stagedBytes, ""), false)
+                    .Title.Split("·").Last().Trim();
+                if (vm.TotalGroups != 0 || vm.StagedSpace != expectedStaged)
+                {
+                    Console.WriteLine($"FAIL S12-3 summary after bulk run (groups={vm.TotalGroups}, staged={vm.StagedSpace}, expected {expectedStaged})");
+                    failures++;
+                }
+                else
+                    Console.WriteLine($"PASS S12-3 summary after bulk run matches a recount (staged={vm.StagedSpace})");
             }
 
             foreach (var (label, folder, expectedGroups) in new[] { ("small pairs", small, 2000), ("shared headers", header, 0) })

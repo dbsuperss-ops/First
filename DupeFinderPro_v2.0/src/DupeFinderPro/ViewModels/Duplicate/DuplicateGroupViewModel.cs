@@ -137,44 +137,69 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
     /// <summary>보관함으로 옮긴 파일 수. 디스크 공간은 보관함을 비울 때 확보된다.</summary>
     public int StagedCount => Files.Count(f => f.IsStaged);
 
+    /// <summary>파일별 버튼에서 쓴다. 표시 → 실행 → 결과 반영을 이어서 한다.</summary>
     public async Task ExecuteAsync(GroupPlan plan, CancellationToken ct)
     {
-        var targets = plan.Actions
-            .Select(a => (Action: a, Vm: Files.First(f => SamePath(a.File, f))))
-            .ToList();
-        foreach (var (_, vm) in targets)
+        MarkProcessing(plan);
+        IReadOnlyList<ActionResult> results = [];
+        try
+        {
+            results = await RunPlanAsync(plan, ct);
+        }
+        finally
+        {
+            ApplyResults(plan, results);
+            Processed?.Invoke();
+        }
+    }
+
+    /// <summary>계획의 파일을 "처리 중"으로 표시한다. 화면 스레드에서 부른다.</summary>
+    public void MarkProcessing(GroupPlan plan)
+    {
+        foreach (var vm in Targets(plan).Select(t => t.Vm))
         {
             vm.IsProcessing = true;
             vm.StatusMessage = "처리 중…";
         }
+    }
 
+    /// <summary>
+    /// 계획을 실행하고 결과를 돌려준다. 화면 상태를 건드리지 않으므로 화면 밖 스레드에서 불러도 된다.
+    /// 같은 그룹의 계획은 하나씩 실행한다. 취소되면 아직 하지 않은 작업은 "취소됨"이다.
+    /// </summary>
+    public async Task<IReadOnlyList<ActionResult>> RunPlanAsync(GroupPlan plan, CancellationToken ct)
+    {
         try
         {
             await _gate.WaitAsync(ct);
-            try
-            {
-                var results = await _cleanup.ExecuteAsync(plan, ct);
-                foreach (var (action, vm) in targets)
-                    vm.ShowResult(results.FirstOrDefault(r => r.File == action.File)
-                                  ?? new ActionResult(action.File, ActionOutcome.Failed, "실패: 결과 없음"));
-            }
-            finally
-            {
-                _gate.Release();
-            }
         }
         catch (OperationCanceledException)
         {
-            foreach (var (action, vm) in targets)
-                vm.ShowResult(new ActionResult(action.File, ActionOutcome.Cancelled, "취소됨"));
+            return plan.Actions.Select(a => new ActionResult(a.File, ActionOutcome.Cancelled, "취소됨")).ToList();
+        }
+        try
+        {
+            return await _cleanup.ExecuteAsync(plan, ct);
         }
         finally
         {
-            foreach (var (_, vm) in targets)
-                vm.IsProcessing = false;
-            Processed?.Invoke();
+            _gate.Release();
         }
     }
+
+    /// <summary>실행 결과를 파일 행에 반영한다. 화면 스레드에서 부른다.</summary>
+    public void ApplyResults(GroupPlan plan, IReadOnlyList<ActionResult> results)
+    {
+        foreach (var (action, vm) in Targets(plan))
+        {
+            vm.ShowResult(results.FirstOrDefault(r => r.File == action.File)
+                          ?? new ActionResult(action.File, ActionOutcome.Failed, "실패: 결과 없음"));
+            vm.IsProcessing = false;
+        }
+    }
+
+    private List<(PlannedAction Action, FileEntryViewModel Vm)> Targets(GroupPlan plan) =>
+        plan.Actions.Select(a => (Action: a, Vm: Files.First(f => SamePath(a.File, f)))).ToList();
 
     /// <summary>파일별 버튼. 일괄 처리와 같은 실행 경로를 지나며, 삭제는 확인을 받는다.</summary>
     private async Task RunSingleAsync(FileEntryViewModel file, FileAction action)
