@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using DupeFinderPro.Domain.Interfaces;
+using DupeFinderPro.Infrastructure.FileSystem;
 
 namespace DupeFinderPro.Infrastructure.Hashing;
 
@@ -26,7 +27,7 @@ public sealed class HashingService : IHashingService
             reachedEnd = await fs.ReadAsync(new byte[1], ct) == 0;
 
         var hash = SHA256.HashData(buffer.AsSpan(0, totalRead));
-        return new PartialHash(Convert.ToHexString(hash), reachedEnd);
+        return new PartialHash(Convert.ToHexString(hash), reachedEnd, FileIdentityReader.TryGet(fs.SafeFileHandle));
     }
 
     public async Task<string> ComputeFullHashAsync(string filePath, CancellationToken ct = default)

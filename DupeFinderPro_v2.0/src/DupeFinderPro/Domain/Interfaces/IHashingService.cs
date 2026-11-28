@@ -1,3 +1,5 @@
+using DupeFinderPro.Domain.Models;
+
 namespace DupeFinderPro.Domain.Interfaces;
 
 /// <param name="Hash">앞부분의 SHA-256(16진 문자열).</param>
@@ -5,7 +7,8 @@ namespace DupeFinderPro.Domain.Interfaces;
 /// 읽다가 실제로 파일 끝에 닿았다. 이때 <paramref name="Hash"/>는 전체 해시와 같다.
 /// 수집 때 기록한 크기가 아니라 실제로 읽은 결과로 판단한다.
 /// </param>
-public sealed record PartialHash(string Hash, bool CoversWholeFile);
+/// <param name="Identity">같은 핸들로 읽은 실제 파일 ID. ID를 얻으려고 파일을 따로 열지 않는다. 읽지 못하면 null.</param>
+public sealed record PartialHash(string Hash, bool CoversWholeFile, FileIdentity? Identity = null);
 
 public interface IHashingService
 {

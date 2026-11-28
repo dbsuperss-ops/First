@@ -26,21 +26,33 @@ public sealed class DuplicateDetector : IDuplicateDetector
         // Step 1: group by size
         var sameSize = SameSizeOnly(files);
 
-        // Step 1b: 경로가 달라도 실제 파일이 같으면(정션·매핑 드라이브·UNC·하드 링크) 한 항목만 남긴다.
-        // 둘 다 남기면 하나뿐인 파일이 자기 자신의 중복이 되어 삭제될 수 있다.
-        // ID를 읽지 못한 파일은 다른 파일과 같은지 알 수 없으므로 비교하지 않는다.
-        var identifiedArray = new FileEntry[sameSize.Count];
-        await ForEachByVolumeAsync(sameSize, (f, i) =>
-        {
-            identifiedArray[i] = f with { Identity = FileIdentityReader.TryGet(f.FullPath) };
-            return ValueTask.CompletedTask;
-        }, ct);
-        var identified = identifiedArray.ToList();
+        // Step 2: partial hash. 앞부분을 읽는 핸들로 실제 파일 ID도 읽는다(파일을 한 번만 연다).
+        // 작은 파일은 읽다가 실제로 끝에 닿았으면 그 해시가 곧 전체 해시다.
+        var hashed = await ComputeHashesAsync(
+            sameSize,
+            async f =>
+            {
+                var partial = await _hasher.ComputePartialHashAsync(f.FullPath, ct);
+                return f with
+                {
+                    Identity = partial.Identity,
+                    PartialHash = partial.Hash,
+                    FullHash = partial.CoversWholeFile ? partial.Hash : null
+                };
+            },
+            ScanPhase.PartialHashing,
+            progress,
+            sameSize.Count,
+            ct);
 
-        var skipped = identified.Where(f => f.Identity is null).ToList();
+        // 읽지 못했거나 ID를 모르는 파일은 다른 파일과 같은지 알 수 없으므로 비교하지 않는다.
+        var skipped = hashed.Where(f => f.PartialHash is null || f.Identity is null).ToList();
+
+        // Step 2b: 경로가 달라도 실제 파일이 같으면(정션·매핑 드라이브·UNC·하드 링크) 한 항목만 남긴다.
+        // 둘 다 남기면 하나뿐인 파일이 자기 자신의 중복이 되어 삭제될 수 있다.
         var aliases = new List<FileEntry>();
         var unique = new List<FileEntry>();
-        foreach (var byId in identified.Where(f => f.Identity is not null).GroupBy(f => f.Identity))
+        foreach (var byId in hashed.Where(f => f.PartialHash is not null && f.Identity is not null).GroupBy(f => f.Identity))
         {
             // 스캐너가 우선순위 높은 폴더부터 수집하므로, 같은 우선순위 안에서는 먼저 수집한 경로를 남긴다.
             var ordered = byId.OrderBy(f => f.SourcePriority).ToList();
@@ -48,26 +60,8 @@ public sealed class DuplicateDetector : IDuplicateDetector
             aliases.AddRange(ordered.Skip(1));
         }
 
-        var sizeFiltered = SameSizeOnly(unique);
-
-        // Step 2: partial hash. 작은 파일은 읽다가 실제로 끝에 닿았으면 그 해시가 곧 전체 해시다.
-        var withPartialHash = await ComputeHashesAsync(
-            sizeFiltered,
-            async f =>
-            {
-                var partial = await _hasher.ComputePartialHashAsync(f.FullPath, ct);
-                return f with { PartialHash = partial.Hash, FullHash = partial.CoversWholeFile ? partial.Hash : null };
-            },
-            ScanPhase.PartialHashing,
-            progress,
-            sizeFiltered.Count,
-            ct);
-
-        skipped.AddRange(withPartialHash.Where(f => f.PartialHash is null));
-
         // 크기와 앞부분이 모두 같은 파일만 전체 비교한다. 앞부분만 같고 크기가 다르면 중복일 수 없다.
-        var partialFiltered = withPartialHash
-            .Where(f => f.PartialHash is not null)
+        var partialFiltered = unique
             .GroupBy(f => (f.SizeBytes, f.PartialHash!))
             .Where(g => g.Count() > 1)
             .SelectMany(g => g)

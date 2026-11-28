@@ -170,9 +170,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         TotalWasted  = FormatBytes(result.TotalWastedBytes);
         ScanDuration = $"{result.ElapsedTime.TotalSeconds:F1}s";
 
-        var skippedPaths = result.SkippedFiles.Select(f => f.FullPath)
-            .Concat(result.UnreadablePaths ?? [])
-            .ToList();
+        var skippedPaths = result.SkippedFiles.Select(f => f.FullPath).ToList();
         HasSkippedFiles = skippedPaths.Count > 0;
         SkippedSummary  = $"검사하지 못한 파일 {skippedPaths.Count}개 (읽을 수 없거나 클라우드에만 있음). 중복 여부를 알 수 없습니다. " +
                           "접근 권한이 없는 폴더 안의 파일은 이 목록에도 나오지 않습니다.";

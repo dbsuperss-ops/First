@@ -26,11 +26,11 @@ public sealed class ScanOrchestrator
             throw new InvalidOperationException(NoSearchFolderMessage);
 
         var sw = Stopwatch.StartNew();
-        var (files, unreadable, excludedByRule) = await _scanner.ScanAsync(filter, progress, ct);
+        var (files, excludedByRule) = await _scanner.ScanAsync(filter, progress, ct);
         var (groups, skipped, aliases) = await _detector.DetectAsync(files, progress, ct);
         sw.Stop();
 
         var wastedBytes = groups.Sum(g => g.WastedBytes);
-        return new ScanResult(groups, files.Count, wastedBytes, sw.Elapsed, skipped, aliases, unreadable, excludedByRule);
+        return new ScanResult(groups, files.Count, wastedBytes, sw.Elapsed, skipped, aliases, excludedByRule);
     }
 }

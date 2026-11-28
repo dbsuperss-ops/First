@@ -7,5 +7,4 @@ public sealed record ScanResult(
     TimeSpan ElapsedTime,
     IReadOnlyList<FileEntry> SkippedFiles,
     IReadOnlyList<FileEntry>? MergedAliases = null,
-    IReadOnlyList<string>? UnreadablePaths = null,
     IReadOnlyDictionary<string, int>? ExcludedByRule = null);

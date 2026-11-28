@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 using DupeFinderPro.Application;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models;
@@ -12,7 +13,6 @@ public sealed class FileScanner : IFileScanner
         CancellationToken ct = default)
     {
         var results = new List<FileEntry>();
-        var unreadable = new List<string>();
         var excludedByRule = new Dictionary<string, int>();
         var allowedExtensions = filter.GetAllowedExtensions();
         var policy = new PathPolicy(
@@ -41,63 +41,62 @@ public sealed class FileScanner : IFileScanner
                     AttributesToSkip = FileAttributes.ReparsePoint
                 };
 
-                var enumerator = Directory.EnumerateFiles(path, "*", options);
+                // 크기·속성·시각은 폴더 목록에서 받는다. 파일마다 따로 조회하면 네트워크 경로에서 한 번씩 왕복한다.
+                var enumerator = new FileSystemEnumerable<Listed>(path,
+                    (ref FileSystemEntry e) => new Listed(e.ToFullPath(), e.FileName.ToString(), e.Attributes, e.Length,
+                        e.LastWriteTimeUtc.LocalDateTime, e.CreationTimeUtc.LocalDateTime),
+                    options)
+                {
+                    ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory
+                };
 
-                foreach (var filePath in enumerator)
+                foreach (var file in enumerator)
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    if (!seen.Add(filePath))
+                    if (!seen.Add(file.Path))
                         continue;
 
-                    try
+                    var verdict = policy.Classify(file.Path, file.Attributes);
+                    if (verdict.Class == PathClass.Excluded)
                     {
-                        var info = new FileInfo(filePath);
-
-                        var verdict = policy.Classify(filePath, info.Attributes);
-                        if (verdict.Class == PathClass.Excluded)
-                        {
-                            var reason = verdict.Reason!;
-                            excludedByRule[reason] = excludedByRule.GetValueOrDefault(reason) + 1;
-                            continue;
-                        }
-
-                        if (!PassesFilter(info, filter, allowedExtensions))
-                            continue;
-
-                        results.Add(new FileEntry(
-                            FullPath: filePath,
-                            FileName: info.Name,
-                            SizeBytes: info.Length,
-                            LastModified: info.LastWriteTime,
-                            CreatedAt: info.CreationTime,
-                            SourcePriority: priority) { Class = verdict.Class });
-
-                        if (results.Count % 100 == 0)
-                            progress.Report(new ScanProgress(ScanPhase.Collecting, results.Count, 0, 0, filePath));
+                        var reason = verdict.Reason!;
+                        excludedByRule[reason] = excludedByRule.GetValueOrDefault(reason) + 1;
+                        continue;
                     }
-                    catch (Exception ex) when (IsFileAccessError(ex))
-                    {
-                        // 정보를 읽지 못한 파일은 비교하지 못했다고 결과에 알린다. 그 밖의 예외는 버그이므로 숨기지 않는다.
-                        unreadable.Add(filePath);
-                    }
+
+                    if (!PassesFilter(file, filter, allowedExtensions))
+                        continue;
+
+                    results.Add(new FileEntry(
+                        FullPath: file.Path,
+                        FileName: file.Name,
+                        SizeBytes: file.Length,
+                        LastModified: file.LastWrite,
+                        CreatedAt: file.Created,
+                        SourcePriority: priority) { Class = verdict.Class });
+
+                    if (results.Count % 100 == 0)
+                        progress.Report(new ScanProgress(ScanPhase.Collecting, results.Count, 0, 0, file.Path));
                 }
             }
 
             progress.Report(new ScanProgress(ScanPhase.Collecting, results.Count, results.Count, 0));
         }, ct);
 
-        return new ScanCollection(results, unreadable, excludedByRule);
+        return new ScanCollection(results, excludedByRule);
     }
 
     /// <summary>건너뛰어도 되는 파일 접근 오류. 그 밖의 예외는 작업 실패로 드러낸다.</summary>
     public static bool IsFileAccessError(Exception ex) =>
         ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException;
 
-    private static bool PassesFilter(FileInfo info, ScanFilter filter, IReadOnlySet<string> allowedExtensions)
+    private readonly record struct Listed(string Path, string Name, FileAttributes Attributes, long Length, DateTime LastWrite, DateTime Created);
+
+    private static bool PassesFilter(Listed info, ScanFilter filter, IReadOnlySet<string> allowedExtensions)
     {
         // Exclude extensions
-        var ext = info.Extension.ToLowerInvariant();
+        var ext = System.IO.Path.GetExtension(info.Name).ToLowerInvariant();
         if (filter.ExcludeExtensions.Any(e =>
             string.Equals(e.StartsWith('.') ? e : "." + e, ext, StringComparison.OrdinalIgnoreCase)))
             return false;
@@ -115,13 +114,13 @@ public sealed class FileScanner : IFileScanner
             return false;
 
         // Date filters
-        if (filter.CreatedFrom.HasValue && info.CreationTime < filter.CreatedFrom.Value)
+        if (filter.CreatedFrom.HasValue && info.Created < filter.CreatedFrom.Value)
             return false;
-        if (filter.CreatedTo.HasValue && info.CreationTime > filter.CreatedTo.Value)
+        if (filter.CreatedTo.HasValue && info.Created > filter.CreatedTo.Value)
             return false;
-        if (filter.ModifiedFrom.HasValue && info.LastWriteTime < filter.ModifiedFrom.Value)
+        if (filter.ModifiedFrom.HasValue && info.LastWrite < filter.ModifiedFrom.Value)
             return false;
-        if (filter.ModifiedTo.HasValue && info.LastWriteTime > filter.ModifiedTo.Value)
+        if (filter.ModifiedTo.HasValue && info.LastWrite > filter.ModifiedTo.Value)
             return false;
 
         // Include keywords (filename must contain at least one)
