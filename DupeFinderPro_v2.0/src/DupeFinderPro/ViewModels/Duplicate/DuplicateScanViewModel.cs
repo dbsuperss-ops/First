@@ -52,6 +52,7 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
     [ObservableProperty] private bool _excludeSystemFiles = true;
     [ObservableProperty] private bool _recursive          = true;
     [ObservableProperty] private bool _includeEmptyFiles;
+    [ObservableProperty] private bool _includeRiskyFolders;
 
     // ── Job meta ─────────────────────────────────────────────────────────
     [ObservableProperty] private string _scanName = $"스캔 {DateTime.Now:yyyy-MM-dd HH:mm}";
@@ -157,7 +158,8 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
             ModifiedTo:        ModifiedTo,
             ExcludeSystemFiles: ExcludeSystemFiles,
             Recursive:         Recursive,
-            IncludeEmptyFiles: IncludeEmptyFiles);
+            IncludeEmptyFiles: IncludeEmptyFiles,
+            IncludeRiskyFolders: IncludeRiskyFolders);
     }
 
     private void ResetForm()
@@ -179,6 +181,7 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
         ExcludeSystemFiles   = true;
         Recursive            = true;
         IncludeEmptyFiles    = false;
+        IncludeRiskyFolders  = false;
         foreach (var ft in FileTypeCategories) ft.IsSelected = false;
     }
 

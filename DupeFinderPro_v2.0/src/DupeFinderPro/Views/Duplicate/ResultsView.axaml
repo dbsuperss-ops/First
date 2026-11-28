@@ -104,6 +104,12 @@
                 <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MergedAliasSummary}"/>
             </Border>
 
+            <!-- ── 경로 규칙으로 뺀 파일 ─────────────────────────── -->
+            <Border DockPanel.Dock="Top" Classes="card" Margin="0 0 0 16"
+                    IsVisible="{Binding HasExcludedByRule}">
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ExcludedByRuleSummary}"/>
+            </Border>
+
             <!-- ── 요약 바 ────────────────────────────────────────── -->
             <Border DockPanel.Dock="Top" Classes="card" Margin="0 0 0 16"
                     IsVisible="{Binding HasResults}">

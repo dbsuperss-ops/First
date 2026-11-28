@@ -16,7 +16,8 @@ public sealed record ScanFilter(
     DateTime? ModifiedTo,
     bool ExcludeSystemFiles,
     bool Recursive,
-    bool IncludeEmptyFiles = false)
+    bool IncludeEmptyFiles = false,
+    bool IncludeRiskyFolders = false)
 {
     public static readonly ScanFilter Empty = new(
         IncludePaths: [],

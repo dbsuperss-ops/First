@@ -234,8 +234,58 @@ try
     File.WriteAllBytes(Path.Combine(appData, "uv.lock"), Enumerable.Repeat((byte)8, 128).ToArray());
     var appDataOn = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [appData] }, new Progress<ScanProgress>())).Files;
     var appDataOff = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [appData], ExcludeSystemFiles = false }, new Progress<ScanProgress>())).Files;
-    Check($"AppData is skipped while system file protection is on ({appDataOn.Count}/{appDataOff.Count})",
-        appDataOn.Count == 0 && appDataOff.Count == 1);
+    Check($"S1-2 system folders (AppData) are skipped even with system file protection off ({appDataOn.Count}/{appDataOff.Count})",
+        appDataOn.Count == 0 && appDataOff.Count == 0);
+
+    // ── 경로 규칙(S1): 11-26에 지워진 위치는 사본이 있어도 수집하지 않는다 ──────
+    var risky = Path.Combine(dir, "risky-scan");
+    var riskyCopies = new[]
+    {
+        @"proj\bin\Release\a.dat", @"proj\obj\a.dat", @"web\dist\a.dat", @"home\.rustup\toolchains\a.dat",
+        @"home\.claude\plugins\x\a.dat", @"PC-Backup-20261107\docs\a.dat", @"Windows.old\Users\a.dat",
+        @"app\node_modules\pkg\a.dat", @"tool\a.dat", @"plain\a.dat", @"Database\a.dat"
+    };
+    Directory.CreateDirectory(Path.Combine(risky, "tool"));
+    File.WriteAllText(Path.Combine(risky, "tool", "tool.exe"), "exe");
+    File.WriteAllText(Path.Combine(risky, "tool", "tool.dll"), "dll");
+    foreach (var rel in riskyCopies)
+    {
+        var p = Path.Combine(risky, rel);
+        Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+        File.WriteAllBytes(p, Enumerable.Repeat((byte)9, 128).ToArray());
+    }
+    var dataDir = Path.Combine(risky, "Data");
+    Directory.CreateDirectory(dataDir);
+    File.WriteAllBytes(Path.Combine(dataDir, "a.dat"), Enumerable.Repeat((byte)9, 128).ToArray());
+    var riskyScan = await new FileScanner().ScanAsync(
+        ScanFilter.Empty with { IncludePaths = [risky], ExcludePaths = [dataDir], ExcludeSystemFiles = false, IncludeExtensions = [".dat"] },
+        new Progress<ScanProgress>());
+    var riskyFound = riskyScan.Files.Select(f => Path.GetRelativePath(risky, f.FullPath)).OrderBy(p => p).ToList();
+    Check($"S1-1 build output, dot, backup, Windows.old, package and installed-app folders are not collected (found={string.Join(",", riskyFound)})",
+        riskyFound.SequenceEqual([@"Database\a.dat", @"plain\a.dat"]));
+    Check($"S1-4 excluding Data does not exclude Database (found Database={riskyFound.Contains(@"Database\a.dat")})",
+        riskyFound.Contains(@"Database\a.dat") && !riskyFound.Contains(@"Data\a.dat"));
+    var byRule = riskyScan.ExcludedByRule;
+    Check($"S1-6 files left out by rule are counted by reason ({string.Join(", ", byRule.Select(r => $"{r.Key}={r.Value}"))})",
+        byRule.GetValueOrDefault(PathPolicy.BuildReason) == 3 && byRule.GetValueOrDefault(PathPolicy.DotFolderReason) == 2 &&
+        byRule.GetValueOrDefault(PathPolicy.BackupReason) == 1 && byRule.GetValueOrDefault(PathPolicy.SystemReason) == 1 &&
+        byRule.GetValueOrDefault(PathPolicy.PackageReason) == 1 && byRule.GetValueOrDefault(PathPolicy.InstalledAppReason) == 3 &&
+        byRule.GetValueOrDefault(PathPolicy.UserExcludedReason) == 1);
+    var riskyAll = (await new FileScanner().ScanAsync(
+        ScanFilter.Empty with { IncludePaths = [risky], ExcludeSystemFiles = false, IncludeRiskyFolders = true, IncludeExtensions = [".dat"] },
+        new Progress<ScanProgress>())).Files;
+    // Windows.old는 이 설정과 관계없이 빠지고, 제외 폴더를 주지 않았으므로 Data는 들어온다.
+    Check($"S1-5 risky folders are collected only when asked ({riskyAll.Count})", riskyAll.Count == riskyCopies.Length - 1 + 1);
+
+    var hiddenRoot = Path.Combine(dir, "hidden-scan");
+    var hiddenDir = Path.Combine(hiddenRoot, "secret");
+    Directory.CreateDirectory(hiddenDir);
+    File.WriteAllBytes(Path.Combine(hiddenDir, "a.dat"), Enumerable.Repeat((byte)10, 128).ToArray());
+    File.SetAttributes(hiddenDir, FileAttributes.Directory | FileAttributes.Hidden);
+    var hiddenOn = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [hiddenRoot] }, new Progress<ScanProgress>())).Files;
+    var hiddenOff = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [hiddenRoot], ExcludeSystemFiles = false }, new Progress<ScanProgress>())).Files;
+    Check($"S1-3 normal files inside a hidden folder are skipped while hidden/system files are excluded ({hiddenOn.Count}/{hiddenOff.Count})",
+        hiddenOn.Count == 0 && hiddenOff.Count == 1);
 
     var empty = Path.Combine(dir, "empty");
     Directory.CreateDirectory(empty);

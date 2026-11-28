@@ -41,6 +41,8 @@ public sealed partial class ResultsViewModel : ViewModelBase
     [ObservableProperty] private string _skippedPaths   = string.Empty;
     [ObservableProperty] private bool   _hasMergedAliases;
     [ObservableProperty] private string _mergedAliasSummary = string.Empty;
+    [ObservableProperty] private bool   _hasExcludedByRule;
+    [ObservableProperty] private string _excludedByRuleSummary = string.Empty;
 
     /// <summary>삭제할 파일 수를 받아 사용자의 동의를 묻는다. View가 설정하며, 없으면 일괄·파일별 모두 삭제하지 않는다.</summary>
     public Func<int, Task<bool>>? ConfirmDeleteAsync { get; set; }
@@ -90,6 +92,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         ErrorMessage = string.Empty;
         HasSkippedFiles = false;
         HasMergedAliases = false;
+        HasExcludedByRule = false;
         Groups.Clear();
         PhaseLabel = "준비 중…";
         CurrentFile = string.Empty;
@@ -163,6 +166,11 @@ public sealed partial class ResultsViewModel : ViewModelBase
         var aliases = result.MergedAliases ?? [];
         HasMergedAliases   = aliases.Count > 0;
         MergedAliasSummary = $"같은 실제 파일을 가리키는 경로 {aliases.Count}개(정션·매핑 드라이브·하드 링크 등)는 한 번만 셌습니다.";
+
+        var byRule = result.ExcludedByRule ?? new Dictionary<string, int>();
+        HasExcludedByRule     = byRule.Count > 0;
+        ExcludedByRuleSummary = $"그 위치에 있어야 하는 파일이라 검사하지 않은 파일 {byRule.Values.Sum():N0}개: " +
+                                string.Join(", ", byRule.OrderByDescending(r => r.Value).Select(r => $"{r.Key} {r.Value:N0}개"));
 
         _allGroups.Clear();
         Groups.Clear();
@@ -387,6 +395,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         ErrorMessage = string.Empty;
         HasSkippedFiles = false;
         HasMergedAliases = false;
+        HasExcludedByRule = false;
         Groups.Clear();
         SelectedFile = null;
         PreviewBitmap = null;
