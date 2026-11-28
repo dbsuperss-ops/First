@@ -70,7 +70,7 @@ static class PerfChecks
                 {
                     var hasher = new CountingHasher(new HashingService());
                     var sw = Stopwatch.StartNew();
-                    var (groups, skipped, _) = await new DuplicateDetector(hasher, new PriorityAutoSelectStrategy())
+                    var (groups, skipped, _) = await new DuplicateDetector(hasher, new KeeperRanker())
                         .DetectAsync(files, new Progress<ScanProgress>());
                     sw.Stop();
                     Console.WriteLine($"PERF {label} run {run}: files={files.Count} groups={groups.Count} skipped={skipped.Count} " +

@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DupeFinderPro.Application;
 using DupeFinderPro.Domain.Models;
+using DupeFinderPro.Infrastructure.Detection;
 using System.Collections.ObjectModel;
 
 namespace DupeFinderPro.ViewModels.Duplicate;
@@ -63,12 +64,20 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
     [RelayCommand]
     private void ToggleExpanded() => IsExpanded = !IsExpanded;
 
+    /// <summary>남길 사본이 임시 폴더(scratch·tmp·Downloads 등)에 있으면 그 이유. 이런 그룹은 "중복 삭제"에서 뺀다.</summary>
+    public string? KeeperWarning => Group.SuggestedKeep?.Class == PathClass.Disposable
+        ? "남길 사본이 임시 폴더에 있어 \"중복 삭제\"에서 뺐습니다. 남길 파일을 직접 고르세요."
+        : null;
+    public bool HasKeeperWarning => KeeperWarning is not null;
+
     private FileEntryViewModel? FindKeeper()
     {
         // 이미 삭제·이동한 파일은 남길 후보가 아니다. 후보로 삼으면 남은 사본이 모두 삭제된다.
         var present = Files.Where(f => File.Exists(f.FullPath)).ToList();
-        return present.FirstOrDefault(f => f.FullPath == Group.SuggestedKeep?.FullPath)
-               ?? present.FirstOrDefault();
+        if (present.FirstOrDefault(f => f.FullPath == Group.SuggestedKeep?.FullPath) is { } suggested)
+            return suggested;
+        var first = KeeperRanker.Order(present.Select(f => f.Current)).FirstOrDefault();
+        return present.FirstOrDefault(f => first is not null && SamePath(first, f));
     }
 
     // ── 계획 ─────────────────────────────────────────────────────────────
@@ -81,7 +90,7 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
     public GroupPlan? PlanDuplicates(string quarantinePath, string moveToPath)
     {
         var keeper = FindKeeper();
-        return keeper is null
+        return keeper is null || keeper.Entry.Class == PathClass.Disposable
             ? null
             : Plan(Files.Where(f => f != keeper && !f.IsDone && !f.IsProcessing && !f.IsReference)
                         .Select(f => (f, FileAction.Delete)), quarantinePath, moveToPath);
@@ -106,7 +115,10 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
             return null;
 
         // 지운 파일·격리한 파일은 후보가 아니다. 이동한 파일은 옮긴 위치에서 후보가 된다.
-        var candidates = Files.Where(f => (!f.IsDone || f.IsMoved) && !f.IsProcessing).Select(f => f.Current).ToList();
+        // 남길 파일을 맨 앞에 두어, 실행할 때 잠그는 남는 사본이 화면의 추천 파일과 같게 한다.
+        var keeper = FindKeeper();
+        var rest = KeeperRanker.Order(Files.Where(f => f != keeper && (!f.IsDone || f.IsMoved) && !f.IsProcessing).Select(f => f.Current));
+        var candidates = (keeper is { IsProcessing: false } k ? new[] { k.Current } : []).Concat(rest).ToList();
         return new GroupPlan(Group.Hash, candidates, planned, quarantinePath);
     }
 

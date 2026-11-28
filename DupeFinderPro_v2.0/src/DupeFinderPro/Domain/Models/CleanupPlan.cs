@@ -22,4 +22,5 @@ public sealed record GroupPlan(
 public sealed record PlannedAction(FileEntry File, FileAction Action, string Destination);
 
 /// <param name="NewPath">이동·격리에 성공했을 때 파일의 실제 위치.</param>
-public sealed record ActionResult(FileEntry File, ActionOutcome Outcome, string Message, string? NewPath = null);
+/// <param name="SurvivorPath">삭제·격리하는 동안 잠가 둔 남는 사본.</param>
+public sealed record ActionResult(FileEntry File, ActionOutcome Outcome, string Message, string? NewPath = null, string? SurvivorPath = null);

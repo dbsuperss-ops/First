@@ -61,7 +61,7 @@ static class EnvChecks
             }
         }
 
-        var detector = new DuplicateDetector(new HashingService(), new PriorityAutoSelectStrategy());
+        var detector = new DuplicateDetector(new HashingService(), new KeeperRanker());
         var localId = FileIdentityReader.TryGet(file);
         foreach (var (label, aliasRoot) in aliases)
         {
@@ -107,7 +107,7 @@ static class EnvChecks
         sw.Restart();
         var found = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [big], ExcludeSystemFiles = false },
             new Progress<ScanProgress>())).Files;
-        var (groups, _, _) = await new DuplicateDetector(new HashingService(), new PriorityAutoSelectStrategy())
+        var (groups, _, _) = await new DuplicateDetector(new HashingService(), new KeeperRanker())
             .DetectAsync(found, new Progress<ScanProgress>());
         Console.WriteLine($"INFO scan + detect 2 GiB: {sw.Elapsed.TotalSeconds:F1}s");
         Check("large: the two copies are found as one group", groups.Count == 1 && groups[0].Files.Count == 2);

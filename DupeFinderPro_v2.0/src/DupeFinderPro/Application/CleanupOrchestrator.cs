@@ -65,7 +65,7 @@ public sealed class CleanupOrchestrator
         try
         {
             _log.Record(new CleanupLogEntry(DateTime.Now, action, result.File.FullPath, result.NewPath, contentHash,
-                result.Outcome.ToString(), result.Message));
+                result.Outcome.ToString(), result.Message, result.SurvivorPath));
             return result;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -117,9 +117,10 @@ public sealed class CleanupOrchestrator
             return results;
 
         ILockedFile? keeper;
+        string? survivorPath;
         try
         {
-            keeper = await FindSurvivorAsync(candidates, removalIds, plan.ContentHash, ct);
+            (keeper, survivorPath) = await FindSurvivorAsync(candidates, removalIds, plan.ContentHash, ct);
         }
         catch (OperationCanceledException)
         {
@@ -134,19 +135,23 @@ public sealed class CleanupOrchestrator
             // 남는 사본은 이 블록이 끝날 때까지 쓰기·삭제를 막은 채 열려 있다.
             foreach (var removal in present)
             {
-                results.Add(ct.IsCancellationRequested
+                var result = ct.IsCancellationRequested
                     ? Cancelled(removal)
                     : removal.Action == FileAction.Delete
                         ? await DeleteAsync(removal, plan.ContentHash, ct)
-                        : await TransferAsync(removal, plan, quarantine: true, ct));
+                        : await TransferAsync(removal, plan, quarantine: true, ct);
+                results.Add(result with { SurvivorPath = survivorPath });
             }
         }
 
         return results;
     }
 
-    /// <summary>쓰기·삭제를 막은 채 열고, 지울 파일과 다른 실제 파일이며 내용이 검사 때와 같은 후보를 찾는다.</summary>
-    private async Task<ILockedFile?> FindSurvivorAsync(
+    /// <summary>
+    /// 쓰기·삭제를 막은 채 열고, 지울 파일과 다른 실제 파일이며 내용이 검사 때와 같은 후보를 찾는다.
+    /// 후보는 계획의 순서(남길 파일이 먼저)대로 본다.
+    /// </summary>
+    private async Task<(ILockedFile? Locked, string? Path)> FindSurvivorAsync(
         IEnumerable<FileEntry> candidates, IReadOnlySet<FileIdentity> removalIds, string contentHash, CancellationToken ct)
     {
         foreach (var candidate in candidates)
@@ -158,7 +163,7 @@ public sealed class CleanupOrchestrator
             {
                 if (locked.Identity is { } id && !removalIds.Contains(id) &&
                     await Task.Run(() => locked.ComputeHash(ct), ct) == contentHash)
-                    return locked;
+                    return (locked, candidate.FullPath);
             }
             catch
             {
@@ -167,7 +172,7 @@ public sealed class CleanupOrchestrator
             }
             locked.Dispose();
         }
-        return null;
+        return (null, null);
     }
 
     private async Task<ActionResult> DeleteAsync(PlannedAction removal, string contentHash, CancellationToken ct)

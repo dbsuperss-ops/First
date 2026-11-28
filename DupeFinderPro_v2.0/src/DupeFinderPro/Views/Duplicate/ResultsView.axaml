@@ -303,6 +303,12 @@
                                         </Grid>
                                     </Border>
 
+                                    <!-- 남길 사본이 임시 폴더에 있는 그룹 -->
+                                    <TextBlock Foreground="{StaticResource StatusOrangeBrush}"
+                                               TextWrapping="Wrap" Margin="16 8 16 0"
+                                               Text="{Binding KeeperWarning}"
+                                               IsVisible="{Binding HasKeeperWarning}"/>
+
                                     <!-- 파일 행 -->
                                     <ItemsControl ItemsSource="{Binding Files}"
                                                   IsVisible="{Binding IsExpanded}"

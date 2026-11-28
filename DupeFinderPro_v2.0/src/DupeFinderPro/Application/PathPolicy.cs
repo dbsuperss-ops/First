@@ -43,6 +43,10 @@ public sealed class PathPolicy
     private static readonly HashSet<string> BuildNames = Names(
         "bin", "obj", "dist", "build", "out", "target", "Release", "Debug");
 
+    // 임시로 두는 곳. 이런 곳의 사본만 남기면 폴더를 정리할 때 마지막 사본도 사라진다.
+    private static readonly HashSet<string> DisposableNames = Names("scratch", "tmp", "temp", "Downloads");
+    private static readonly string TempFolder = Normalize(Path.GetTempPath());
+
     private static readonly string QuarantineDefault = Normalize(QuarantineFolder.DefaultPath);
 
     private readonly PathPolicyOptions _options;
@@ -74,20 +78,20 @@ public sealed class PathPolicy
         });
     }
 
-    /// <summary>파일의 분류. 폴더 규칙이 먼저이고, 그다음 파일 자체의 숨김·시스템 속성을 본다(기준 폴더는 그대로 기준).</summary>
+    /// <summary>파일의 분류. 폴더 규칙이 먼저이고, 그다음 파일 자체의 숨김·시스템 속성을 본다(기준·임시 폴더 안이어도 뺀다).</summary>
     public PathVerdict Classify(string filePath, FileAttributes attributes)
     {
         var folder = Path.GetDirectoryName(filePath);
         var verdict = folder is null ? PathVerdict.Normal : ClassifyFolder(folder);
-        if (verdict.Class != PathClass.Normal)
+        if (verdict.Class == PathClass.Excluded)
             return verdict;
         if (_options.ExcludeHiddenAndSystem && (attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0)
             return PathVerdict.Excluded(HiddenReason);
-        return PathVerdict.Normal;
+        return verdict;
     }
 
     /// <summary>
-    /// 폴더의 분류. 상위 폴더가 빠지면 같은 이유로 빠진다. 기준 폴더 아래의 폴더는, 그 폴더 자체가 빠질 이유가 없으면 기준이다.
+    /// 폴더의 분류. 상위 폴더가 빠지면 같은 이유로 빠진다. 기준·임시 폴더 아래의 폴더는, 그 폴더 자체에 다른 분류가 없으면 상위와 같다.
     /// </summary>
     public PathVerdict ClassifyFolder(string folder)
     {
@@ -98,7 +102,7 @@ public sealed class PathPolicy
         var parent = Path.GetDirectoryName(folder);
         var parentVerdict = parent is null ? PathVerdict.Normal : ClassifyFolder(parent);
         var own = parentVerdict.Class == PathClass.Excluded ? parentVerdict : OwnVerdict(folder);
-        var verdict = own.Class == PathClass.Normal && parentVerdict.Class == PathClass.Reference ? parentVerdict : own;
+        var verdict = own.Class == PathClass.Normal && parentVerdict.Class is PathClass.Reference or PathClass.Disposable ? parentVerdict : own;
         _folders[folder] = verdict;
         return verdict;
     }
@@ -131,6 +135,9 @@ public sealed class PathPolicy
         if (_referencePaths.Contains(folder) ||
             (_referenceIds.Count > 0 && _identityOf(folder) is { } refId && _referenceIds.Contains(refId)))
             return PathVerdict.Reference;
+
+        if (DisposableNames.Contains(name) || string.Equals(folder, TempFolder, StringComparison.OrdinalIgnoreCase))
+            return PathVerdict.Disposable;
 
         if (_options.ExcludeHiddenAndSystem && IsHiddenOrSystem(folder))
             return PathVerdict.Excluded(HiddenReason);

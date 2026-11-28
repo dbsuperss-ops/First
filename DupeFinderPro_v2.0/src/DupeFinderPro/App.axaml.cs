@@ -51,7 +51,7 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<IFileOperationService, FileOperationService>();
         sc.AddSingleton<IFileVerifier,         FileVerifier>();
         sc.AddSingleton<ICleanupLog>(_ => new JsonlCleanupLog());
-        sc.AddSingleton<IAutoSelectStrategy,   PriorityAutoSelectStrategy>();
+        sc.AddSingleton<IAutoSelectStrategy,   KeeperRanker>();
         sc.AddSingleton<IScanJobRepository,    InMemoryScanJobRepository>();
 
         // ── Infrastructure: organize ─────────────────────────────────────

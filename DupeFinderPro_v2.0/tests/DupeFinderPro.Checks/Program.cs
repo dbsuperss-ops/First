@@ -43,7 +43,7 @@ try
         Make("same-1.bin", 300, 5),   Make("same-2.bin", 300, 5),
     };
 
-    var detector = new DuplicateDetector(new HashingService(), new PriorityAutoSelectStrategy());
+    var detector = new DuplicateDetector(new HashingService(), new KeeperRanker());
     using (new FileStream(files[0].FullPath, FileMode.Open, FileAccess.Read, FileShare.None))
     using (new FileStream(files[2].FullPath, FileMode.Open, FileAccess.Read, FileShare.None))
     {
@@ -55,10 +55,10 @@ try
     }
 
     // ── 결과 화면 준비 ─────────────────────────────────────────────────
-    (ResultsViewModel Vm, FileEntry[] Copies, TempDelete Ops) Setup(string tag, int count, bool? consent, int keep = 0, int[]? reference = null)
+    (ResultsViewModel Vm, FileEntry[] Copies, TempDelete Ops) Setup(string tag, int count, bool? consent, int keep = 0, Func<int, PathClass>? classOf = null)
     {
         var copies = Enumerable.Range(0, count)
-            .Select(i => Make($"{tag}-{i}.bin", 50, 9) with { Class = reference?.Contains(i) == true ? PathClass.Reference : PathClass.Normal })
+            .Select(i => Make($"{tag}-{i}.bin", 50, 9) with { Class = classOf?.Invoke(i) ?? PathClass.Normal })
             .ToArray();
         var group = new DuplicateGroup(HashOf(copies[0].FullPath), copies) { SuggestedKeep = copies[keep] };
         var ops = new TempDelete(dir);
@@ -148,11 +148,11 @@ try
     }
 
     // ── 기준 폴더(S2): 기준 폴더의 파일은 어떤 경로로도 처리하지 않는다 ──────────
-    s = Setup("ref-bulk", 3, true, keep: 1, reference: [0]);
+    s = Setup("ref-bulk", 3, true, keep: 1, classOf: i => i == 0 ? PathClass.Reference : PathClass.Normal);
     await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
     Check($"S2-1 delete-duplicates leaves files in a reference folder (alive={string.Join(",", s.Copies.Select(c => File.Exists(c.FullPath) ? 1 : 0))})",
         File.Exists(s.Copies[0].FullPath) && File.Exists(s.Copies[1].FullPath) && !File.Exists(s.Copies[2].FullPath));
-    s = Setup("ref-single", 2, true, reference: [1]);
+    s = Setup("ref-single", 2, true, classOf: i => i == 1 ? PathClass.Reference : PathClass.Normal);
     await Delete(s.Vm, 1);
     s.Vm.Groups[0].AutoSelectCommand.Execute(null);
     F(s.Vm, 1).SelectedAction = FileAction.Delete;
@@ -166,6 +166,32 @@ try
         Check($"S2-2 the orchestrator holds a reference file even when asked directly ({direct[0].Outcome}: {direct[0].Message})",
             direct[0].Outcome == ActionOutcome.Held && File.Exists(refCopies[1].FullPath));
     }
+
+    // ── 남길 사본 고르기(S3) ─────────────────────────────────────────────
+    {
+        FileEntry E(string path, PathClass c, int priority = 0, int ageDays = 0) =>
+            new(path, Path.GetFileName(path), 10, new DateTime(2026, 1, 1).AddDays(-ageDays), DateTime.MinValue, priority) { Class = c };
+        var ranker = new KeeperRanker();
+        var k1 = ranker.SelectKeeper([E(@"F:\scratch\a.bin", PathClass.Disposable), E(@"F:\work\a.bin", PathClass.Normal, priority: 1),
+                                      E(@"F:\ref\a.bin", PathClass.Reference, priority: 2)]);
+        var k2 = ranker.SelectKeeper([E(@"F:\scratch\a.bin", PathClass.Disposable), E(@"F:\work\a.bin", PathClass.Normal, priority: 1)]);
+        Check($"S3-1 keep order is reference, then normal, then temporary folders ({k1.FullPath}, {k2.FullPath})",
+            k1.FullPath == @"F:\ref\a.bin" && k2.FullPath == @"F:\work\a.bin");
+        var k3 = ranker.SelectKeeper([E(@"F:\b\a.bin", PathClass.Normal, priority: 1), E(@"F:\a\deep\a.bin", PathClass.Normal)]);
+        var k4 = ranker.SelectKeeper([E(@"F:\a\deep\a.bin", PathClass.Normal), E(@"F:\b\a.bin", PathClass.Normal)]);
+        var k5 = ranker.SelectKeeper([E(@"F:\b\a.bin", PathClass.Normal), E(@"F:\c\a.bin", PathClass.Normal, ageDays: 30)]);
+        var k6 = ranker.SelectKeeper([E(@"F:\c\a.bin", PathClass.Normal), E(@"F:\b\a.bin", PathClass.Normal)]);
+        Check($"S3-2 within a class: search folder order, shallower path, older file, then name ({k3.FullPath}, {k4.FullPath}, {k5.FullPath}, {k6.FullPath})",
+            k3.FullPath == @"F:\a\deep\a.bin" && k4.FullPath == @"F:\b\a.bin" && k5.FullPath == @"F:\c\a.bin" && k6.FullPath == @"F:\b\a.bin");
+    }
+    s = Setup("disposable", 2, true, classOf: _ => PathClass.Disposable);
+    await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
+    Check($"S3-3 a group whose keeper is in a temporary folder is left out of delete-duplicates (alive={Alive(s.Copies)}, warning={s.Vm.Groups[0].KeeperWarning})",
+        Alive(s.Copies) == 2 && !string.IsNullOrEmpty(s.Vm.Groups[0].KeeperWarning));
+    s = Setup("survivor", 3, true, keep: 2);
+    await Delete(s.Vm, 0);
+    Check($"S3-4 the copy kept open during a delete is the recommended file ({log.Entries.LastOrDefault()?.SurvivorPath})",
+        log.Entries.LastOrDefault()?.SurvivorPath == s.Copies[2].FullPath);
 
     // ── 검색 폴더 겹침 ─────────────────────────────────────────────────
     var root = Path.Combine(dir, "scan");
@@ -209,7 +235,7 @@ try
     Check($"S2-3 a reference folder given through a junction marks the real folder ({string.Join(",", refScan.Select(f => $"{Path.GetRelativePath(dir, f.FullPath)}={f.Class}"))})",
         refScan.Where(f => !f.FullPath.StartsWith(refOther)).All(f => f.Class == PathClass.Reference) &&
         refScan.Any(f => f.FullPath.StartsWith(refReal)) &&
-        refScan.Single(f => f.FullPath.StartsWith(refOther)).Class == PathClass.Normal);
+        refScan.Single(f => f.FullPath.StartsWith(refOther)).Class != PathClass.Reference);
     if (Directory.Exists(refJunction)) Directory.Delete(refJunction);
     Check("S2-4 a scan whose search folders all sit inside reference folders is refused",
         PathPolicy.AllInsideReference([Path.Combine(refReal, "sub"), refReal], [refReal]) &&
