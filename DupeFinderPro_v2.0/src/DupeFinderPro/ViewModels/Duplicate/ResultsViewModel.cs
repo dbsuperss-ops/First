@@ -413,11 +413,15 @@ public sealed partial class ResultsViewModel : ViewModelBase
         IsApplying = true;
         try
         {
-            var planned = Groups
-                .Select(g => (Group: g, Plan: planFor(g)))
-                .Where(x => x.Plan is not null)
-                .Select(x => (x.Group, Plan: x.Plan!))
-                .ToList();
+            // 계획을 만들 때도 파일이 있는지 확인하므로, 그룹이 많으면 나눠서 만들어 창이 멈추지 않게 한다.
+            var planned = new List<(DuplicateGroupViewModel Group, GroupPlan Plan)>();
+            foreach (var g in Groups.ToList())
+            {
+                if (planFor(g) is { } plan)
+                    planned.Add((g, plan));
+                if (planned.Count > 0 && planned.Count % 200 == 0)
+                    await Task.Yield();
+            }
 
             if (planned.Count == 0)
                 return;
