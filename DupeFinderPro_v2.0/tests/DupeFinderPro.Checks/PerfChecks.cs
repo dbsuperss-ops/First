@@ -62,6 +62,43 @@ static class PerfChecks
                 GC.KeepAlive(vm);
             }
 
+            // 일괄 처리: 그룹 수를 늘렸을 때 계획 시간(확인 창 전, 화면 스레드)과 실행 시간이 어떻게 늘어나는지.
+            foreach (var n in new[] { 500, 2000 })
+            {
+                var bulk = Path.Combine(dir, $"bulk-{n}");
+                Directory.CreateDirectory(bulk);
+                var bulkGroups = Enumerable.Range(0, n).Select(i =>
+                {
+                    var bytes = new byte[64 + i];
+                    rnd.NextBytes(bytes);
+                    var files = new[] { "a", "b" }.Select(s =>
+                    {
+                        var path = Path.Combine(bulk, $"{i}-{s}.bin");
+                        File.WriteAllBytes(path, bytes);
+                        return new FileEntry(path, Path.GetFileName(path), bytes.Length, DateTime.Now, DateTime.Now, 0);
+                    }).ToArray();
+                    return new DuplicateGroup(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), files) { SuggestedKeep = files[0] };
+                }).ToList();
+                var vm = new DupeFinderPro.ViewModels.Duplicate.ResultsViewModel(null!,
+                    new DupeFinderPro.Application.CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), new MemoryLog()));
+                vm.LoadJob(new ScanJob("bulk", null!) { Result = new ScanResult(bulkGroups, n * 2, 0, TimeSpan.Zero, []) });
+                var sw = Stopwatch.StartNew();
+                long planMs = 0;
+                vm.ConfirmDeleteAsync = _ => { planMs = sw.ElapsedMilliseconds; return Task.FromResult(true); };
+                // 화면 스레드처럼 한 스레드에서 이어서 실행해, 그 스레드가 한 번에 오래 묶이는 시간을 잰다.
+                var ui = new UiThread();
+                await ui.RunAsync(() => vm.DeleteDuplicatesCommand.ExecuteAsync(null));
+                sw.Stop();
+                var left = Directory.GetFiles(bulk).Length;
+                Console.WriteLine($"PERF bulk delete {n} groups: plan {planMs}ms, total {sw.ElapsedMilliseconds}ms, per group {sw.ElapsedMilliseconds / (double)n:F1}ms, " +
+                                  $"ui busy {ui.BusyMs}ms, longest ui step {ui.LongestMs}ms, files left={left}");
+                if (left != n)
+                {
+                    Console.WriteLine($"FAIL bulk delete {n}: expected {n} files left");
+                    failures++;
+                }
+            }
+
             foreach (var (label, folder, expectedGroups) in new[] { ("small pairs", small, 2000), ("shared headers", header, 0) })
             {
                 var files = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [folder], ExcludeSystemFiles = false },
@@ -89,6 +126,40 @@ static class PerfChecks
         }
         Console.WriteLine(failures == 0 ? "PERF RESULTS CORRECT" : $"PERF {failures} FAILED");
         return failures;
+    }
+
+    /// <summary>화면 스레드 흉내: 한 스레드에서 보낸 작업을 차례로 실행하고, 작업 하나가 스레드를 잡은 시간을 잰다.</summary>
+    private sealed class UiThread : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> _queue = new();
+        public long BusyMs;
+        public long LongestMs;
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public Task RunAsync(Func<Task> work)
+        {
+            var done = new TaskCompletionSource();
+            var thread = new Thread(() =>
+            {
+                SetSynchronizationContext(this);
+                Post(async _ =>
+                {
+                    try { await work(); done.SetResult(); }
+                    catch (Exception ex) { done.SetException(ex); }
+                    finally { _queue.CompleteAdding(); }
+                }, null);
+                foreach (var (d, state) in _queue.GetConsumingEnumerable())
+                {
+                    var sw = Stopwatch.StartNew();
+                    d(state);
+                    BusyMs += sw.ElapsedMilliseconds;
+                    LongestMs = Math.Max(LongestMs, sw.ElapsedMilliseconds);
+                }
+            });
+            thread.Start();
+            return done.Task;
+        }
     }
 
     /// <summary>해시 호출 횟수와 전체 해시로 읽은 양을 센다.</summary>
