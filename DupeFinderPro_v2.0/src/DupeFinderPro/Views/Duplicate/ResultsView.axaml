@@ -139,11 +139,26 @@
                                              Foreground="{StaticResource StatusGreenBrush}"
                                              Text="{Binding FreedSpace}"/>
                     </StackPanel>
+                    <StackPanel Spacing="2" IsVisible="{Binding HasStagedSpace}"
+                                ToolTip.Tip="보관함으로 옮긴 파일 크기의 합. 보관함을 비울 때 공간이 확보됩니다">
+                        <TextBlock Classes="muted" Text="보관함으로 옮김"/>
+                        <SelectableTextBlock FontSize="22" FontWeight="Bold"
+                                             Foreground="{StaticResource StatusGreenBrush}"
+                                             Text="{Binding StagedSpace}"/>
+                    </StackPanel>
                     <StackPanel Spacing="2">
                         <TextBlock Classes="muted" Text="소요 시간"/>
                         <SelectableTextBlock FontSize="22" FontWeight="Bold"
                                              Foreground="{StaticResource TextPrimaryBrush}"
                                              Text="{Binding ScanDuration}"/>
+                    </StackPanel>
+
+                    <!-- 삭제 방식: 기본은 보관함 -->
+                    <StackPanel Spacing="2" Margin="16 0 0 0">
+                        <TextBlock Classes="label" Text="삭제 방식"/>
+                        <CheckBox Content="휴지통으로 보내기"
+                                  IsChecked="{Binding UseRecycleBin}"
+                                  ToolTip.Tip="끄면(기본) 같은 드라이브의 보관함으로 옮깁니다. 휴지통은 30일 뒤나 용량이 차면 자동으로 비워집니다"/>
                     </StackPanel>
 
                     <!-- 격리 폴더 -->

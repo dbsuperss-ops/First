@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DupeFinderPro.Application;
+using DupeFinderPro.Domain.Interfaces;
+using DupeFinderPro.ViewModels.Duplicate;
 
 namespace DupeFinderPro.ViewModels;
 
@@ -8,6 +10,7 @@ public sealed partial class HomeViewModel : ViewModelBase
 {
     private readonly HomeStatsService _statsService;
     private readonly CleanupOrchestrator _cleanup;
+    private readonly IStagingStore _staging;
 
     // ── Navigation events wired by MainWindowViewModel ───────────────────
     public event Action? NavigateToScenarios;
@@ -32,12 +35,33 @@ public sealed partial class HomeViewModel : ViewModelBase
     [ObservableProperty] private bool   _hasUnfinishedBatches;
     [ObservableProperty] private string _unfinishedBatchSummary = string.Empty;
 
-    public HomeViewModel(HomeStatsService statsService, CleanupOrchestrator cleanup)
+    // ── 보관 기간이 지난 보관함 작업(자동으로 비우지 않고 알리기만) ─────────
+    [ObservableProperty] private bool   _hasExpiredStaging;
+    [ObservableProperty] private string _expiredStagingSummary = string.Empty;
+
+    public HomeViewModel(HomeStatsService statsService, CleanupOrchestrator cleanup, IStagingStore staging)
     {
         _statsService = statsService;
         _cleanup = cleanup;
+        _staging = staging;
         Refresh();
         ShowUnfinishedBatches();
+        ShowExpiredStaging();
+    }
+
+    private void ShowExpiredStaging()
+    {
+        try
+        {
+            var expired = _staging.ListBatches().Where(b => DateTime.Now - b.Started > StagingViewModel.RetentionPeriod).ToList();
+            HasExpiredStaging = expired.Count > 0;
+            ExpiredStagingSummary = $"보관함에 30일이 지난 작업 {expired.Count}건(파일 {expired.Sum(b => b.Files):N0}개, " +
+                                    $"{FormatBytes(expired.Sum(b => b.Bytes))})이 있습니다. 필요 없으면 보관함에서 비우세요.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            HasExpiredStaging = false;
+        }
     }
 
     /// <summary>계획만 저장되고 결과가 덜 기록된 정리 작업을 알린다. 기록을 읽지 못해도 앱 시작은 막지 않는다.</summary>

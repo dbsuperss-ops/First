@@ -23,7 +23,7 @@ public sealed partial class FileEntryViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FullPath), nameof(CanRestore))]
     private string _currentPath;
 
-    /// <summary>이동·격리한 파일은 원래 위치로 되돌릴 수 있다. 휴지통으로 보낸 파일은 휴지통에서 복원한다.</summary>
+    /// <summary>이동·격리·보관함으로 옮긴 파일은 원래 위치로 되돌릴 수 있다. 휴지통으로 보낸 파일은 휴지통에서 복원한다.</summary>
     public bool CanRestore => IsDone && !string.Equals(CurrentPath, Entry.FullPath, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>휴지통으로 보냈다(완료됐는데 위치가 그대로). 이동·격리한 파일은 디스크 공간을 그대로 쓴다.</summary>
@@ -31,6 +31,9 @@ public sealed partial class FileEntryViewModel : ObservableObject
 
     /// <summary>이동해서 다른 폴더에 남아 있다. 같은 그룹 삭제의 남는 사본 후보가 된다.</summary>
     public bool IsMoved { get; private set; }
+
+    /// <summary>"삭제"로 보관함에 옮겼다. 되돌릴 수 있지만 남는 사본 후보는 아니다.</summary>
+    public bool IsStaged { get; private set; }
 
     // Injected by ResultsViewModel; updated whenever the paths change
     public string QuarantinePath { get; set; } = string.Empty;
@@ -107,6 +110,7 @@ public sealed partial class FileEntryViewModel : ObservableObject
 
         CurrentPath = Entry.FullPath;
         IsMoved = false;
+        IsStaged = false;
         IsDone = false;
         SelectedAction = FileAction.Keep;
     }
@@ -124,6 +128,7 @@ public sealed partial class FileEntryViewModel : ObservableObject
         {
             CurrentPath = path;
             IsMoved = SelectedAction == FileAction.MoveToFolder;
+            IsStaged = SelectedAction == FileAction.Delete;
         }
     }
 

@@ -37,15 +37,18 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
 
     private readonly CleanupOrchestrator _cleanup;
     private readonly Func<int, Task<bool>> _confirmDelete;
+    private readonly Func<CleanupMode> _mode;
     // 같은 그룹의 계획은 한 번에 하나씩 실행한다. 겹치면 서로를 남는 사본으로 셀 수 있다.
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <param name="confirmDelete">삭제할 파일 수를 받아 사용자의 동의를 묻는다. 파일별 삭제도 이것을 거친다.</param>
-    public DuplicateGroupViewModel(DuplicateGroup group, CleanupOrchestrator cleanup, Func<int, Task<bool>> confirmDelete)
+    /// <param name="mode">파일별 "삭제"를 보관함으로 옮길지 휴지통으로 보낼지(결과 화면의 선택).</param>
+    public DuplicateGroupViewModel(DuplicateGroup group, CleanupOrchestrator cleanup, Func<int, Task<bool>> confirmDelete, Func<CleanupMode> mode)
     {
         Group = group;
         _cleanup = cleanup;
         _confirmDelete = confirmDelete;
+        _mode = mode;
         // 처음 선택값은 모두 "유지"다. 삭제는 사용자가 고르거나 "자동 선택"·"중복 삭제"를 눌렀을 때만 정해진다.
         Files = new ObservableCollection<FileEntryViewModel>(
             group.Files.Select(f => new FileEntryViewModel(f, RunSingleAsync, RestoreAsync)));
@@ -126,10 +129,13 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
     /// <summary>이 그룹의 파일이 처리되거나 되돌려진 뒤. 요약 통계를 다시 계산할 때 쓴다.</summary>
     public event Action? Processed;
 
-    /// <summary>휴지통으로 보내지 않고 남아 있는 파일 수(이동·격리한 파일 포함).</summary>
-    public int RemainingCount => Files.Count(f => !f.IsDeleted);
+    /// <summary>제자리 또는 옮긴 폴더에 남아 있는 파일 수. 휴지통·보관함으로 보낸 파일은 뺀다(이동·격리한 파일은 포함).</summary>
+    public int RemainingCount => Files.Count(f => !f.IsDeleted && !f.IsStaged);
 
     public int DeletedCount => Files.Count(f => f.IsDeleted);
+
+    /// <summary>보관함으로 옮긴 파일 수. 디스크 공간은 보관함을 비울 때 확보된다.</summary>
+    public int StagedCount => Files.Count(f => f.IsStaged);
 
     public async Task ExecuteAsync(GroupPlan plan, CancellationToken ct)
     {
@@ -183,7 +189,7 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
         GroupPlan plan;
         try
         {
-            plan = _cleanup.BeginBatch([Plan([(file, action)], file.QuarantinePath, file.MoveToPath)!])[0];
+            plan = _cleanup.BeginBatch([Plan([(file, action)], file.QuarantinePath, file.MoveToPath)! with { Mode = _mode() }])[0];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

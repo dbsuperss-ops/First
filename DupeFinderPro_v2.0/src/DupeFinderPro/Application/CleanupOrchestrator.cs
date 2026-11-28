@@ -18,12 +18,14 @@ public sealed class CleanupOrchestrator
     private readonly IFileOperationService _fileOp;
     private readonly IFileVerifier _verifier;
     private readonly ICleanupLog _log;
+    private readonly IStagingStore _staging;
 
-    public CleanupOrchestrator(IFileOperationService fileOp, IFileVerifier verifier, ICleanupLog log)
+    public CleanupOrchestrator(IFileOperationService fileOp, IFileVerifier verifier, ICleanupLog log, IStagingStore staging)
     {
         _fileOp = fileOp;
         _verifier = verifier;
         _log = log;
+        _staging = staging;
     }
 
     /// <summary>
@@ -59,7 +61,7 @@ public sealed class CleanupOrchestrator
         ActionResult result;
         try
         {
-            result = await _fileOp.RestoreAsync(currentPath, original.FullPath, ct)
+            result = await _fileOp.MoveToPathAsync(currentPath, original.FullPath, ct)
                 ? new(original, ActionOutcome.Succeeded, "되돌림", original.FullPath)
                 : new(original, ActionOutcome.Skipped, "건너뜀: 옮긴 위치에 파일이 없음");
         }
@@ -155,7 +157,7 @@ public sealed class CleanupOrchestrator
                 var result = ct.IsCancellationRequested
                     ? Cancelled(removal)
                     : removal.Action == FileAction.Delete
-                        ? await DeleteAsync(removal, plan.ContentHash, ct)
+                        ? await DeleteAsync(removal, plan, ct)
                         : await TransferAsync(removal, plan, quarantine: true, ct);
                 results.Add(result with { SurvivorPath = survivorPath, SurvivorId = keeper.Identity });
             }
@@ -192,9 +194,10 @@ public sealed class CleanupOrchestrator
         return (null, null);
     }
 
-    private async Task<ActionResult> DeleteAsync(PlannedAction removal, string contentHash, CancellationToken ct)
+    private async Task<ActionResult> DeleteAsync(PlannedAction removal, GroupPlan plan, CancellationToken ct)
     {
         var path = removal.File.FullPath;
+        var contentHash = plan.ContentHash;
         // 대상도 쓰기를 막은 채 열고, 그 핸들로 내용을 확인한 뒤 연 채로 지운다. 확인한 파일과 지운 파일이 같아진다.
         using var target = _verifier.TryOpenLocked(path, allowDelete: true);
         if (target is null)
@@ -206,6 +209,15 @@ public sealed class CleanupOrchestrator
         {
             if (await Task.Run(() => target.ComputeHash(ct), ct) != contentHash)
                 return new(removal.File, ActionOutcome.Held, ChangedMessage);
+
+            if (plan.Mode == CleanupMode.Staging)
+            {
+                // 확인한 핸들(쓰기 막음, 삭제·이름 바꾸기 허용)을 연 채로 옮긴다. 옮긴 파일은 보관함에서 되돌릴 수 있다.
+                var staged = await _staging.StageAsync(path, removal.File.SizeBytes, contentHash, plan.BatchId, ct: ct);
+                return staged is null
+                    ? new(removal.File, ActionOutcome.Skipped, "건너뜀: 파일이 없음")
+                    : new(removal.File, ActionOutcome.Succeeded, "보관함으로 옮김", staged);
+            }
 
             switch (await _fileOp.MoveToRecycleBinAsync(path, ct))
             {

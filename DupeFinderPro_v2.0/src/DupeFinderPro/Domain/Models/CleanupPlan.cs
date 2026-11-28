@@ -2,6 +2,9 @@ namespace DupeFinderPro.Domain.Models;
 
 public enum FileAction { Keep, MoveToFolder, Quarantine, Delete }
 
+/// <summary>"삭제"를 어떻게 처리할지. 기본은 보관함(앱이 관리, 사용자가 비울 때만 비움).</summary>
+public enum CleanupMode { Staging, RecycleBin }
+
 /// <summary>처리 결과. 성공만 "완료"로 표시한다.</summary>
 public enum ActionOutcome { None, Succeeded, Failed, Skipped, Held, Cancelled }
 
@@ -13,12 +16,14 @@ public enum ActionOutcome { None, Succeeded, Failed, Skipped, Held, Cancelled }
 /// <param name="Actions">실행할 작업. 유지(Keep)는 넣지 않는다.</param>
 /// <param name="QuarantineFolder">격리 폴더. 이동 목적지가 이 폴더면 거부한다.</param>
 /// <param name="BatchId">이 계획이 속한 배치(한 번의 동의). 작업 기록과 저장한 계획을 잇는다.</param>
+/// <param name="Mode">"삭제"를 보관함으로 옮길지, 휴지통으로 보낼지.</param>
 public sealed record GroupPlan(
     string ContentHash,
     IReadOnlyList<FileEntry> Candidates,
     IReadOnlyList<PlannedAction> Actions,
     string QuarantineFolder,
-    Guid BatchId = default);
+    Guid BatchId = default,
+    CleanupMode Mode = CleanupMode.Staging);
 
 /// <param name="Destination">이동(MoveToFolder)일 때의 목적지 폴더. 그 밖에는 무시한다.</param>
 public sealed record PlannedAction(FileEntry File, FileAction Action, string Destination);

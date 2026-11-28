@@ -32,6 +32,8 @@ public sealed partial class ResultsViewModel : ViewModelBase
     [ObservableProperty] private string _totalWasted   = string.Empty;
     [ObservableProperty] private string _freedSpace    = string.Empty;
     [ObservableProperty] private bool   _hasFreedSpace;
+    [ObservableProperty] private string _stagedSpace   = string.Empty;
+    [ObservableProperty] private bool   _hasStagedSpace;
     [ObservableProperty] private string _scanDuration  = string.Empty;
     [ObservableProperty] private string _scanName      = string.Empty;
     [ObservableProperty] private string _errorMessage  = string.Empty;
@@ -50,6 +52,8 @@ public sealed partial class ResultsViewModel : ViewModelBase
     // ── Cleanup options ────────────────────────────────────────────────────
     [ObservableProperty] private string _quarantinePath = QuarantineFolder.DefaultPath;
     [ObservableProperty] private string _moveToPath = string.Empty;
+    /// <summary>"삭제"를 휴지통으로 보낸다. 기본(false)은 보관함으로 옮긴다.</summary>
+    [ObservableProperty] private bool   _useRecycleBin;
     [ObservableProperty] private bool   _isApplying;
     /// <summary>동의한 뒤 실제로 처리하는 중. 확인 창을 기다리는 동안에는 false라 "처리 중단"을 보이지 않는다.</summary>
     [ObservableProperty] private bool   _isExecuting;
@@ -177,7 +181,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         var index = 1;
         foreach (var g in result.DuplicateGroups.OrderByDescending(g => g.WastedBytes))
         {
-            var groupVm = new DuplicateGroupViewModel(g, _cleanup, ConfirmDeleteForFileAsync) { GroupNumber = index++ };
+            var groupVm = new DuplicateGroupViewModel(g, _cleanup, ConfirmDeleteForFileAsync, () => Mode) { GroupNumber = index++ };
             groupVm.Processed += RefreshSummary;
             SyncPathsToGroup(groupVm);
             _allGroups.Add(groupVm);
@@ -200,7 +204,12 @@ public sealed partial class ResultsViewModel : ViewModelBase
         var freed = _allGroups.Sum(g => g.Group.SizeBytes * g.DeletedCount);
         FreedSpace = FormatBytes(freed);
         HasFreedSpace = freed > 0;
+        var staged = _allGroups.Sum(g => g.Group.SizeBytes * g.StagedCount);
+        StagedSpace = FormatBytes(staged);
+        HasStagedSpace = staged > 0;
     }
+
+    private CleanupMode Mode => UseRecycleBin ? CleanupMode.RecycleBin : CleanupMode.Staging;
 
     private Task<bool> ConfirmDeleteForFileAsync(int count) =>
         ConfirmDeleteAsync?.Invoke(count) ?? Task.FromResult(false);
@@ -374,7 +383,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
             IReadOnlyList<GroupPlan> stamped;
             try
             {
-                stamped = _cleanup.BeginBatch(planned.Select(x => x.Plan).ToList());
+                stamped = _cleanup.BeginBatch(planned.Select(x => x.Plan with { Mode = Mode }).ToList());
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

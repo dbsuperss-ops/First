@@ -56,16 +56,17 @@ try
     }
 
     // ── 결과 화면 준비 ─────────────────────────────────────────────────
-    (ResultsViewModel Vm, FileEntry[] Copies, TempDelete Ops) Setup(string tag, int count, bool? consent, int keep = 0, Func<int, PathClass>? classOf = null)
+    (ResultsViewModel Vm, FileEntry[] Copies, TempDelete Ops) Setup(string tag, int count, bool? consent, int keep = 0, Func<int, PathClass>? classOf = null, bool recycle = true)
     {
         var copies = Enumerable.Range(0, count)
             .Select(i => Make($"{tag}-{i}.bin", 50, 9) with { Class = classOf?.Invoke(i) ?? PathClass.Normal })
             .ToArray();
         var group = new DuplicateGroup(HashOf(copies[0].FullPath), copies) { SuggestedKeep = copies[keep] };
         var ops = new TempDelete(dir);
-        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log))
+        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log, TestStaging(ops)))
         {
             QuarantinePath = Path.Combine(dir, "quarantine"),
+            UseRecycleBin = recycle,
         };
         if (consent is { } yes)
             vm.ConfirmDeleteAsync = _ => Task.FromResult(yes);
@@ -88,6 +89,11 @@ try
         await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
         return (s.Copies.Where(f => File.Exists(f.FullPath)).Select(f => f.FileName[(tag.Length + 1)..^4]).ToArray(), asked);
     }
+
+    // 보관함 시험용: 볼륨 루트 대신 이 검사의 임시 폴더 아래에 보관한다.
+    StagingStore TestStaging(IFileOperationService ops, string? rootOverride = null) => new(ops,
+        _ => rootOverride ?? Path.Combine(dir, "staging-root"), Path.Combine(dir, "staging-fallback"),
+        () => [rootOverride ?? Path.Combine(dir, "staging-root"), Path.Combine(dir, "staging-fallback")]);
 
     var r = await BulkDelete("yes", true, null);
     Check($"confirmed delete keeps only the recommended file (asked={r.Asked})", r.Left.SequenceEqual(["1"]) && r.Asked == 2);
@@ -162,7 +168,7 @@ try
         File.Exists(s.Copies[1].FullPath) && File.Exists(s.Copies[0].FullPath));
     {
         var refCopies = new[] { Make("ref-direct-0.bin", 50, 11), Make("ref-direct-1.bin", 50, 11) with { Class = PathClass.Reference } };
-        var direct = await new CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), log).ExecuteAsync(new GroupPlan(
+        var direct = await new CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), log, TestStaging(new TempDelete(dir))).ExecuteAsync(new GroupPlan(
             HashOf(refCopies[0].FullPath), refCopies, [new PlannedAction(refCopies[1], FileAction.Delete, "")], Path.Combine(dir, "quarantine")));
         Check($"S2-2 the orchestrator holds a reference file even when asked directly ({direct[0].Outcome}: {direct[0].Message})",
             direct[0].Outcome == ActionOutcome.Held && File.Exists(refCopies[1].FullPath));
@@ -226,6 +232,61 @@ try
         Check($"S4-4 a batch with a saved plan but only some results is found as unfinished ({string.Join(",", unfinished.Select(u => $"{u.Planned}/{u.Recorded}/{u.StillPresent}"))})",
             unfinished.Count == 1 && unfinished[0].BatchId == batchId && unfinished[0].Planned == 2 && unfinished[0].Recorded == 1 && unfinished[0].StillPresent == 1);
     }
+
+    // ── 보관함(S5): 기본 처리는 같은 볼륨 보관함으로 옮기기 ────────────────
+    {
+        var ops = new TempDelete(dir);
+        var staging = TestStaging(ops);
+        var batch = Guid.NewGuid();
+        var f = Make("stage-a.bin", 50, 13);
+        var idBefore = FileIdentityReader.TryGet(f.FullPath);
+        var staged = await staging.StageAsync(f.FullPath, f.SizeBytes, HashOf(f.FullPath), batch);
+        Check($"S5-1 staging on the same volume is a rename (same file ID, original gone={!File.Exists(f.FullPath)})",
+            staged is not null && File.Exists(staged) && !File.Exists(f.FullPath) && FileIdentityReader.TryGet(staged) == idBefore);
+        var expected = Path.Combine(dir, "staging-root", batch.ToString("N"),
+            Path.GetPathRoot(f.FullPath)!.TrimEnd('\\', ':'), Path.GetRelativePath(Path.GetPathRoot(f.FullPath)!, f.FullPath));
+        Check($"S5-2 the staged path keeps the original folder structure ({staged})", string.Equals(staged, expected, StringComparison.OrdinalIgnoreCase));
+        var stagedScan = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [Path.Combine(dir, "staging-root")], ExcludeSystemFiles = false, IncludeRiskyFolders = true },
+            new Progress<ScanProgress>())).Files;
+        Check($"S5-3 the staging area never shows up in a scan (found={stagedScan.Count})", stagedScan.Count == 0);
+
+        var g = Make("stage-b.bin", 50, 14);
+        var h = Make("stage-c.bin", 50, 15);
+        await staging.StageAsync(g.FullPath, g.SizeBytes, HashOf(g.FullPath), batch);
+        await staging.StageAsync(h.FullPath, h.SizeBytes, HashOf(h.FullPath), batch);
+        File.WriteAllText(h.FullPath, "someone made a new file here");
+        var listed = staging.ListBatches().SingleOrDefault(b => b.BatchId == batch);
+        var (restored, skipped) = await staging.RestoreBatchAsync(batch);
+        Check($"S5-4 restoring a batch puts files back and never overwrites (listed files={listed?.Files}, restored={restored}, skipped={skipped})",
+            listed?.Files == 3 && restored == 2 && skipped == 1 && File.Exists(f.FullPath) && File.Exists(g.FullPath) &&
+            File.ReadAllText(h.FullPath) == "someone made a new file here");
+
+        var noRoot = new StagingStore(ops, _ => @"Q:\no-such-drive\.DupeFinderPro-Staging", Path.Combine(dir, "staging-fallback"),
+            () => [Path.Combine(dir, "staging-fallback")]);
+        var k = Make("stage-d.bin", 50, 16);
+        var fallbackPath = await noRoot.StageAsync(k.FullPath, k.SizeBytes, HashOf(k.FullPath), Guid.NewGuid());
+        Check($"S5-5 if the volume root cannot be used, the fallback staging folder is used ({fallbackPath})",
+            fallbackPath is not null && fallbackPath.StartsWith(Path.Combine(dir, "staging-fallback")) && File.Exists(fallbackPath));
+
+        var old = Guid.NewGuid();
+        var m = Make("stage-e.bin", 50, 17);
+        await staging.StageAsync(m.FullPath, m.SizeBytes, HashOf(m.FullPath), old, DateTime.Now.AddDays(-40));
+        var expired = staging.ListBatches().Where(b => b.Started < DateTime.Now.AddDays(-30)).ToList();
+        Check($"S5-6 batches past the retention period are listed but never emptied automatically (expired={expired.Count})",
+            expired.Count == 1 && expired[0].BatchId == old && Directory.EnumerateFiles(expired[0].Folder, "stage-e.bin", SearchOption.AllDirectories).Any());
+        var purged = await staging.PurgeBatchAsync(old);
+        Check($"S5-6 emptying a batch is a separate, explicit action (purged={purged}, listed after={staging.ListBatches().Any(b => b.BatchId == old)})",
+            purged && !staging.ListBatches().Any(b => b.BatchId == old));
+    }
+    s = Setup("stage-last", 2, true, recycle: false);
+    await Delete(s.Vm, 0);
+    await Delete(s.Vm, 1);
+    Check($"S5-7 with staging as the default, the last copy still stays (alive={Alive(s.Copies)}, second={F(s.Vm, 1).Outcome})",
+        Alive(s.Copies) == 1 && F(s.Vm, 0).CanRestore && F(s.Vm, 1).Outcome == ActionOutcome.Held);
+    s = Setup("stage-bulk", 3, true, keep: 1, recycle: false);
+    await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
+    Check($"S5-7 delete-duplicates moves the extra copies into staging (alive={Alive(s.Copies)}, staged={s.Vm.Groups[0].StagedCount})",
+        Alive(s.Copies) == 1 && File.Exists(s.Copies[1].FullPath) && s.Vm.Groups[0].StagedCount == 2);
 
     // ── 검색 폴더 겹침 ─────────────────────────────────────────────────
     var root = Path.Combine(dir, "scan");
@@ -296,7 +357,7 @@ try
     {
         var entries = new[] { hardA, hardB }.Select(p => new FileEntry(p, Path.GetFileName(p), 64, DateTime.Now, DateTime.Now, 0)).ToArray();
         var ops = new TempDelete(dir);
-        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log)) { ConfirmDeleteAsync = _ => Task.FromResult(true) };
+        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log, TestStaging(ops))) { ConfirmDeleteAsync = _ => Task.FromResult(true), UseRecycleBin = true };
         vm.LoadJob(new ScanJob("hard", null!) { Result = new ScanResult([new DuplicateGroup(HashOf(hardA), entries)], 2, 64, TimeSpan.Zero, []) });
         await Delete(vm, 0);
         Check($"I1 a hard link is not a surviving copy of its twin (deleted={ops.Deleted}, status={F(vm, 0).StatusMessage})",
@@ -566,16 +627,23 @@ try
     if (Directory.Exists(unc))
     {
         s = Setup("unc", 2, true);
-        var real = new ResultsViewModel(null!, new CleanupOrchestrator(new FileOperationService(), new FileVerifier(), log))
+        var real = new ResultsViewModel(null!, new CleanupOrchestrator(new FileOperationService(), new FileVerifier(), log, TestStaging(new FileOperationService())))
         {
             ConfirmDeleteAsync = _ => Task.FromResult(true),
             QuarantinePath = Path.Combine(dir, "quarantine"),
+            UseRecycleBin = true,
         };
         var uncCopies = new[] { s.Copies[0] with { FullPath = Path.Combine(unc, s.Copies[0].FileName) }, s.Copies[1] };
         real.LoadJob(new ScanJob("unc", null!) { Result = new ScanResult([new DuplicateGroup(HashOf(s.Copies[0].FullPath), uncCopies)], 2, 50, TimeSpan.Zero, []) });
         await Delete(real, 0);
         Check($"I6 a file that cannot go to the recycle bin is not deleted (exists={File.Exists(s.Copies[0].FullPath)}, status={F(real, 0).StatusMessage})",
             File.Exists(s.Copies[0].FullPath) && F(real, 0).StatusMessage == CleanupOrchestrator.NotRecyclableMessage);
+
+        // 네트워크 경로의 파일을 로컬 보관함으로: 같은 디스크여도 경로상 다른 볼륨이라 복사 → 확인 → 원본 삭제로 옮겨야 한다.
+        real.UseRecycleBin = false;
+        await Delete(real, 0);
+        Check($"S5-8 a file opened through a network path is staged with a verified copy (exists={File.Exists(s.Copies[0].FullPath)}, status={F(real, 0).StatusMessage}, staged={File.Exists(F(real, 0).CurrentPath)})",
+            !File.Exists(s.Copies[0].FullPath) && F(real, 0).Outcome == ActionOutcome.Succeeded && File.Exists(F(real, 0).CurrentPath));
     }
     else
     {
@@ -680,6 +748,7 @@ sealed class TempDelete(string root) : IFileOperationService
         if (Gate is not null) await Gate.Task;
         BeforeDelete?.Invoke(filePath);
         if (ThrowCancel) throw new OperationCanceledException(); // 작업이 중단된 경우
+        if (Directory.Exists(filePath)) { Directory.Delete(filePath, true); Deleted++; return RecycleOutcome.Recycled; }
         if (!File.Exists(filePath)) return RecycleOutcome.Missing; // 실제 서비스와 같다
         File.Delete(filePath);
         Deleted++;
@@ -689,8 +758,8 @@ sealed class TempDelete(string root) : IFileOperationService
     public Task<string?> TransferAsync(string filePath, string destinationFolder, bool markAsQuarantine, CancellationToken ct = default) =>
         _real.TransferAsync(filePath, destinationFolder, markAsQuarantine, ct);
 
-    public Task<bool> RestoreAsync(string currentPath, string originalPath, CancellationToken ct = default) =>
-        _real.RestoreAsync(currentPath, originalPath, ct);
+    public Task<bool> MoveToPathAsync(string currentPath, string destinationPath, CancellationToken ct = default) =>
+        _real.MoveToPathAsync(currentPath, destinationPath, ct);
 
     public Task<int> DeleteEmptyFoldersAsync(string rootPath, CancellationToken ct = default) => throw new NotSupportedException();
 }

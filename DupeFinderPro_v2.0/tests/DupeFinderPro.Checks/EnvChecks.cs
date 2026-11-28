@@ -77,9 +77,10 @@ static class EnvChecks
 
             // 오래된 결과로 지우려 해도 같은 실제 파일은 남는 사본이 아니다.
             var ops = new TempDelete(Path.GetPathRoot(file)!);
-            var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), new MemoryLog()))
+            var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), new MemoryLog(), Staging(ops)))
             {
                 ConfirmDeleteAsync = _ => Task.FromResult(true),
+                UseRecycleBin = true,
             };
             var entries = new[] { file, aliasFile }.Select(p => new FileEntry(p, "only.bin", 4096, DateTime.Now, DateTime.Now, 0)).ToArray();
             vm.LoadJob(new ScanJob(label, null!) { Result = new ScanResult([new DuplicateGroup(HashOf(file), entries)], 2, 4096, TimeSpan.Zero, []) });
@@ -92,6 +93,13 @@ static class EnvChecks
     }
 
     // ── 대용량: 탐지·삭제 전 내용 확인 시간, 다른 볼륨 이동과 중간 취소 ───
+    /// <summary>이 검사는 휴지통 경로를 본다. 보관함은 쓰지 않지만 오케스트레이터에 필요해 임시 폴더를 준다.</summary>
+    private static StagingStore Staging(DupeFinderPro.Domain.Interfaces.IFileOperationService ops)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dupe-env-staging");
+        return new StagingStore(ops, _ => root, root, () => [root]);
+    }
+
     private static async Task LargeFilesAsync(string dir)
     {
         const long size = 1L << 30; // 1 GiB
@@ -115,11 +123,11 @@ static class EnvChecks
         // 삭제 직전 내용 확인: 남길 파일과 지울 파일을 모두 읽는다.
         var ops = new TempDelete(Path.GetPathRoot(a)!);
         var log = new MemoryLog();
-        var cleanup = new CleanupOrchestrator(ops, new FileVerifier(), log);
+        var cleanup = new CleanupOrchestrator(ops, new FileVerifier(), log, Staging(ops));
         var entryA = groups[0].Files.First(f => f.FullPath == a);
         var entryB = groups[0].Files.First(f => f.FullPath == b);
         sw.Restart();
-        var results = await cleanup.ExecuteAsync(new GroupPlan(groups[0].Hash, [entryA, entryB], [new PlannedAction(entryB, FileAction.Delete, "")], ""));
+        var results = await cleanup.ExecuteAsync(new GroupPlan(groups[0].Hash, [entryA, entryB], [new PlannedAction(entryB, FileAction.Delete, "")], "", Mode: CleanupMode.RecycleBin));
         Console.WriteLine($"INFO verify + delete 1 GiB (reads 2 GiB): {sw.Elapsed.TotalSeconds:F1}s");
         Check($"large: verified delete succeeds ({results[0].Outcome})", results[0].Outcome == ActionOutcome.Succeeded && File.Exists(a) && !File.Exists(b));
 

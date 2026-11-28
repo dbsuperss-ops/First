@@ -1,0 +1,99 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DupeFinderPro.Domain.Interfaces;
+using System.Collections.ObjectModel;
+
+namespace DupeFinderPro.ViewModels.Duplicate;
+
+/// <summary>보관함: "삭제"로 옮긴 파일을 배치별로 보여 주고, 되돌리거나 사용자가 고를 때만 비운다.</summary>
+public sealed partial class StagingViewModel : ViewModelBase
+{
+    /// <summary>이 기간이 지난 배치는 알려 주기만 한다. 자동으로 비우지 않는다.</summary>
+    public static readonly TimeSpan RetentionPeriod = TimeSpan.FromDays(30);
+
+    private readonly IStagingStore _store;
+
+    public ObservableCollection<StagedBatchItem> Batches { get; } = [];
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isEmpty = true;
+    [ObservableProperty] private bool _isBusy;
+
+    public StagingViewModel(IStagingStore store) => _store = store;
+
+    public void Refresh()
+    {
+        Batches.Clear();
+        try
+        {
+            foreach (var b in _store.ListBatches())
+                Batches.Add(new StagedBatchItem(b, DateTime.Now - b.Started > RetentionPeriod));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            StatusMessage = $"보관함을 읽지 못했습니다: {ex.Message}";
+        }
+        IsEmpty = Batches.Count == 0;
+    }
+
+    [RelayCommand]
+    private async Task RestoreAsync(StagedBatchItem item)
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            var (restored, skipped) = await _store.RestoreBatchAsync(item.Batch.BatchId);
+            StatusMessage = skipped == 0
+                ? $"{restored}개를 원래 위치로 되돌렸습니다."
+                : $"{restored}개를 되돌렸습니다. {skipped}개는 원래 위치에 다른 파일이 있어 보관함에 그대로 두었습니다.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = $"되돌리기 실패: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+            Refresh();
+        }
+    }
+
+    /// <summary>View가 설정한다. 비우기 전에 동의를 묻는다. 없으면 비우지 않는다.</summary>
+    public Func<StagedBatch, Task<bool>>? ConfirmPurgeAsync { get; set; }
+
+    [RelayCommand]
+    private async Task PurgeAsync(StagedBatchItem item)
+    {
+        if (IsBusy || ConfirmPurgeAsync is null || !await ConfirmPurgeAsync(item.Batch)) return;
+        IsBusy = true;
+        try
+        {
+            StatusMessage = await _store.PurgeBatchAsync(item.Batch.BatchId)
+                ? "휴지통으로 보냈습니다."
+                : "휴지통에 넣을 수 없어 비우지 않았습니다.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = $"비우기 실패: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+            Refresh();
+        }
+    }
+}
+
+public sealed record StagedBatchItem(StagedBatch Batch, bool IsExpired)
+{
+    public string Title => $"{Batch.Started:yyyy-MM-dd HH:mm}  ·  파일 {Batch.Files:N0}개  ·  {FormatBytes(Batch.Bytes)}";
+    public string Folder => Batch.Folder;
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes >= 1_073_741_824) return $"{bytes / 1_073_741_824.0:F1} GB";
+        if (bytes >= 1_048_576)     return $"{bytes / 1_048_576.0:F1} MB";
+        if (bytes >= 1_024)         return $"{bytes / 1_024.0:F1} KB";
+        return $"{bytes} B";
+    }
+}

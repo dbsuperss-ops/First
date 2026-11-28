@@ -51,6 +51,7 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<IFileOperationService, FileOperationService>();
         sc.AddSingleton<IFileVerifier,         FileVerifier>();
         sc.AddSingleton<ICleanupLog>(_ => new JsonlCleanupLog());
+        sc.AddSingleton<IStagingStore>(sp => new StagingStore(sp.GetRequiredService<IFileOperationService>()));
         sc.AddSingleton<IAutoSelectStrategy,   KeeperRanker>();
         sc.AddSingleton<IScanJobRepository,    InMemoryScanJobRepository>();
 
@@ -81,6 +82,7 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<ResultsViewModel>();
         sc.AddSingleton<DuplicateScanViewModel>();
         sc.AddSingleton<ScanHistoryViewModel>();
+        sc.AddSingleton<StagingViewModel>();
 
         sc.AddSingleton<MainWindowViewModel>();
 

@@ -21,6 +21,7 @@ public enum AppPage
     DuplicateScan,
     DuplicateResults,
     DuplicateHistory,
+    Staging,
 }
 
 public sealed partial class MainWindowViewModel : ViewModelBase
@@ -34,6 +35,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly DuplicateScanViewModel     _duplicateScanVm;
     private readonly ResultsViewModel           _resultsVm;
     private readonly ScanHistoryViewModel       _historyVm;
+    private readonly StagingViewModel           _stagingVm;
 
     [ObservableProperty] private AppPage      _activePage = AppPage.Home;
     [ObservableProperty] private ViewModelBase _currentView;
@@ -47,7 +49,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OrganizeStatisticsViewModel organizeStatsVm,
         DuplicateScanViewModel     duplicateScanVm,
         ResultsViewModel           resultsVm,
-        ScanHistoryViewModel       historyVm)
+        ScanHistoryViewModel       historyVm,
+        StagingViewModel           stagingVm)
     {
         _homeVm          = homeVm;
         _scenarioListVm  = scenarioListVm;
@@ -58,6 +61,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _duplicateScanVm = duplicateScanVm;
         _resultsVm       = resultsVm;
         _historyVm       = historyVm;
+        _stagingVm       = stagingVm;
         _currentView     = homeVm;
 
         // Home → 파일 분류 네비게이션
@@ -112,6 +116,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public bool IsDuplicateScanActive    => ActivePage == AppPage.DuplicateScan;
     public bool IsDuplicateResultsActive => ActivePage == AppPage.DuplicateResults;
     public bool IsDuplicateHistoryActive => ActivePage == AppPage.DuplicateHistory;
+    public bool IsStagingActive          => ActivePage == AppPage.Staging;
 
     // ── 파일 분류 네비게이션 ────────────────────────────────────────────
     [RelayCommand] private void NavigateToHome() => NavigateTo(AppPage.Home);
@@ -151,6 +156,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         NavigateTo(AppPage.DuplicateHistory);
     }
 
+    [RelayCommand]
+    private void NavigateToStaging()
+    {
+        _stagingVm.Refresh();
+        NavigateTo(AppPage.Staging);
+    }
+
     private void NavigateTo(AppPage page)
     {
         ActivePage   = page;
@@ -165,6 +177,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             AppPage.DuplicateScan  => _duplicateScanVm,
             AppPage.DuplicateResults => _resultsVm,
             AppPage.DuplicateHistory => _historyVm,
+            AppPage.Staging        => _stagingVm,
             _                      => _homeVm
         };
 
@@ -177,5 +190,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsDuplicateScanActive));
         OnPropertyChanged(nameof(IsDuplicateResultsActive));
         OnPropertyChanged(nameof(IsDuplicateHistoryActive));
+        OnPropertyChanged(nameof(IsStagingActive));
     }
 }

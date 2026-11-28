@@ -32,6 +32,7 @@ public sealed class PathPolicy
     public const string HiddenReason = "숨김·시스템 파일";
 
     private static readonly HashSet<string> RecycleNames = Names("$RECYCLE.BIN", "System Volume Information");
+    private const string StagingFolderName = ".DupeFinderPro-Staging";
 
     // "시스템 파일 제외"와 무관하게 뺀다. 이전에는 그 체크박스 하나로 모두 꺼졌다.
     private static readonly HashSet<string> SystemNames = Names(
@@ -116,6 +117,7 @@ public sealed class PathPolicy
         if (RecycleNames.Contains(name))
             return PathVerdict.Excluded(RecycleReason);
         if (string.Equals(folder, QuarantineDefault, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, StagingFolderName, StringComparison.OrdinalIgnoreCase) ||
             File.Exists(Path.Combine(folder, QuarantineFolder.MarkerFileName)))
             return PathVerdict.Excluded(QuarantineReason);
         if (SystemNames.Contains(name))

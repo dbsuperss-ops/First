@@ -54,7 +54,7 @@ static class PerfChecks
                 var before = GC.GetTotalMemory(true);
                 var sw = Stopwatch.StartNew();
                 var vm = new DupeFinderPro.ViewModels.Duplicate.ResultsViewModel(null!,
-                    new DupeFinderPro.Application.CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), new MemoryLog()));
+                    new DupeFinderPro.Application.CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), new MemoryLog(), Staging(dir)));
                 vm.LoadJob(new ScanJob("many", null!) { Result = new ScanResult(many, 6000, 0, TimeSpan.Zero, []) });
                 sw.Stop();
                 var after = GC.GetTotalMemory(true);
@@ -80,7 +80,7 @@ static class PerfChecks
                     return new DuplicateGroup(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), files) { SuggestedKeep = files[0] };
                 }).ToList();
                 var vm = new DupeFinderPro.ViewModels.Duplicate.ResultsViewModel(null!,
-                    new DupeFinderPro.Application.CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), new MemoryLog()));
+                    new DupeFinderPro.Application.CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), new MemoryLog(), Staging(dir)));
                 vm.LoadJob(new ScanJob("bulk", null!) { Result = new ScanResult(bulkGroups, n * 2, 0, TimeSpan.Zero, []) });
                 var sw = Stopwatch.StartNew();
                 long planMs = 0;
@@ -126,6 +126,12 @@ static class PerfChecks
         }
         Console.WriteLine(failures == 0 ? "PERF RESULTS CORRECT" : $"PERF {failures} FAILED");
         return failures;
+    }
+
+    private static StagingStore Staging(string dir)
+    {
+        var root = Path.Combine(dir, "staging");
+        return new StagingStore(new FileOperationService(), _ => root, root, () => [root]);
     }
 
     /// <summary>화면 스레드 흉내: 한 스레드에서 보낸 작업을 차례로 실행하고, 작업 하나가 스레드를 잡은 시간을 잰다.</summary>

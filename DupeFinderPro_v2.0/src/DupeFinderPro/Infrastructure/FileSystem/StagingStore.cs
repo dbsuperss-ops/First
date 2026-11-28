@@ -1,0 +1,163 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using DupeFinderPro.Domain.Interfaces;
+using DupeFinderPro.Domain.Models;
+
+namespace DupeFinderPro.Infrastructure.FileSystem;
+
+/// <summary>
+/// 볼륨마다 <c>&lt;볼륨 루트&gt;\.DupeFinderPro-Staging\&lt;배치ID&gt;\&lt;드라이브&gt;\&lt;원래 경로&gt;</c>에 보관한다.
+/// 같은 볼륨 안의 이동이라 이름 바꾸기로 끝나고 디스크를 더 쓰지 않는다. 볼륨 루트를 쓸 수 없으면 사용자 프로필 아래
+/// 보관 폴더로 옮긴다(다른 볼륨이면 복사 → 내용 확인 → 원본 삭제). 배치 폴더마다 manifest.jsonl에 보관한 파일을 적는다.
+/// </summary>
+public sealed class StagingStore : IStagingStore
+{
+    public const string FolderName = ".DupeFinderPro-Staging";
+    private const string ManifestName = "manifest.jsonl";
+    private static readonly JsonSerializerOptions JsonOpt = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private readonly IFileOperationService _fileOp;
+    private readonly Func<string, string> _rootFor;
+    private readonly string _fallbackRoot;
+    private readonly Func<IEnumerable<string>> _roots;
+    private readonly object _lock = new();
+
+    public StagingStore(IFileOperationService fileOp) : this(fileOp,
+        path => Path.Combine(Path.GetPathRoot(Path.GetFullPath(path))!, FolderName),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "DupeFinderPro", "Staging"),
+        null)
+    {
+    }
+
+    /// <param name="rootFor">파일 경로에 맞는 보관함 루트.</param>
+    /// <param name="fallbackRoot">보관함 루트를 쓸 수 없을 때의 보관함.</param>
+    /// <param name="roots">배치를 찾을 보관함 루트들. 없으면 고정 드라이브의 루트와 <paramref name="fallbackRoot"/>.</param>
+    public StagingStore(IFileOperationService fileOp, Func<string, string> rootFor, string fallbackRoot, Func<IEnumerable<string>>? roots)
+    {
+        _fileOp = fileOp;
+        _rootFor = rootFor;
+        _fallbackRoot = fallbackRoot;
+        _roots = roots ?? (() => DriveInfo.GetDrives()
+            .Where(d => d.DriveType == DriveType.Fixed && d.IsReady)
+            .Select(d => Path.Combine(d.RootDirectory.FullName, FolderName))
+            .Append(fallbackRoot));
+    }
+
+    public async Task<string?> StageAsync(string filePath, long sizeBytes, string contentHash, Guid batchId,
+        DateTime? stagedAt = null, CancellationToken ct = default)
+    {
+        if (!File.Exists(filePath))
+            return null;
+
+        var root = PrepareRoot(_rootFor(filePath)) ?? PrepareRoot(_fallbackRoot)
+                   ?? throw new IOException("보관함 폴더를 만들 수 없어 옮기지 않음");
+        var batchFolder = Path.Combine(root, batchId.ToString("N"));
+        var full = Path.GetFullPath(filePath);
+        var drive = Path.GetPathRoot(full)!;
+        var target = Path.Combine(batchFolder, DriveLabel(drive), Path.GetRelativePath(drive, full));
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        if (File.Exists(target))
+            target = Path.Combine(Path.GetDirectoryName(target)!,
+                $"{Path.GetFileNameWithoutExtension(target)}_{Guid.NewGuid():N}{Path.GetExtension(target)}");
+
+        if (!await _fileOp.MoveToPathAsync(full, target, ct))
+            return null;
+
+        var line = JsonSerializer.Serialize(new ManifestLine(full, target, sizeBytes, contentHash, stagedAt ?? DateTime.Now), JsonOpt);
+        lock (_lock)
+            File.AppendAllText(Path.Combine(batchFolder, ManifestName), line + Environment.NewLine);
+        return target;
+    }
+
+    public IReadOnlyList<StagedBatch> ListBatches()
+    {
+        var batches = new List<StagedBatch>();
+        foreach (var root in _roots().Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists))
+        {
+            foreach (var folder in Directory.EnumerateDirectories(root))
+            {
+                if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out var id) || ReadManifest(folder) is not { Count: > 0 } lines)
+                    continue;
+                var present = lines.Where(l => File.Exists(l.StagedPath)).ToList();
+                if (present.Count == 0)
+                    continue;
+                batches.Add(new StagedBatch(id, lines.Min(l => l.StagedAt), present.Count, present.Sum(l => l.SizeBytes), folder));
+            }
+        }
+        return batches.OrderByDescending(b => b.Started).ToList();
+    }
+
+    public async Task<(int Restored, int Skipped)> RestoreBatchAsync(Guid batchId, CancellationToken ct = default)
+    {
+        int restored = 0, skipped = 0;
+        foreach (var folder in BatchFolders(batchId))
+        {
+            foreach (var line in ReadManifest(folder) ?? [])
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!File.Exists(line.StagedPath))
+                    continue;
+                if (File.Exists(line.OriginalPath))
+                {
+                    skipped++;
+                    continue;
+                }
+                if (await _fileOp.MoveToPathAsync(line.StagedPath, line.OriginalPath, ct))
+                    restored++;
+            }
+        }
+        return (restored, skipped);
+    }
+
+    public async Task<bool> PurgeBatchAsync(Guid batchId, CancellationToken ct = default)
+    {
+        var ok = true;
+        foreach (var folder in BatchFolders(batchId))
+            ok &= await _fileOp.MoveToRecycleBinAsync(folder, ct) == RecycleOutcome.Recycled;
+        return ok;
+    }
+
+    private IEnumerable<string> BatchFolders(Guid batchId) =>
+        _roots().Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(r => Path.Combine(r, batchId.ToString("N")))
+            .Where(Directory.Exists)
+            .ToList();
+
+    /// <summary>보관함 루트를 만들고 격리 표식을 남긴다(검사에서 항상 빠진다). 만들 수 없으면 null.</summary>
+    private static string? PrepareRoot(string root)
+    {
+        try
+        {
+            Directory.CreateDirectory(root);
+            var marker = Path.Combine(root, QuarantineFolder.MarkerFileName);
+            if (!File.Exists(marker))
+            {
+                File.WriteAllText(marker, "DupeFinderPro 보관함입니다. 이 폴더는 중복 검사에서 제외됩니다.");
+                File.SetAttributes(marker, FileAttributes.Hidden);
+            }
+            return root;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static List<ManifestLine>? ReadManifest(string batchFolder)
+    {
+        var path = Path.Combine(batchFolder, ManifestName);
+        if (!File.Exists(path))
+            return null;
+        return File.ReadLines(path)
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .Select(l => JsonSerializer.Deserialize<ManifestLine>(l, JsonOpt))
+            .OfType<ManifestLine>()
+            .ToList();
+    }
+
+    /// <summary>"F:\" → "F", "\\server\share" → "server_share".</summary>
+    private static string DriveLabel(string root) =>
+        root.TrimEnd('\\', '/').TrimEnd(':').TrimStart('\\').Replace('\\', '_');
+
+    private sealed record ManifestLine(string OriginalPath, string StagedPath, long SizeBytes, string ContentHash, DateTime StagedAt);
+}

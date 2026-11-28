@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models;
@@ -11,7 +12,7 @@ public sealed class FileOperationService : IFileOperationService
         ct.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("휴지통 삭제는 Windows에서만 지원합니다.");
-        return File.Exists(filePath)
+        return File.Exists(filePath) || Directory.Exists(filePath)
             ? ShellRecycleBin.RecycleAsync(filePath)
             : Task.FromResult(RecycleOutcome.Missing);
     }
@@ -35,7 +36,7 @@ public sealed class FileOperationService : IFileOperationService
         }, ct);
     }
 
-    public Task<bool> RestoreAsync(string currentPath, string originalPath, CancellationToken ct = default)
+    public Task<bool> MoveToPathAsync(string currentPath, string destinationPath, CancellationToken ct = default)
     {
         return Task.Run(() =>
         {
@@ -43,11 +44,11 @@ public sealed class FileOperationService : IFileOperationService
 
             if (!File.Exists(currentPath))
                 return false;
-            if (File.Exists(originalPath))
+            if (File.Exists(destinationPath))
                 throw new IOException("원래 위치에 같은 이름의 파일이 있어 되돌리지 않음");
 
-            Directory.CreateDirectory(Path.GetDirectoryName(originalPath)!);
-            MoveVerified(currentPath, originalPath, ct);
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+            MoveVerified(currentPath, destinationPath, ct);
             return true;
         }, ct);
     }
@@ -62,14 +63,17 @@ public sealed class FileOperationService : IFileOperationService
                        ?? throw new IOException("원본 파일 ID를 확인할 수 없어 옮기지 않음");
         var folderId = FileIdentityReader.TryGet(Path.GetDirectoryName(dest)!);
 
-        if (folderId is { } f && f.VolumeSerial == sourceId.VolumeSerial)
+        // 같은 볼륨: 이름만 바꾼다(복사 허용 없이). 실제 볼륨이 같아도 \\localhost\F$와 F:처럼 경로가 다른 볼륨으로
+        // 보이면 이름 바꾸기가 거부되고, 그때는 아래의 복사 → 확인 → 원본 삭제로 옮긴다.
+        // File.Move는 복사를 허용해, 이런 경우 원본을 지운 뒤에야 ID가 다르다는 것을 알게 된다.
+        if (folderId is { } f && f.VolumeSerial == sourceId.VolumeSerial && MoveFileExW(filePath, dest, 0))
         {
-            // 같은 볼륨: 이름만 바뀌므로 내용은 그대로다. 옮긴 파일이 같은 파일인지만 확인한다.
-            File.Move(filePath, dest);
             if (FileIdentityReader.TryGet(dest) != sourceId)
                 throw new IOException($"옮긴 뒤 같은 파일인지 확인하지 못함: {dest}");
             return;
         }
+        if (File.Exists(dest))
+            throw new IOException($"목적지에 파일이 있어 옮기지 않음: {dest}");
 
         CopyVerifiedThenRemove(filePath, dest, ct);
     }
@@ -115,6 +119,10 @@ public sealed class FileOperationService : IFileOperationService
 
         File.Delete(filePath);
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool MoveFileExW(string existingFileName, string newFileName, uint flags);
 
     private static void EnsureQuarantineMarker(string quarantineFolder)
     {

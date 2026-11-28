@@ -11,7 +11,9 @@ public enum RecycleOutcome
 
 public interface IFileOperationService
 {
-    /// <summary>휴지통으로 보낸다. 휴지통에 넣을 수 없으면 영구 삭제하지 않고 <see cref="RecycleOutcome.NotRecyclable"/>을 돌려준다.</summary>
+    /// <summary>
+    /// 파일이나 폴더를 휴지통으로 보낸다. 휴지통에 넣을 수 없으면 영구 삭제하지 않고 <see cref="RecycleOutcome.NotRecyclable"/>을 돌려준다.
+    /// </summary>
     Task<RecycleOutcome> MoveToRecycleBinAsync(string filePath, CancellationToken ct = default);
 
     /// <summary>
@@ -23,10 +25,10 @@ public interface IFileOperationService
     Task<string?> TransferAsync(string filePath, string destinationFolder, bool markAsQuarantine, CancellationToken ct = default);
 
     /// <summary>
-    /// 옮겼던 파일을 원래 경로로 되돌린다(같은 방식으로 확인하며 옮긴다). 현재 위치에 파일이 없으면 false.
-    /// 원래 경로에 파일이 있으면 덮어쓰지 않고 실패한다.
+    /// 파일을 정해진 경로로 옮긴다(되돌리기·보관함). 같은 방식으로 확인하며 옮긴다. 현재 위치에 파일이 없으면 false.
+    /// 목적지에 파일이 있으면 덮어쓰지 않고 실패한다.
     /// </summary>
-    Task<bool> RestoreAsync(string currentPath, string originalPath, CancellationToken ct = default);
+    Task<bool> MoveToPathAsync(string currentPath, string destinationPath, CancellationToken ct = default);
 
     Task<int> DeleteEmptyFoldersAsync(string rootPath, CancellationToken ct = default);
 }

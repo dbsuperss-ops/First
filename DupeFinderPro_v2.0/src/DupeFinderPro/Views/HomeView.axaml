@@ -18,6 +18,9 @@
                 <TextBlock Foreground="{StaticResource StatusOrangeBrush}" TextWrapping="Wrap"
                            Text="{Binding UnfinishedBatchSummary}"/>
             </Border>
+            <Border Classes="card" IsVisible="{Binding HasExpiredStaging}">
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ExpiredStagingSummary}"/>
+            </Border>
 
             <!-- ══════════ 파일 분류 섹션 ══════════ -->
             <StackPanel Spacing="16">

@@ -59,7 +59,10 @@ public partial class ResultsView : UserControl
         var content = new StackPanel { Margin = new Thickness(20), Spacing = 16 };
         content.Children.Add(new TextBlock
         {
-            Text = $"파일 {count}개를 휴지통으로 보냅니다. 네트워크 드라이브처럼 휴지통에 넣을 수 없는 위치의 파일은 지우지 않고 남겨 둡니다.",
+            Text = DataContext is ResultsViewModel { UseRecycleBin: true }
+                ? $"파일 {count}개를 휴지통으로 보냅니다. 휴지통은 Windows 설정에 따라 30일 뒤나 용량이 차면 자동으로 비워져 되돌릴 수 없게 됩니다. " +
+                  "네트워크 드라이브처럼 휴지통에 넣을 수 없는 위치의 파일은 지우지 않고 남겨 둡니다."
+                : $"파일 {count}개를 보관함(같은 드라이브의 .DupeFinderPro-Staging)으로 옮깁니다. 보관함에서 되돌리거나 직접 비울 수 있습니다.",
             TextWrapping = TextWrapping.Wrap
         });
         content.Children.Add(buttons);

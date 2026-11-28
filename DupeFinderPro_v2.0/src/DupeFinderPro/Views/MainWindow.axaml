@@ -124,6 +124,15 @@
                         </StackPanel>
                     </Button>
 
+                    <Button Classes="nav-item"
+                            Classes.active="{Binding IsStagingActive}"
+                            Command="{Binding NavigateToStagingCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="▣" FontSize="16" VerticalAlignment="Center"/>
+                            <TextBlock Text="보관함" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
                 </StackPanel>
 
                 <Grid DockPanel.Dock="Bottom"/>
