@@ -7,24 +7,23 @@ public sealed class OrganizeOrchestrator
 {
     private readonly IClassifyService _classify;
     private readonly IScenarioRepository _scenarioRepo;
+    private readonly OperationGate _gate;
 
-    public OrganizeOrchestrator(IClassifyService classify, IScenarioRepository scenarioRepo)
+    public OrganizeOrchestrator(IClassifyService classify, IScenarioRepository scenarioRepo, OperationGate gate)
     {
         _classify = classify;
         _scenarioRepo = scenarioRepo;
+        _gate = gate;
     }
 
     public Task<IReadOnlyList<ClassifyResult>> PreviewAsync(Scenario scenario, CancellationToken ct = default)
         => _classify.PreviewAsync(scenario, ct);
 
-    public Task<int> ExecuteAsync(IReadOnlyList<ClassifyResult> results, Scenario scenario,
-        IProgress<int>? progress = null, CancellationToken ct = default)
-        => _classify.ExecuteAsync(results, scenario, progress, ct);
-
-    public async Task<int> RunScenarioAsync(Scenario scenario,
+    /// <summary>중복 정리·폴더 감시와 겹치지 않게 차례를 기다린 뒤 실행한다.</summary>
+    public async Task<int> ExecuteAsync(IReadOnlyList<ClassifyResult> results, Scenario scenario,
         IProgress<int>? progress = null, CancellationToken ct = default)
     {
-        var results = await _classify.PreviewAsync(scenario, ct);
+        using var turn = await _gate.EnterAsync(ct);
         return await _classify.ExecuteAsync(results, scenario, progress, ct);
     }
 

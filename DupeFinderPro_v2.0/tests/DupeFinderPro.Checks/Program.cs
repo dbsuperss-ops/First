@@ -745,6 +745,8 @@ try
         Check("cancellation propagates", false);
     }
     catch (OperationCanceledException) { Check("cancellation propagates", true); }
+
+    await OrganizeChecks.RunAsync(dir, Check);
 }
 finally
 {

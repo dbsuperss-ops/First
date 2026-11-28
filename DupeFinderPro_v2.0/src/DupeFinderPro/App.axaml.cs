@@ -50,6 +50,7 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<IDuplicateDetector,    DuplicateDetector>();
         sc.AddSingleton<IFileOperationService, FileOperationService>();
         sc.AddSingleton<IFileVerifier,         FileVerifier>();
+        sc.AddSingleton<OperationGate>();
         sc.AddSingleton<ICleanupLog>(_ => new JsonlCleanupLog());
         sc.AddSingleton<IStagingStore>(sp => new StagingStore(sp.GetRequiredService<IFileOperationService>()));
         sc.AddSingleton<IAutoSelectStrategy,   KeeperRanker>();

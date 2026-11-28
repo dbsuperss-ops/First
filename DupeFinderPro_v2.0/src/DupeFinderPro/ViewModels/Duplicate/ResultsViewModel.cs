@@ -461,6 +461,8 @@ public sealed partial class ResultsViewModel : ViewModelBase
             using var cts = new CancellationTokenSource();
             _applyCts = cts;
             IsExecuting = true;
+            // 파일 분류·폴더 감시가 돌고 있으면 끝날 때까지 기다린다. 그동안 감시는 대기열처럼 기다린다.
+            using var turn = await _cleanup.Gate.EnterAsync();
             await RunInBackgroundAsync(plans, cts.Token);
         }
         finally

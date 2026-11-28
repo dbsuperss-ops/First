@@ -1,3 +1,4 @@
+using DupeFinderPro.Application;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models.Organize;
 
@@ -6,12 +7,15 @@ namespace DupeFinderPro.Infrastructure.Organize;
 public sealed class WatcherService : IWatcherService
 {
     private readonly IClassifyService _classify;
+    private readonly OperationGate _gate;
     private readonly Dictionary<Guid, FileSystemWatcher> _watchers = new();
     private readonly Lock _lock = new();
 
-    public WatcherService(IClassifyService classify)
+    /// <param name="gate">중복 정리 등 다른 파일 작업이 도는 동안에는 기다렸다가 처리한다.</param>
+    public WatcherService(IClassifyService classify, OperationGate gate)
     {
         _classify = classify;
+        _gate = gate;
     }
 
     public bool Start(Scenario scenario)
@@ -77,6 +81,7 @@ public sealed class WatcherService : IWatcherService
         _ = Task.Run(async () =>
         {
             await Task.Delay(1500);
+            using var turn = await _gate.EnterAsync();
             try
             {
                 if (!File.Exists(fullPath)) return;

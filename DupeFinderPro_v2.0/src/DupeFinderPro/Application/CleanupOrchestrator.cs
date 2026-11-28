@@ -20,12 +20,17 @@ public sealed class CleanupOrchestrator
     private readonly ICleanupLog _log;
     private readonly IStagingStore _staging;
 
-    public CleanupOrchestrator(IFileOperationService fileOp, IFileVerifier verifier, ICleanupLog log, IStagingStore staging)
+    /// <summary>중복 정리·파일 분류·폴더 감시가 한 번에 하나만 돌게 하는 문. 화면이 일괄·파일별 실행 동안 잡는다.</summary>
+    public OperationGate Gate { get; }
+
+    public CleanupOrchestrator(IFileOperationService fileOp, IFileVerifier verifier, ICleanupLog log, IStagingStore staging,
+        OperationGate? gate = null)
     {
         _fileOp = fileOp;
         _verifier = verifier;
         _log = log;
         _staging = staging;
+        Gate = gate ?? new OperationGate();
     }
 
     /// <summary>
