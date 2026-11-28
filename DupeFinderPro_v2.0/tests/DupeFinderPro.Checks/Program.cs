@@ -749,6 +749,24 @@ try
     }
     catch (OperationCanceledException) { Check("cancellation propagates", true); }
 
+    // ── 큰 파일 끝부분 해시(S11-5): 크기·앞부분이 같고 끝만 다른 큰 파일은 전체를 읽지 않고 갈린다 ──
+    {
+        var tail = Path.Combine(dir, "tail");
+        Directory.CreateDirectory(tail);
+        var bytes = new byte[2 << 20];
+        new Random(5).NextBytes(bytes);
+        File.WriteAllBytes(Path.Combine(tail, "a.bin"), bytes);
+        bytes[^1] ^= 0xFF;
+        File.WriteAllBytes(Path.Combine(tail, "b.bin"), bytes);
+        var tailFiles = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [tail], ExcludeSystemFiles = false },
+            new Progress<ScanProgress>())).Files;
+        var counting = new FullHashCounter(new HashingService());
+        var (tailGroups, tailSkipped, _) = await new DuplicateDetector(counting, new KeeperRanker(), _ => 4)
+            .DetectAsync(tailFiles, new Progress<ScanProgress>());
+        Check($"S11-5 large files differing only at the end are told apart without a full read (groups={tailGroups.Count}, full reads={counting.FullCalls})",
+            tailGroups.Count == 0 && tailSkipped.Count == 0 && counting.FullCalls == 0);
+    }
+
     // ── 장치 판정(S11-2): 로컬 디스크는 SSD·HDD로, 네트워크 경로는 네트워크로 알아본다 ──
     {
         var localKind = DeviceProfile.KindOf(dir);
@@ -782,6 +800,19 @@ static string? OtherVolumeDir(string dir)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
     return null;
+}
+
+/// <summary>전체 해시를 몇 번 계산했는지 센다.</summary>
+sealed class FullHashCounter(IHashingService inner) : IHashingService
+{
+    public int FullCalls;
+    public Task<PartialHash> ComputePartialHashAsync(string filePath, CancellationToken ct = default) => inner.ComputePartialHashAsync(filePath, ct);
+    public Task<string> ComputeSuffixHashAsync(string filePath, CancellationToken ct = default) => inner.ComputeSuffixHashAsync(filePath, ct);
+    public Task<string> ComputeFullHashAsync(string filePath, CancellationToken ct = default)
+    {
+        Interlocked.Increment(ref FullCalls);
+        return inner.ComputeFullHashAsync(filePath, ct);
+    }
 }
 
 /// <summary>작업 기록을 파일 대신 메모리에 모은다.</summary>

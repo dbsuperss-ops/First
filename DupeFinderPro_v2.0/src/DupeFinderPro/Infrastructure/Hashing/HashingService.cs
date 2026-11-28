@@ -30,6 +30,17 @@ public sealed class HashingService : IHashingService
         return new PartialHash(Convert.ToHexString(hash), reachedEnd, FileIdentityReader.TryGet(fs.SafeFileHandle));
     }
 
+    public async Task<string> ComputeSuffixHashAsync(string filePath, CancellationToken ct = default)
+    {
+        await using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, PartialReadBytes, useAsync: true);
+        fs.Position = Math.Max(0, fs.Length - PartialReadBytes);
+        var buffer = new byte[PartialReadBytes];
+        int totalRead = 0, read;
+        while (totalRead < buffer.Length && (read = await fs.ReadAsync(buffer.AsMemory(totalRead), ct)) > 0)
+            totalRead += read;
+        return Convert.ToHexString(SHA256.HashData(buffer.AsSpan(0, totalRead)));
+    }
+
     public async Task<string> ComputeFullHashAsync(string filePath, CancellationToken ct = default)
     {
         using var sha = SHA256.Create();

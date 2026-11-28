@@ -67,6 +67,31 @@ public sealed class DuplicateDetector : IDuplicateDetector
             .SelectMany(g => g)
             .ToList();
 
+        // Step 2c: 큰 파일은 끝부분도 비교한다. 헤더만 같은 동영상·ISO 등을 전체 읽기 전에 거른다(fclones·Czkawka).
+        // 끝부분은 거르는 데만 쓰고, 같은 그룹이 된 파일도 최종 판정은 아래 전체 해시다.
+        var suffixCandidates = partialFiltered
+            .Where(f => f.FullHash is null && f.SizeBytes >= SuffixThreshold(f.FullPath))
+            .ToList();
+        if (suffixCandidates.Count > 0)
+        {
+            var suffixed = await ComputeHashesAsync(
+                suffixCandidates,
+                async f => f with { SuffixHash = await _hasher.ComputeSuffixHashAsync(f.FullPath, ct) },
+                ScanPhase.PartialHashing,
+                progress,
+                suffixCandidates.Count,
+                ct);
+            skipped.AddRange(suffixed.Where(f => f.SuffixHash is null));
+            var byPath = suffixed.Where(f => f.SuffixHash is not null).ToDictionary(f => f.FullPath, StringComparer.OrdinalIgnoreCase);
+            partialFiltered = partialFiltered
+                .Where(f => !suffixCandidates.Contains(f) || byPath.ContainsKey(f.FullPath))
+                .Select(f => byPath.GetValueOrDefault(f.FullPath) ?? f)
+                .GroupBy(f => (f.SizeBytes, f.PartialHash!, f.SuffixHash))
+                .Where(g => g.Count() > 1)
+                .SelectMany(g => g)
+                .ToList();
+        }
+
         // Step 3: full hash (이미 전체를 읽은 작은 파일은 다시 읽지 않는다)
         var needFull = partialFiltered.Where(f => f.FullHash is null).ToList();
         var fullyHashed = await ComputeHashesAsync(
@@ -96,6 +121,12 @@ public sealed class DuplicateDetector : IDuplicateDetector
         progress.Report(new ScanProgress(ScanPhase.Completed, files.Count, files.Count, groups.Count));
         return new DetectionResult(groups, skipped, aliases);
     }
+
+    /// <summary>
+    /// 이 크기 이상이면 끝부분을 본다. SSD는 1MB, 그 밖(HDD·네트워크·판정 실패)은 탐색 비용 때문에 64MB(fclones 기준값).
+    /// </summary>
+    private static long SuffixThreshold(string path) =>
+        DeviceProfile.KindOf(path) == DeviceKind.Ssd ? 1L << 20 : 64L << 20;
 
     private static List<FileEntry> SameSizeOnly(IEnumerable<FileEntry> files) =>
         files

@@ -13,5 +13,8 @@ public sealed record PartialHash(string Hash, bool CoversWholeFile, FileIdentity
 public interface IHashingService
 {
     Task<PartialHash> ComputePartialHashAsync(string filePath, CancellationToken ct = default);
+
+    /// <summary>마지막 4KB의 SHA-256. 앞부분이 같은 큰 파일을 전체 해시 전에 거르는 데만 쓴다(최종 판정은 전체 해시).</summary>
+    Task<string> ComputeSuffixHashAsync(string filePath, CancellationToken ct = default);
     Task<string> ComputeFullHashAsync(string filePath, CancellationToken ct = default);
 }

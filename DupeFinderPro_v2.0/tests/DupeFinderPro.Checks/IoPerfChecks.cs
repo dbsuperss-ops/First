@@ -127,6 +127,12 @@ static class IoPerfChecks
             return inner.ComputePartialHashAsync(filePath, ct);
         }
 
+        public Task<string> ComputeSuffixHashAsync(string filePath, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref SuffixCalls);
+            return inner.ComputeSuffixHashAsync(filePath, ct);
+        }
+
         public Task<string> ComputeFullHashAsync(string filePath, CancellationToken ct = default)
         {
             Interlocked.Increment(ref FullCalls);

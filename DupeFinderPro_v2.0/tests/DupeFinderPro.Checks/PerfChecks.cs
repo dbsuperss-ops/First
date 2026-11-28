@@ -192,6 +192,7 @@ static class PerfChecks
     private sealed class CountingHasher(IHashingService inner) : IHashingService
     {
         public int PartialCalls;
+        public int SuffixCalls;
         public int FullCalls;
         public long FullBytes;
 
@@ -199,6 +200,12 @@ static class PerfChecks
         {
             Interlocked.Increment(ref PartialCalls);
             return inner.ComputePartialHashAsync(filePath, ct);
+        }
+
+        public Task<string> ComputeSuffixHashAsync(string filePath, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref SuffixCalls);
+            return inner.ComputeSuffixHashAsync(filePath, ct);
         }
 
         public Task<string> ComputeFullHashAsync(string filePath, CancellationToken ct = default)
