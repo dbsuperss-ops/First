@@ -79,7 +79,7 @@ static class EnvChecks
             var ops = new TempDelete(Path.GetPathRoot(file)!);
             var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), new MemoryLog(), Staging(ops)))
             {
-                ConfirmDeleteAsync = _ => Task.FromResult(true),
+                ConfirmPlanAsync = _ => Task.FromResult(true),
                 UseRecycleBin = true,
             };
             var entries = new[] { file, aliasFile }.Select(p => new FileEntry(p, "only.bin", 4096, DateTime.Now, DateTime.Now, 0)).ToArray();

@@ -36,14 +36,14 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
     }
 
     private readonly CleanupOrchestrator _cleanup;
-    private readonly Func<int, Task<bool>> _confirmDelete;
+    private readonly Func<IReadOnlyList<GroupPlan>, Task<bool>> _confirmDelete;
     private readonly Func<CleanupMode> _mode;
     // 같은 그룹의 계획은 한 번에 하나씩 실행한다. 겹치면 서로를 남는 사본으로 셀 수 있다.
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <param name="confirmDelete">삭제할 파일 수를 받아 사용자의 동의를 묻는다. 파일별 삭제도 이것을 거친다.</param>
+    /// <param name="confirmDelete">계획을 받아 사용자의 동의를 묻는다(요약 확인 창). 파일별 삭제도 이것을 거친다.</param>
     /// <param name="mode">파일별 "삭제"를 보관함으로 옮길지 휴지통으로 보낼지(결과 화면의 선택).</param>
-    public DuplicateGroupViewModel(DuplicateGroup group, CleanupOrchestrator cleanup, Func<int, Task<bool>> confirmDelete, Func<CleanupMode> mode)
+    public DuplicateGroupViewModel(DuplicateGroup group, CleanupOrchestrator cleanup, Func<IReadOnlyList<GroupPlan>, Task<bool>> confirmDelete, Func<CleanupMode> mode)
     {
         Group = group;
         _cleanup = cleanup;
@@ -181,15 +181,16 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
     {
         if (file.IsDone || file.IsProcessing || file.IsReference)
             return;
-        // 동의하지 않으면 선택값도 바꾸지 않는다.
-        if (action == FileAction.Delete && !await _confirmDelete(1))
+        // 동의하지 않으면 선택값도 바꾸지 않는다. 계획은 선택값과 무관하게 이 파일·이 작업으로 만든다.
+        var single = Plan([(file, action)], file.QuarantinePath, file.MoveToPath)! with { Mode = _mode() };
+        if (action == FileAction.Delete && !await _confirmDelete([single]))
             return;
 
         file.SelectedAction = action;
         GroupPlan plan;
         try
         {
-            plan = _cleanup.BeginBatch([Plan([(file, action)], file.QuarantinePath, file.MoveToPath)! with { Mode = _mode() }])[0];
+            plan = _cleanup.BeginBatch([single])[0];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

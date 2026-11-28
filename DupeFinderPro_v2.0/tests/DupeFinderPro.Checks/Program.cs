@@ -69,7 +69,7 @@ try
             UseRecycleBin = recycle,
         };
         if (consent is { } yes)
-            vm.ConfirmDeleteAsync = _ => Task.FromResult(yes);
+            vm.ConfirmPlanAsync = _ => Task.FromResult(yes);
         vm.LoadJob(new ScanJob(tag, null!) { Result = new ScanResult([group], count, 100, TimeSpan.Zero, []) });
         return (vm, copies, ops);
     }
@@ -83,7 +83,7 @@ try
     {
         var s = Setup(tag, 3, answer, keep: 1);
         var asked = 0;
-        if (answer is { } yes) s.Vm.ConfirmDeleteAsync = n => { asked = n; return Task.FromResult(yes); };
+        if (answer is { } yes) s.Vm.ConfirmPlanAsync = p => { asked = p.Files; return Task.FromResult(yes); };
         if (deleteFirst is { } i)
             await Delete(s.Vm, i);
         await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
@@ -288,6 +288,51 @@ try
     Check($"S5-7 delete-duplicates moves the extra copies into staging (alive={Alive(s.Copies)}, staged={s.Vm.Groups[0].StagedCount})",
         Alive(s.Copies) == 1 && File.Exists(s.Copies[1].FullPath) && s.Vm.Groups[0].StagedCount == 2);
 
+    // ── 확인 창 요약(S6) ─────────────────────────────────────────────────
+    {
+        // 두 폴더에 나뉜 그룹 3개: 폴더별 줄의 합이 계획 전체와 같아야 한다.
+        var ops = new TempDelete(dir);
+        var groups = new List<DuplicateGroup>();
+        for (var i = 0; i < 3; i++)
+        {
+            var folderA = Path.Combine(dir, "review", "alpha", "sub");
+            var folderB = Path.Combine(dir, "review", i == 2 ? "beta" : "alpha", "deep", "er");
+            Directory.CreateDirectory(folderA);
+            Directory.CreateDirectory(folderB);
+            var bytes = Enumerable.Repeat((byte)(40 + i), 100 + i).ToArray();
+            var a = Path.Combine(folderA, $"r{i}.bin");
+            var b = Path.Combine(folderB, $"r{i}.bin");
+            File.WriteAllBytes(a, bytes);
+            File.WriteAllBytes(b, bytes);
+            var entries = new[] { a, b }.Select(x => new FileEntry(x, Path.GetFileName(x), bytes.Length, DateTime.Now, DateTime.Now, 0)).ToArray();
+            groups.Add(new DuplicateGroup(HashOf(a), entries) { SuggestedKeep = entries[0] });
+        }
+        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log, TestStaging(ops))) { UseRecycleBin = true };
+        vm.LoadJob(new ScanJob("review", null!) { Result = new ScanResult(groups, 6, 0, TimeSpan.Zero, []) });
+        PlanSummary? seen = null;
+        var exportPath = Path.Combine(dir, "review-plan.json");
+        vm.ConfirmPlanAsync = p => { seen = p; vm.ExportPendingPlan(exportPath); return Task.FromResult(false); };
+        await vm.DeleteDuplicatesCommand.ExecuteAsync(null);
+        Check($"S6-1 the confirmation shows per-folder lines that add up to the whole plan ({seen?.Files} files, {seen?.Bytes} B, {string.Join(" | ", seen?.ByFolder.Select(l => $"{Path.GetRelativePath(dir, l.Folder)}={l.Files}/{l.Bytes}") ?? [])})",
+            seen is { Files: 3, Groups: 3, Mode: CleanupMode.RecycleBin } && seen.ByFolder.Sum(l => l.Files) == 3 && seen.ByFolder.Sum(l => l.Bytes) == seen.Bytes &&
+            seen.Bytes == 100 + 101 + 102 && seen.ByFolder.Count >= 1);
+        Check($"S6-2 large plans need the file count typed in (200 files={PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 200, 1, [], [], CleanupMode.Staging))}, 201={PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 201, 1, [], [], CleanupMode.Staging))}, 6GB={PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 2, 6L << 30, [], [], CleanupMode.Staging))})",
+            !PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 200, 1, [], [], CleanupMode.Staging)) &&
+            PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 201, 1, [], [], CleanupMode.Staging)) &&
+            PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 2, 6L << 30, [], [], CleanupMode.Staging)));
+        var exported = PlanExport.Read(exportPath);
+        Check($"S6-5 the saved plan reads back as the same list of actions ({exported.Count})",
+            exported.Count == 3 && exported.Select(e => e.Path).Order().SequenceEqual(groups.Select(g => g.Files[1].FullPath).Order()) &&
+            exported.All(e => e.Action == nameof(FileAction.Delete)));
+
+        vm.MaxActionsPerRun = 2;
+        var asked = false;
+        vm.ConfirmPlanAsync = _ => { asked = true; return Task.FromResult(true); };
+        await vm.DeleteDuplicatesCommand.ExecuteAsync(null);
+        Check($"S6-3 a plan larger than the per-run limit is not run (asked={asked}, alive={groups.Sum(g => g.Files.Count(f => File.Exists(f.FullPath)))}, message={vm.ErrorMessage})",
+            !asked && groups.All(g => g.Files.All(f => File.Exists(f.FullPath))) && vm.HasScanError);
+    }
+
     // ── 검색 폴더 겹침 ─────────────────────────────────────────────────
     var root = Path.Combine(dir, "scan");
     var sub = Path.Combine(root, "sub");
@@ -357,7 +402,7 @@ try
     {
         var entries = new[] { hardA, hardB }.Select(p => new FileEntry(p, Path.GetFileName(p), 64, DateTime.Now, DateTime.Now, 0)).ToArray();
         var ops = new TempDelete(dir);
-        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log, TestStaging(ops))) { ConfirmDeleteAsync = _ => Task.FromResult(true), UseRecycleBin = true };
+        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log, TestStaging(ops))) { ConfirmPlanAsync = _ => Task.FromResult(true), UseRecycleBin = true };
         vm.LoadJob(new ScanJob("hard", null!) { Result = new ScanResult([new DuplicateGroup(HashOf(hardA), entries)], 2, 64, TimeSpan.Zero, []) });
         await Delete(vm, 0);
         Check($"I1 a hard link is not a surviving copy of its twin (deleted={ops.Deleted}, status={F(vm, 0).StatusMessage})",
@@ -519,7 +564,7 @@ try
     // ── 2단계: 동의한 계획만 실행(I5)·취소 ────────────────────────────
     s = Setup("plan-fixed", 3, true);
     F(s.Vm, 1).SelectedAction = FileAction.Delete;
-    s.Vm.ConfirmDeleteAsync = _ => { F(s.Vm, 2).SelectedAction = FileAction.Delete; return Task.FromResult(true); };
+    s.Vm.ConfirmPlanAsync = _ => { F(s.Vm, 2).SelectedAction = FileAction.Delete; return Task.FromResult(true); };
     await s.Vm.ApplyAllCommand.ExecuteAsync(null);
     Check($"I5 a selection changed while the dialog is open is not executed (alive={string.Join(",", s.Copies.Select(c => File.Exists(c.FullPath)))})",
         File.Exists(s.Copies[0].FullPath) && !File.Exists(s.Copies[1].FullPath) && File.Exists(s.Copies[2].FullPath));
@@ -629,7 +674,7 @@ try
         s = Setup("unc", 2, true);
         var real = new ResultsViewModel(null!, new CleanupOrchestrator(new FileOperationService(), new FileVerifier(), log, TestStaging(new FileOperationService())))
         {
-            ConfirmDeleteAsync = _ => Task.FromResult(true),
+            ConfirmPlanAsync = _ => Task.FromResult(true),
             QuarantinePath = Path.Combine(dir, "quarantine"),
             UseRecycleBin = true,
         };

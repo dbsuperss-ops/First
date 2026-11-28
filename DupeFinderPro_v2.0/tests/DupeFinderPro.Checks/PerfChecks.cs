@@ -84,7 +84,7 @@ static class PerfChecks
                 vm.LoadJob(new ScanJob("bulk", null!) { Result = new ScanResult(bulkGroups, n * 2, 0, TimeSpan.Zero, []) });
                 var sw = Stopwatch.StartNew();
                 long planMs = 0;
-                vm.ConfirmDeleteAsync = _ => { planMs = sw.ElapsedMilliseconds; return Task.FromResult(true); };
+                vm.ConfirmPlanAsync = _ => { planMs = sw.ElapsedMilliseconds; return Task.FromResult(true); };
                 // 화면 스레드처럼 한 스레드에서 이어서 실행해, 그 스레드가 한 번에 오래 묶이는 시간을 잰다.
                 var ui = new UiThread();
                 await ui.RunAsync(() => vm.DeleteDuplicatesCommand.ExecuteAsync(null));

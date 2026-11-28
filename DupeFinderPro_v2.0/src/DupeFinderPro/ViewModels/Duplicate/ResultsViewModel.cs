@@ -46,8 +46,19 @@ public sealed partial class ResultsViewModel : ViewModelBase
     [ObservableProperty] private bool   _hasExcludedByRule;
     [ObservableProperty] private string _excludedByRuleSummary = string.Empty;
 
-    /// <summary>삭제할 파일 수를 받아 사용자의 동의를 묻는다. View가 설정하며, 없으면 일괄·파일별 모두 삭제하지 않는다.</summary>
-    public Func<int, Task<bool>>? ConfirmDeleteAsync { get; set; }
+    /// <summary>
+    /// 계획 요약(그룹·파일·용량·폴더별 줄·경고)을 받아 사용자의 동의를 묻는다. View가 설정하며, 없으면 일괄·파일별 모두 실행하지 않는다.
+    /// </summary>
+    public Func<PlanSummary, Task<bool>>? ConfirmPlanAsync { get; set; }
+
+    /// <summary>한 번에 실행할 수 있는 작업 수. 넘으면 실행하지 않고 나눠서 하라고 알린다.</summary>
+    public int MaxActionsPerRun { get; set; } = PlanSummary.DefaultMaxActionsPerRun;
+
+    /// <summary>확인 창이 떠 있는 동안의 계획. 확인 창의 "계획 저장"이 이것을 파일로 남긴다.</summary>
+    private IReadOnlyList<GroupPlan> _pendingPlans = [];
+
+    /// <summary>확인 창에서 고른 파일에 지금 동의를 기다리는 계획을 저장한다.</summary>
+    public void ExportPendingPlan(string path) => PlanExport.Write(path, _pendingPlans);
 
     // ── Cleanup options ────────────────────────────────────────────────────
     [ObservableProperty] private string _quarantinePath = QuarantineFolder.DefaultPath;
@@ -181,7 +192,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         var index = 1;
         foreach (var g in result.DuplicateGroups.OrderByDescending(g => g.WastedBytes))
         {
-            var groupVm = new DuplicateGroupViewModel(g, _cleanup, ConfirmDeleteForFileAsync, () => Mode) { GroupNumber = index++ };
+            var groupVm = new DuplicateGroupViewModel(g, _cleanup, ConfirmPlansAsync, () => Mode) { GroupNumber = index++ };
             groupVm.Processed += RefreshSummary;
             SyncPathsToGroup(groupVm);
             _allGroups.Add(groupVm);
@@ -211,8 +222,20 @@ public sealed partial class ResultsViewModel : ViewModelBase
 
     private CleanupMode Mode => UseRecycleBin ? CleanupMode.RecycleBin : CleanupMode.Staging;
 
-    private Task<bool> ConfirmDeleteForFileAsync(int count) =>
-        ConfirmDeleteAsync?.Invoke(count) ?? Task.FromResult(false);
+    private async Task<bool> ConfirmPlansAsync(IReadOnlyList<GroupPlan> plans)
+    {
+        if (ConfirmPlanAsync is null)
+            return false;
+        _pendingPlans = plans;
+        try
+        {
+            return await ConfirmPlanAsync(PlanSummary.From(plans, Mode));
+        }
+        finally
+        {
+            _pendingPlans = [];
+        }
+    }
 
     private void SyncPathsToGroup(DuplicateGroupViewModel group)
     {
@@ -372,18 +395,25 @@ public sealed partial class ResultsViewModel : ViewModelBase
                 .Select(x => (x.Group, Plan: x.Plan!))
                 .ToList();
 
-            var deleteCount = planned.Sum(x => x.Plan.Actions.Count(a => a.Action == FileAction.Delete));
-            if (deleteCount > 0 &&
-                (ConfirmDeleteAsync is null || !await ConfirmDeleteAsync(deleteCount)))
-                return;
             if (planned.Count == 0)
+                return;
+            var actionCount = planned.Sum(x => x.Plan.Actions.Count);
+            if (actionCount > MaxActionsPerRun)
+            {
+                HasScanError = true;
+                ErrorMessage = $"한 번에 {MaxActionsPerRun:N0}개까지만 처리합니다(이번 계획 {actionCount:N0}개). " +
+                               "확장자·크기 필터로 그룹을 나누거나 일부만 체크해서 나눠 실행하세요.";
+                return;
+            }
+            var withMode = planned.Select(x => x.Plan with { Mode = Mode }).ToList();
+            if (withMode.Any(p => p.Actions.Any(a => a.Action == FileAction.Delete)) && !await ConfirmPlansAsync(withMode))
                 return;
 
             // 동의한 계획을 실행 전에 저장한다. 저장하지 못하면 실행하지 않는다.
             IReadOnlyList<GroupPlan> stamped;
             try
             {
-                stamped = _cleanup.BeginBatch(planned.Select(x => x.Plan with { Mode = Mode }).ToList());
+                stamped = _cleanup.BeginBatch(withMode);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
