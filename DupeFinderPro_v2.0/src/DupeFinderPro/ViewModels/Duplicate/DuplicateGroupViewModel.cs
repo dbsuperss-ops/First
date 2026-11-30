@@ -15,7 +15,7 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
     public string GroupLabel  => $"#{GroupNumber}";
 
     public string Hash        => Group.Hash[..Math.Min(8, Group.Hash.Length)] + "…";
-    public string FileCount   => $"{Group.Files.Count}개 파일";
+    public string FileCount   => $"파일 {Group.Files.Count}개";
     public string WastedBytes => FormatBytes(Group.WastedBytes);
     public string ExpandIcon  => IsExpanded ? "▲" : "▼";
     public string TotalSize   => FormatBytes(Group.SizeBytes * Group.Files.Count);

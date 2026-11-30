@@ -1,508 +1,747 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DupeFinderPro.ViewModels.Duplicate"
+             xmlns:controls="using:DupeFinderPro.Controls"
              x:Class="DupeFinderPro.Views.Duplicate.ResultsView"
-             x:DataType="vm:ResultsViewModel">
+             x:DataType="vm:ResultsViewModel"
+             x:Name="Root">
+
+    <UserControl.Styles>
+        <!-- 요약 숫자 띠 -->
+        <Style Selector="TextBlock.figure">
+            <Setter Property="FontSize"     Value="{StaticResource TextH1}"/>
+            <Setter Property="FontWeight"   Value="SemiBold"/>
+            <Setter Property="Foreground"   Value="{StaticResource InkBrush}"/>
+            <Setter Property="FontFeatures" Value="+tnum"/>
+        </Style>
+        <Style Selector="TextBlock.figure-label">
+            <Setter Property="FontSize"   Value="{StaticResource TextSm}"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink2Brush}"/>
+        </Style>
+        <!-- 필터 칸 라벨 -->
+        <Style Selector="TextBlock.field">
+            <Setter Property="FontSize"   Value="{StaticResource TextXs}"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+        </Style>
+
+        <!-- 파일 줄: 체크 28 / 이름+경로 / 크기 72 / 수정 시각 128 / 처리 방식 296 -->
+        <!-- 목록 폭이 좁으면 처리 방식 칸을 이름 아래 줄로 내린다 -->
+        <Style Selector="Panel.fcell">
+            <Setter Property="Grid.Column" Value="4"/>
+        </Style>
+        <Style Selector=":is(UserControl).narrow-list Panel.fcell">
+            <Setter Property="Grid.Row"        Value="1"/>
+            <Setter Property="Grid.Column"     Value="1"/>
+            <Setter Property="Grid.ColumnSpan" Value="3"/>
+            <Setter Property="Margin"          Value="0 8 0 0"/>
+            <Setter Property="Width"           Value="296"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+
+        <!-- 창이 좁으면 미리보기는 목록 위 덮개로 띄운다 (목록 폭을 지킨다) -->
+        <!-- 기본 자리(오른쪽 열)도 스타일로 둔다. 직접 지정하면 좁은 창 스타일이 덮어쓰지 못한다 -->
+        <Style Selector="Border#PreviewPane">
+            <Setter Property="Grid.Column" Value="1"/>
+        </Style>
+        <Style Selector=":is(UserControl).narrow Border#PreviewPane">
+            <Setter Property="Grid.Column"     Value="0"/>
+            <Setter Property="Grid.ColumnSpan" Value="2"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="BoxShadow"       Value="{StaticResource ShadowCard}"/>
+        </Style>
+        <!-- 펼친 목록의 줄: 그룹 머리와 파일 줄이 이어 붙어 카드 하나처럼 보인다 -->
+        <Style Selector="Border.lrow">
+            <Setter Property="Background"      Value="{StaticResource CardBrush}"/>
+            <Setter Property="BorderBrush"     Value="{StaticResource RuleBrush}"/>
+            <Setter Property="BorderThickness" Value="1 1 1 0"/>
+            <Setter Property="Padding"         Value="16 12"/>
+        </Style>
+        <Style Selector="Border.lrow.ghead">
+            <Setter Property="CornerRadius" Value="24 24 0 0"/>
+            <Setter Property="Margin"       Value="0 16 0 0"/>
+        </Style>
+        <Style Selector="Border.lrow.ghead.collapsed">
+            <Setter Property="CornerRadius"    Value="24"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Border.lrow.last">
+            <Setter Property="CornerRadius"    Value="0 0 24 24"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+    </UserControl.Styles>
 
     <Grid ColumnDefinitions="*, Auto">
 
         <!-- ══════════════════════════════════════════════════════════ -->
-        <!--  메인 콘텐츠                                               -->
+        <!--  본문                                                      -->
         <!-- ══════════════════════════════════════════════════════════ -->
-        <DockPanel Grid.Column="0" Margin="32 28">
+        <DockPanel Grid.Column="0" Margin="40 24 40 0" x:Name="ListHost">
 
-            <!-- ── 헤더 ──────────────────────────────────────────── -->
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto"
-                  Margin="0 0 0 20">
-                <StackPanel Spacing="4">
+            <!-- ── 머리: 제목 · 스캔 이름 · 도구 모음 ──────────────────── -->
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="0 0 0 16">
+                <StackPanel VerticalAlignment="Bottom" Margin="0 0 24 0">
                     <TextBlock Classes="page-title" Text="결과"/>
                     <TextBlock Classes="muted" Text="{Binding ScanName}"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
-                            VerticalAlignment="Center">
-                    <Button Classes="danger" Content="처리 중단"
-                            Command="{Binding CancelApplyCommand}"
-                            IsVisible="{Binding IsExecuting}"
-                            ToolTip.Tip="남은 파일의 처리를 멈춥니다. 이미 처리한 파일은 그대로입니다"/>
-                <StackPanel Orientation="Horizontal" Spacing="8"
-                            IsEnabled="{Binding !IsApplying}">
-                    <Button Classes="danger" Content="취소"
-                            Command="{Binding CancelScanCommand}"
-                            IsVisible="{Binding IsScanning}"/>
-                    <Button Classes="secondary" Content="전체 선택"
-                            Command="{Binding CheckAllCommand}"
-                            IsVisible="{Binding HasResults}"
-                            ToolTip.Tip="모든 파일의 체크박스를 선택합니다"/>
-                    <Button Classes="secondary" Content="전체 삭제"
-                            Command="{Binding SetAllDeleteCommand}"
-                            IsVisible="{Binding HasResults}"
-                            ToolTip.Tip="체크된 파일(Keep 제외)을 삭제로 설정"/>
-                    <Button Classes="secondary" Content="전체 격리"
-                            Command="{Binding SetAllQuarantineCommand}"
-                            IsVisible="{Binding HasResults}"
-                            ToolTip.Tip="체크된 파일(Keep 제외)을 격리로 설정"/>
-                    <Button Classes="secondary" Content="전체 이동"
-                            Command="{Binding SetAllMoveCommand}"
-                            IsVisible="{Binding HasResults}"
-                            ToolTip.Tip="체크된 파일(Keep 제외)을 이동으로 설정"/>
-                    <Button Classes="danger" Content="중복 삭제"
-                            Command="{Binding DeleteDuplicatesCommand}"
-                            IsVisible="{Binding HasResults}"
-                            ToolTip.Tip="각 그룹에서 추천 파일만 남기고 확인 후 나머지를 삭제합니다"/>
-                    <Button Classes="primary" Content="전체 적용"
-                            Command="{Binding ApplyAllCommand}"
-                            IsVisible="{Binding HasResults}"/>
-                </StackPanel>
-                </StackPanel>
-            </Grid>
 
-            <!-- ── 스캔 진행 패널 ────────────────────────────────── -->
-            <Border DockPanel.Dock="Top" Classes="card" Margin="0 0 0 16"
-                    IsVisible="{Binding IsScanning}">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="section-title" Text="{Binding PhaseLabel}"/>
-                    <ProgressBar Minimum="0"
-                                 Maximum="{Binding ProgressMax}"
-                                 Value="{Binding ProgressValue}"
-                                 IsIndeterminate="{Binding IsIndeterminate}"
-                                 Height="8" CornerRadius="4"
-                                 Foreground="{StaticResource AccentTealBrush}"/>
-                    <SelectableTextBlock Classes="muted" Text="{Binding CurrentFile}"
-                                       TextWrapping="Wrap" MaxWidth="600"/>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 오류 패널 ─────────────────────────────────────── -->
-            <Border DockPanel.Dock="Top" Background="#FFF5F5" CornerRadius="8"
-                    Padding="14 12" Margin="0 0 0 16"
-                    IsVisible="{Binding HasScanError}">
-                <StackPanel Spacing="4">
-                    <TextBlock Foreground="{StaticResource StatusRedBrush}"
-                               FontWeight="SemiBold" Text="스캔 실패"/>
-                    <SelectableTextBlock Foreground="{StaticResource StatusRedBrush}"
-                                       Text="{Binding ErrorMessage}"
-                                       TextWrapping="Wrap"/>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 검사하지 못한 파일 ─────────────────────────────── -->
-            <Border DockPanel.Dock="Top" Classes="card" Margin="0 0 0 16"
-                    IsVisible="{Binding HasSkippedFiles}">
-                <StackPanel Spacing="6">
-                    <TextBlock Foreground="{StaticResource StatusOrangeBrush}"
-                               FontWeight="SemiBold" TextWrapping="Wrap"
-                               Text="{Binding SkippedSummary}"/>
-                    <ScrollViewer MaxHeight="96">
-                        <SelectableTextBlock Classes="muted" Text="{Binding SkippedPaths}"/>
-                    </ScrollViewer>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 같은 실제 파일을 가리키는 경로 ──────────────────── -->
-            <Border DockPanel.Dock="Top" Classes="card" Margin="0 0 0 16"
-                    IsVisible="{Binding HasMergedAliases}">
-                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MergedAliasSummary}"/>
-            </Border>
-
-            <!-- ── 경로 규칙으로 뺀 파일 ─────────────────────────── -->
-            <Border DockPanel.Dock="Top" Classes="card" Margin="0 0 0 16"
-                    IsVisible="{Binding HasExcludedByRule}">
-                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ExcludedByRuleSummary}"/>
-            </Border>
-
-            <!-- ── 요약 바 ────────────────────────────────────────── -->
-            <Border DockPanel.Dock="Top" Classes="card" Margin="0 0 0 16"
-                    IsVisible="{Binding HasResults}">
-                <StackPanel Orientation="Horizontal" Spacing="32">
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="muted" Text="중복 그룹"/>
-                        <SelectableTextBlock FontSize="22" FontWeight="Bold"
-                                             Foreground="{StaticResource AccentTealBrush}"
-                                             Text="{Binding TotalGroups}"/>
-                    </StackPanel>
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="muted" Text="검색된 파일"/>
-                        <SelectableTextBlock FontSize="22" FontWeight="Bold"
-                                             Foreground="{StaticResource TextPrimaryBrush}"
-                                             Text="{Binding TotalFiles}"/>
-                    </StackPanel>
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="muted" Text="낭비 공간"/>
-                        <SelectableTextBlock FontSize="22" FontWeight="Bold"
-                                             Foreground="{StaticResource StatusOrangeBrush}"
-                                             Text="{Binding TotalWasted}"/>
-                    </StackPanel>
-                    <StackPanel Spacing="2" IsVisible="{Binding HasFreedSpace}"
-                                ToolTip.Tip="휴지통으로 보낸 파일 크기의 합. 이동·격리한 파일은 넣지 않습니다">
-                        <TextBlock Classes="muted" Text="삭제로 확보"/>
-                        <SelectableTextBlock FontSize="22" FontWeight="Bold"
-                                             Foreground="{StaticResource StatusGreenBrush}"
-                                             Text="{Binding FreedSpace}"/>
-                    </StackPanel>
-                    <StackPanel Spacing="2" IsVisible="{Binding HasStagedSpace}"
-                                ToolTip.Tip="보관함으로 옮긴 파일 크기의 합. 보관함을 비울 때 공간이 확보됩니다">
-                        <TextBlock Classes="muted" Text="보관함으로 옮김"/>
-                        <SelectableTextBlock FontSize="22" FontWeight="Bold"
-                                             Foreground="{StaticResource StatusGreenBrush}"
-                                             Text="{Binding StagedSpace}"/>
-                    </StackPanel>
-                    <StackPanel Spacing="2">
-                        <TextBlock Classes="muted" Text="소요 시간"/>
-                        <SelectableTextBlock FontSize="22" FontWeight="Bold"
-                                             Foreground="{StaticResource TextPrimaryBrush}"
-                                             Text="{Binding ScanDuration}"/>
-                    </StackPanel>
-
-                    <!-- 삭제 방식: 기본은 보관함 -->
-                    <StackPanel Spacing="2" Margin="16 0 0 0">
-                        <TextBlock Classes="label" Text="삭제 방식"/>
-                        <CheckBox Content="휴지통으로 보내기"
-                                  IsChecked="{Binding UseRecycleBin}"
+                <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                           ItemSpacing="8" LineSpacing="8">
+                    <!-- [필수] 처리 설정: 격리·이동 폴더, 삭제 방식 (결과가 있을 때) -->
+                <WrapPanel ItemSpacing="16" LineSpacing="8" VerticalAlignment="Bottom"
+                           IsVisible="{Binding HasResults}" IsEnabled="{Binding !IsApplying}"
+                           Classes.locked="{Binding IsExecuting}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox Content="휴지통으로 보내기" IsChecked="{Binding UseRecycleBin}"
                                   ToolTip.Tip="끄면(기본) 같은 드라이브의 보관함으로 옮깁니다. 휴지통은 30일 뒤나 용량이 차면 자동으로 비워집니다"/>
+                        <TextBlock Classes="small" VerticalAlignment="Center" TextWrapping="Wrap"
+                                   Text="끄면(기본) 보관함으로 옮깁니다" MaxWidth="200"/>
                     </StackPanel>
-
-                    <!-- 격리 폴더 -->
-                    <StackPanel Spacing="2" Margin="16 0 0 0">
-                        <TextBlock Classes="label" Text="격리 폴더"/>
-                        <Button Classes="secondary" Padding="8 4"
-                                Click="BrowseQuarantineFolder_Click"
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="muted" Text="격리 폴더" VerticalAlignment="Center"/>
+                        <Button Classes="secondary sm" Click="BrowseQuarantineFolder_Click"
                                 ToolTip.Tip="{Binding QuarantinePath}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="📁" FontSize="14" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding QuarantineFolderName}"
-                                           MaxWidth="120" TextTrimming="CharacterEllipsis"
-                                           VerticalAlignment="Center"/>
+                                <controls:Icon Data="{StaticResource IconFolder}" Width="14" Height="14"/>
+                                <TextBlock Text="{Binding QuarantineFolderName}" MaxWidth="140"
+                                           TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
-
-                    <!-- 이동 대상 폴더 -->
-                    <StackPanel Spacing="2" Margin="8 0 0 0">
-                        <TextBlock Classes="label" Text="이동 대상 폴더"/>
-                        <Button Classes="secondary" Padding="8 4"
-                                Click="BrowseMoveToFolder_Click"
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="muted" Text="이동 대상" VerticalAlignment="Center"/>
+                        <Button Classes="secondary sm" Click="BrowseMoveToFolder_Click"
                                 ToolTip.Tip="{Binding MoveToPath}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="📁" FontSize="14" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding MoveToFolderName}"
-                                           MaxWidth="120" TextTrimming="CharacterEllipsis"
-                                           VerticalAlignment="Center"/>
+                                <controls:Icon Data="{StaticResource IconFolder}" Width="14" Height="14"/>
+                                <TextBlock Text="{Binding MoveToFolderName}" MaxWidth="140"
+                                           TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
+                </WrapPanel>
+                    <!-- [조건: 스캔 중] -->
+                    <Button Classes="secondary" Command="{Binding CancelScanCommand}"
+                            IsVisible="{Binding IsScanning}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Data="{StaticResource IconX}"/>
+                            <TextBlock Text="스캔 취소"/>
+                        </StackPanel>
+                    </Button>
+                    <!-- [조건: 일괄 처리 중] 이것만 살아 있다 -->
+                    <Button Classes="danger" Command="{Binding CancelApplyCommand}"
+                            IsVisible="{Binding IsExecuting}"
+                            ToolTip.Tip="남은 파일의 처리를 멈춥니다. 이미 처리한 파일은 그대로입니다">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Data="{StaticResource IconStop}"/>
+                            <TextBlock Text="처리 중단"/>
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+            </Grid>
+
+
+            <!-- 위쪽 영역: 진행·상태 패널·요약·설정. 창이 낮아도 목록 자리가 남도록 따로 스크롤한다. -->
+            <ScrollViewer DockPanel.Dock="Top" MaxHeight="{Binding #ListHost.Bounds.Height, Converter={x:Static controls:Fraction.TopArea}}"
+                          VerticalScrollBarVisibility="Auto" Margin="0 0 -16 0">
+            <StackPanel Spacing="8" Margin="0 0 16 0">
+
+            <!-- ── 스캔 진행 (마녀: 진행률 모름 = 솥, 앎 = 소환 의식) ───── -->
+            <Border Classes="card" IsVisible="{Binding IsScanning}" Margin="0 0 0 8">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24">
+                    <Panel Width="162" Height="180">
+                        <controls:WitchSprite Sheet="avares://DupeFinderPro/Assets/Sprites/filewitch_brewing_38x48_6f.png"
+                                              Still="avares://DupeFinderPro/Assets/Sprites/filewitch_brewing_still.png"
+                                              FrameWidth="38" FrameHeight="48" Fps="8" Scale="3"
+                                              Mode="Loop" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                                              IsVisible="{Binding IsIndeterminate}"/>
+                        <controls:WitchSprite Sheet="avares://DupeFinderPro/Assets/Sprites/filewitch_summoning_54x60_10f.png"
+                                              Still="avares://DupeFinderPro/Assets/Sprites/filewitch_summoning_still.png"
+                                              FrameWidth="54" FrameHeight="60" Scale="3"
+                                              Mode="Progress" ProgressFromFrame="4"
+                                              Progress="{Binding ProgressFraction}"
+                                              IsVisible="{Binding !IsIndeterminate}"/>
+                    </Panel>
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center"
+                                AutomationProperties.Name="{Binding StageTitle}"
+                                AutomationProperties.HelpText="{Binding StageLine}">
+                        <TextBlock Classes="h2" Text="{Binding StageTitle}" TextWrapping="Wrap"/>
+                        <TextBlock Classes="body num" Text="{Binding StageLine}" TextWrapping="Wrap"/>
+                        <SelectableTextBlock Classes="small" Text="{Binding CurrentFile}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ── 일괄 처리 중 (소환 의식, 진행률 앎) ───────────────── -->
+            <Border Classes="card" IsVisible="{Binding IsExecuting}" Margin="0 0 0 8">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24">
+                    <controls:WitchSprite Sheet="avares://DupeFinderPro/Assets/Sprites/filewitch_summoning_54x60_10f.png"
+                                          Still="avares://DupeFinderPro/Assets/Sprites/filewitch_summoning_still.png"
+                                          FrameWidth="54" FrameHeight="60" Scale="3"
+                                          Mode="Progress" ProgressFromFrame="4"
+                                          Progress="{Binding ApplyFraction}"/>
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center"
+                                AutomationProperties.Name="{Binding ApplyTitle}"
+                                AutomationProperties.HelpText="{Binding ApplyLine}">
+                        <TextBlock Classes="h2" Text="{Binding ApplyTitle}"/>
+                        <TextBlock Classes="body num" Text="{Binding ApplyLine}"/>
+                        <SelectableTextBlock Classes="small" Text="{Binding ApplyCurrentFile}" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0 4 0 0">
+                            <controls:Icon Data="{StaticResource IconLock}" Foreground="{StaticResource Ink2Brush}"/>
+                            <TextBlock FontSize="{StaticResource TextSm}" Foreground="{StaticResource Ink2Brush}" TextWrapping="Wrap"
+                                       Text="처리하는 동안 목록과 버튼이 잠깁니다. &quot;처리 중단&quot;은 남은 파일만 멈추고, 이미 처리한 파일은 그대로 둡니다."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ── 처리 완료 (의식 마지막 프레임) ────────────────────── -->
+            <Border Classes="card" Margin="0 0 0 8">
+                <Border.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="IsFinished"/>
+                        <Binding Path="!IsExecuting"/>
+                    </MultiBinding>
+                </Border.IsVisible>
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="24">
+                    <Panel>
+                        <controls:WitchSprite Sheet="avares://DupeFinderPro/Assets/Sprites/filewitch_summoning_54x60_10f.png"
+                                              FrameWidth="54" FrameHeight="60" Scale="3"
+                                              Mode="Frame" Frame="0"
+                                              IsVisible="{Binding FinishedComplete}"/>
+                        <controls:WitchSprite Sheet="avares://DupeFinderPro/Assets/Sprites/filewitch_summoning_54x60_10f.png"
+                                              FrameWidth="54" FrameHeight="60" Scale="3"
+                                              Mode="Progress" ProgressFromFrame="4"
+                                              Progress="{Binding ApplyFraction}"
+                                              IsVisible="{Binding !FinishedComplete}"/>
+                    </Panel>
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Classes="h2" Text="{Binding FinishTitle}"/>
+                        <TextBlock Classes="body num" Text="{Binding FinishLine}" TextWrapping="Wrap"/>
+                        <TextBlock Classes="small" Text="{Binding FinishHint}" TextWrapping="Wrap"
+                                   IsVisible="{Binding FinishHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    </StackPanel>
+                    <WrapPanel Grid.Column="2" VerticalAlignment="Center" ItemSpacing="12" LineSpacing="8"
+                               MaxWidth="320" HorizontalAlignment="Right">
+                        <Button Classes="primary" Command="{Binding OpenStagingCommand}"
+                                IsVisible="{Binding FinishHasStaged}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Icon Data="{StaticResource IconArchive}"/>
+                                <TextBlock Text="보관함 보기"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="secondary" Command="{Binding UndoAllCommand}"
+                                IsVisible="{Binding CanUndoAll}" IsEnabled="{Binding !IsApplying}"
+                                ToolTip.Tip="이번 작업에서 보관함으로 옮긴 파일을 원래 위치로 되돌립니다">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Icon Data="{StaticResource IconUndo}"/>
+                                <TextBlock Text="모두 되돌리기"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                    <Button Grid.Column="3" Classes="icon" Command="{Binding DismissFinishedCommand}"
+                            VerticalAlignment="Top" Margin="-12 -12 -12 0"
+                            ToolTip.Tip="닫기" AutomationProperties.Name="닫기">
+                        <controls:Icon Data="{StaticResource IconX}" Width="18" Height="18"/>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- ── 오류 패널 ─────────────────────────────────────────── -->
+            <Border Classes="panel error" IsVisible="{Binding HasScanError}">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <controls:Icon Classes="panel-icon" Data="{StaticResource IconX}" Width="18" Height="18"
+                                   VerticalAlignment="Top" Margin="0 2 0 0"/>
+                    <StackPanel Grid.Column="1" Spacing="8">
+                        <TextBlock TextWrapping="Wrap">
+                            <Run Classes="lead" Text="{Binding ErrorTitle}" FontWeight="SemiBold"
+                                 Foreground="{StaticResource ErrorInkBrush}"/>
+                            <Run Text=" "/>
+                            <Run Text="{Binding ErrorLead}" Foreground="{StaticResource Ink2Brush}"/>
+                        </TextBlock>
+                        <Border Classes="code">
+                            <SelectableTextBlock Text="{Binding ErrorMessage}"/>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ── 스캔 실패 화면 ─────────────────────────────────────── -->
+            <Border Classes="card" IsVisible="{Binding IsScanFailed}" Padding="40" Margin="0 8 0 0">
+                <StackPanel Spacing="16" HorizontalAlignment="Center" MaxWidth="560">
+                    <TextBlock Classes="h2" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                               Text="읽지 못한 폴더가 있어 스캔을 멈췄습니다"
+                               IsVisible="{Binding HasFailedPath}"/>
+                    <TextBlock Classes="h2" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                               Text="스캔을 마치지 못했습니다"
+                               IsVisible="{Binding !HasFailedPath}"/>
+                    <Border Background="{StaticResource Paper2Brush}" CornerRadius="{StaticResource RadiusSmall}"
+                            Padding="12 4" HorizontalAlignment="Center" IsVisible="{Binding HasFailedPath}">
+                        <SelectableTextBlock Classes="mono" FontSize="{StaticResource TextSm}" TextWrapping="Wrap"
+                                             Text="{Binding FailedPath}"/>
+                    </Border>
+                    <TextBlock Classes="body" TextAlignment="Center" TextWrapping="Wrap"
+                               IsVisible="{Binding HasFailedPath}"
+                               Text="이 폴더를 제외 폴더에 넣고 다시 스캔하거나, 폴더 권한을 확인한 뒤 같은 설정으로 다시 스캔하세요."/>
+                    <TextBlock Classes="body" TextAlignment="Center" TextWrapping="Wrap"
+                               IsVisible="{Binding !HasFailedPath}"
+                               Text="위 오류 문구를 확인한 뒤 같은 설정으로 다시 스캔하세요."/>
+                    <WrapPanel HorizontalAlignment="Center" ItemSpacing="12" LineSpacing="8">
+                        <Button Classes="primary" Command="{Binding ExcludeAndRescanCommand}"
+                                IsVisible="{Binding HasFailedPath}"
+                                ToolTip.Tip="실패한 폴더를 제외 폴더에 넣은 새 스캔 화면을 엽니다. 시작은 직접 누릅니다">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Icon Data="{StaticResource IconSearch}"/>
+                                <TextBlock Text="이 폴더를 빼고 다시 스캔"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="secondary" Command="{Binding RescanSameCommand}"
+                                IsVisible="{Binding HasFailedPath}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Icon Data="{StaticResource IconHistory}"/>
+                                <TextBlock Text="같은 설정으로 다시 스캔"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="primary" Command="{Binding RescanSameCommand}"
+                                IsVisible="{Binding !HasFailedPath}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Icon Data="{StaticResource IconHistory}"/>
+                                <TextBlock Text="같은 설정으로 다시 스캔"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
-            <!-- ── 정렬 / 필터 바 ─────────────────────────────────── -->
-            <Border DockPanel.Dock="Top" Classes="card" Margin="0 0 0 12"
-                    IsVisible="{Binding HasResults}"
-                    IsEnabled="{Binding !IsApplying}">
-                <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-                    <TextBlock Classes="muted" Text="정렬:" VerticalAlignment="Center"/>
-                    <ComboBox ItemsSource="{x:Static vm:ResultsViewModel.SortModeLabels}"
-                              SelectedItem="{Binding SelectedSortMode}"
-                              MinWidth="110"/>
-                    <Separator Width="1" Background="{StaticResource BorderBrush}" Margin="4 0"/>
-                    <TextBlock Classes="muted" Text="확장자:" VerticalAlignment="Center"/>
-                    <TextBox Classes="input" MinWidth="80" MaxWidth="100"
-                             Text="{Binding FilterExtension}"
-                             Watermark="예) jpg"/>
-                    <TextBlock Classes="muted" Text="최소 낭비 (MB):" VerticalAlignment="Center"/>
-                    <NumericUpDown Value="{Binding FilterMinSizeMb}"
-                                   Minimum="0" Increment="10" FormatString="0"
-                                   MinWidth="90"/>
+            <!-- ── 중복 없음 ─────────────────────────────────────────── -->
+            <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="40 64" Margin="0 0 0 8">
+                <StackPanel Spacing="16" HorizontalAlignment="Center">
+                    <controls:WitchSprite Sheet="avares://DupeFinderPro/Assets/Sprites/filewitch_empty_54x40_4f.png"
+                                          Still="avares://DupeFinderPro/Assets/Sprites/filewitch_empty_still.png"
+                                          FrameWidth="54" FrameHeight="40" Fps="4" Scale="3"
+                                          Mode="Loop" HorizontalAlignment="Center"/>
+                    <TextBlock Classes="h2" HorizontalAlignment="Center" Text="중복 파일이 없습니다"/>
+                    <TextBlock Classes="body num" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                               Text="{Binding EmptyDetail}"/>
+                    <WrapPanel HorizontalAlignment="Center" ItemSpacing="12" LineSpacing="8">
+                        <Button Classes="primary" Command="{Binding OpenNewScanCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Icon Data="{StaticResource IconSearch}"/>
+                                <TextBlock Text="새 스캔"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="secondary" Command="{Binding OpenHistoryCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Icon Data="{StaticResource IconClock}"/>
+                                <TextBlock Text="스캔 기록 보기"/>
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
-            <!-- ── 중복 없음 ─────────────────────────────────────── -->
-            <Border DockPanel.Dock="Top" Classes="card"
-                    IsVisible="{Binding IsEmpty}">
-                <StackPanel HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Spacing="8" Margin="0 24">
-                    <TextBlock FontSize="40" HorizontalAlignment="Center" Text="✓"/>
-                    <TextBlock Classes="section-title" HorizontalAlignment="Center"
-                               Text="중복 파일이 없습니다!"/>
-                    <TextBlock Classes="muted" HorizontalAlignment="Center"
-                               Text="검사한 파일 중에는 중복이 없습니다."/>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 중복 그룹 목록 ─────────────────────────────────── -->
-            <!-- 일괄 처리 중에는 파일별 버튼·체크·자동 선택을 잠근다. 동의한 범위 밖의 작업이 끼어들지 않게 한다. -->
-            <!-- 그룹이 많아도 화면에 보이는 것만 만들도록 가상화한다(스크롤은 목록 안에서). -->
-            <ItemsControl ItemsSource="{Binding Groups}"
-                          IsVisible="{Binding HasResults}">
-                    <ItemsControl.Template>
-                        <ControlTemplate>
-                            <ScrollViewer Name="PART_ScrollViewer">
-                                <ItemsPresenter Name="PART_ItemsPresenter"
-                                                ItemsPanel="{TemplateBinding ItemsPanel}"/>
+            <!-- ── [필수] 검사하지 못한 파일 ──────────────────────────── -->
+            <Border Classes="panel warn" IsVisible="{Binding HasSkippedFiles}">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <controls:Icon Classes="panel-icon" Data="{StaticResource IconEyeOff}" Width="18" Height="18"
+                                   VerticalAlignment="Top" Margin="0 2 0 0"/>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Classes="lead" Foreground="{StaticResource InkBrush}" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" Text="{Binding SkippedSummary}"/>
+                        <ToggleButton x:Name="SkippedToggle" Classes="text" Background="Transparent" Padding="0"
+                                      BorderThickness="0" Cursor="Hand">
+                            <TextBlock Classes="link" Text="경로 목록 보기 / 접기"/>
+                        </ToggleButton>
+                        <Border Classes="code" IsVisible="{Binding #SkippedToggle.IsChecked}">
+                            <ScrollViewer MaxHeight="120">
+                                <SelectableTextBlock Text="{Binding SkippedPaths}"/>
                             </ScrollViewer>
-                        </ControlTemplate>
-                    </ItemsControl.Template>
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <VirtualizingStackPanel/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:DuplicateGroupViewModel">
-                            <Border Classes="card" Margin="0 0 0 12"
-                                    BorderBrush="{StaticResource AccentTealBrush}"
-                                    BorderThickness="4 0 0 0">
-                                <StackPanel Spacing="0"
-                                            IsEnabled="{Binding !$parent[UserControl].DataContext.IsApplying}">
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
 
-                                    <!-- 그룹 헤더 (연한 teal 배경) -->
-                                    <Border Background="#E8FDF8"
-                                            CornerRadius="8 8 0 0"
-                                            Margin="-20 -20 -20 12"
-                                            Padding="12 10">
-                                        <Grid ColumnDefinitions="Auto,Auto,*">
-                                            <!-- 그룹 체크박스 -->
-                                            <CheckBox Grid.Column="0"
-                                                      IsChecked="{Binding IsGroupChecked}"
-                                                      VerticalAlignment="Center"
-                                                      Margin="0 0 8 0"/>
+            <!-- ── [필수] 경로 규칙으로 뺀 파일 ──────────────────────── -->
+            <Border Classes="panel" IsVisible="{Binding HasExcludedByRule}">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <controls:Icon Classes="panel-icon" Data="{StaticResource IconInfo}" Width="18" Height="18"
+                                   VerticalAlignment="Top" Margin="0 2 0 0"/>
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{StaticResource Ink2Brush}"
+                               Classes="num" Text="{Binding ExcludedByRuleSummary}"/>
+                </Grid>
+            </Border>
 
-                                            <!-- 그룹 번호 배지 -->
-                                            <Border Grid.Column="1"
-                                                    Background="{StaticResource AccentTealBrush}"
-                                                    CornerRadius="12"
-                                                    Padding="10 3"
-                                                    Margin="0 0 10 0"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding GroupLabel}"
-                                                           Foreground="White"
-                                                           FontWeight="Bold"
-                                                           FontSize="13"/>
-                                            </Border>
+            <!-- ── 같은 실제 파일 ─────────────────────────────────────── -->
+            <Border Classes="panel" IsVisible="{Binding HasMergedAliases}">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <controls:Icon Classes="panel-icon" Data="{StaticResource IconLink}" Width="18" Height="18"
+                                   VerticalAlignment="Top" Margin="0 2 0 0"/>
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{StaticResource Ink2Brush}"
+                               Text="{Binding MergedAliasSummary}"/>
+                </Grid>
+            </Border>
 
-                                            <!-- 접기/펼치기 버튼 -->
-                                            <Button Grid.Column="2"
-                                                    Background="Transparent"
-                                                    HorizontalContentAlignment="Stretch"
-                                                    Padding="0"
-                                                    Command="{Binding ToggleExpandedCommand}">
-                                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                                        <TextBlock Classes="muted" Text="해시:"
-                                                                   VerticalAlignment="Center"/>
-                                                        <TextBlock FontFamily="Cascadia Code,Consolas,monospace"
-                                                                   Text="{Binding Hash}"
-                                                                   Foreground="{StaticResource AccentTealBrush}"
-                                                                   VerticalAlignment="Center"
-                                                                   FontSize="12"/>
-                                                    </StackPanel>
-                                                    <TextBlock Grid.Column="1" Classes="muted"
-                                                               Text="{Binding FileCount}"
-                                                               VerticalAlignment="Center"
-                                                               Margin="16 0"/>
-                                                    <TextBlock Grid.Column="2"
-                                                               Foreground="{StaticResource StatusOrangeBrush}"
-                                                               FontWeight="SemiBold"
-                                                               Text="{Binding WastedBytes}"
-                                                               VerticalAlignment="Center"
-                                                               Margin="0 0 16 0"/>
-                                                    <Button Grid.Column="3" Classes="secondary"
-                                                            Content="자동 선택"
-                                                            Command="{Binding AutoSelectCommand}"
-                                                            Padding="10 4" Margin="0 0 8 0"/>
-                                                    <TextBlock Grid.Column="4"
-                                                               Text="{Binding ExpandIcon}"
-                                                               VerticalAlignment="Center"
-                                                               Foreground="{StaticResource TextSecondaryBrush}"/>
-                                                </Grid>
-                                            </Button>
-                                        </Grid>
+            <!-- ── 요약 숫자 띠 (pear) ───────────────────────────────── -->
+            <Border Background="{StaticResource AccentBrush}" Padding="24 12" Margin="0 16 0 8" CornerRadius="{StaticResource RadiusStock}"
+                    BoxShadow="{StaticResource ShadowCard}"
+                    IsVisible="{Binding HasResults}" Classes.locked="{Binding IsExecuting}">
+                <StackPanel Spacing="12">
+                    <UniformGrid Columns="4">
+                        <StackPanel Spacing="2">
+                            <SelectableTextBlock Classes="num" Text="{Binding TotalGroups, StringFormat='{}{0:N0}'}"
+                                                 FontSize="{StaticResource TextH2}" FontWeight="SemiBold"/>
+                            <TextBlock Classes="figure-label" Text="중복 그룹"/>
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <SelectableTextBlock Classes="num" Text="{Binding TotalFiles, StringFormat='{}{0:N0}'}"
+                                                 FontSize="{StaticResource TextH2}" FontWeight="SemiBold"/>
+                            <TextBlock Classes="figure-label" Text="검색된 파일"/>
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <SelectableTextBlock Classes="num" Text="{Binding TotalWasted}"
+                                                 FontSize="{StaticResource TextH2}" FontWeight="SemiBold"/>
+                            <TextBlock Classes="figure-label" Text="낭비 공간"/>
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <SelectableTextBlock Classes="num" Text="{Binding ScanDuration}"
+                                                 FontSize="{StaticResource TextH2}" FontWeight="SemiBold"/>
+                            <TextBlock Classes="figure-label" Text="소요 시간"/>
+                        </StackPanel>
+                    </UniformGrid>
+                    <WrapPanel ItemSpacing="24">
+                        <WrapPanel.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                <Binding Path="HasFreedSpace"/>
+                                <Binding Path="HasStagedSpace"/>
+                            </MultiBinding>
+                        </WrapPanel.IsVisible>
+                        <TextBlock Classes="figure-label num" IsVisible="{Binding HasFreedSpace}"
+                                   ToolTip.Tip="휴지통으로 보낸 파일 크기의 합. 이동·격리한 파일은 넣지 않습니다">
+                            <Run Text="삭제로 확보"/> <Run Text="{Binding FreedSpace}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                        </TextBlock>
+                        <TextBlock Classes="figure-label num" IsVisible="{Binding HasStagedSpace}"
+                                   ToolTip.Tip="보관함으로 옮긴 파일 크기의 합. 보관함을 비울 때 공간이 확보됩니다">
+                            <Run Text="보관함으로 옮김"/> <Run Text="{Binding StagedSpace}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                        </TextBlock>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+
+            <!-- ── 정렬 · 필터 ───────────────────────────────────────── -->
+            <Border BorderBrush="{StaticResource RuleBrush}" BorderThickness="0 0 0 1" Padding="0 16 0 16"
+                    IsVisible="{Binding HasResults}" IsEnabled="{Binding !IsApplying}"
+                    Classes.locked="{Binding IsExecuting}">
+                <Grid ColumnDefinitions="Auto,*">
+                    <WrapPanel ItemSpacing="16" LineSpacing="8">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="field" Text="정렬"/>
+                            <ComboBox ItemsSource="{x:Static vm:ResultsViewModel.SortModeLabels}"
+                                      SelectedItem="{Binding SelectedSortMode}" MinWidth="140"/>
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="field" Text="확장자"/>
+                            <TextBox Classes="input" Width="112" Text="{Binding FilterExtension}" Watermark="예: jpg"/>
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="field" Text="최소 낭비(MB)"/>
+                            <NumericUpDown Value="{Binding FilterMinSizeMb}" Minimum="0" Increment="10"
+                                           FormatString="0" Width="120"/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Grid.Column="1" Classes="muted num" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                               Margin="16 0 0 10" Text="{Binding VisibleGroupsLabel}"/>
+                </Grid>
+            </Border>
+
+            </StackPanel>
+            </ScrollViewer>
+
+            <!-- ── 스캔 중 자리 표시 ──────────────────────────────────── -->
+            <StackPanel DockPanel.Dock="Top" Spacing="16" IsVisible="{Binding IsScanning}" Margin="0 16 0 0">
+                <Border Height="64" CornerRadius="{StaticResource RadiusCard}" Background="{StaticResource Paper2Brush}"/>
+                <Border Height="120" CornerRadius="{StaticResource RadiusCard}" Background="{StaticResource Paper2Brush}"/>
+                <Border Height="120" CornerRadius="{StaticResource RadiusCard}" Background="{StaticResource Paper2Brush}" Opacity="0.6"/>
+            </StackPanel>
+
+            <!-- 도구 모음: 목록 바로 위 (결과가 있을 때) -->
+            <WrapPanel DockPanel.Dock="Top" ItemSpacing="8" LineSpacing="8" Margin="0 12 0 12" HorizontalAlignment="Right"
+                       IsEnabled="{Binding !IsApplying}">
+                <WrapPanel.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="HasResults"/>
+                        <Binding Path="!IsExecuting"/>
+                        <Binding Path="!IsFinished"/>
+                    </MultiBinding>
+                </WrapPanel.IsVisible>
+                <Button Classes="quiet" Content="전체 선택"
+                        Command="{Binding CheckAllCommand}"
+                        ToolTip.Tip="모든 파일의 체크박스를 선택합니다"/>
+                <Border Classes="bulk">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <TextBlock Classes="small" Text="체크한 파일 일괄 설정" VerticalAlignment="Center" Margin="12 0 4 0"/>
+                        <Button Classes="quiet sm" Command="{Binding SetAllDeleteCommand}"
+                                ToolTip.Tip="체크된 파일(유지 제외)을 삭제로 설정합니다. 바로 처리하지 않습니다">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:Icon Data="{StaticResource IconTrash}" Width="14" Height="14"/>
+                                <TextBlock Text="삭제"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="quiet sm" Command="{Binding SetAllQuarantineCommand}"
+                                ToolTip.Tip="체크된 파일(유지 제외)을 격리로 설정합니다. 바로 처리하지 않습니다">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:Icon Data="{StaticResource IconShield}" Width="14" Height="14"/>
+                                <TextBlock Text="격리"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Classes="quiet sm" Command="{Binding SetAllMoveCommand}"
+                                ToolTip.Tip="체크된 파일(유지 제외)을 이동으로 설정합니다. 바로 처리하지 않습니다">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:Icon Data="{StaticResource IconArrowRight}" Width="14" Height="14"/>
+                                <TextBlock Text="이동"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+                <Button Classes="danger" Command="{Binding DeleteDuplicatesCommand}"
+                        ToolTip.Tip="각 그룹에서 추천 파일만 남기고 나머지를 처리합니다. 확인 창이 뜹니다">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Data="{StaticResource IconTrash}"/>
+                        <TextBlock Text="중복 삭제…"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="primary" Command="{Binding ApplyAllCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Data="{StaticResource IconCheck}"/>
+                        <TextBlock Text="전체 적용"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+
+            <!-- ── 중복 그룹 목록 ─────────────────────────────────────── -->
+            <!-- 그룹 머리와 파일 줄을 한 목록으로 펴서, 화면에 보이는 줄만 만든다(가상화). 그룹을 펼쳐도 그 파일 줄이 한꺼번에 생기지 않는다. -->
+            <!-- 일괄 처리 중에는 줄마다 버튼·체크·자동 선택을 잠그고 흐리게 보인다(스크롤은 된다). 동의한 범위 밖의 작업이 끼어들지 않게 한다. -->
+            <ItemsControl ItemsSource="{Binding Rows}"
+                          IsVisible="{Binding HasResults}"
+                          Classes.locked="{Binding IsExecuting}"
+                          Margin="0 0 0 0">
+                <ItemsControl.Template>
+                    <ControlTemplate>
+                        <ScrollViewer Name="PART_ScrollViewer">
+                            <ItemsPresenter Name="PART_ItemsPresenter" Margin="0 0 0 24"
+                                            ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.DataTemplates>
+
+                    <!-- 그룹 머리 -->
+                    <DataTemplate DataType="vm:GroupHeaderRow">
+                        <Border Classes="lrow ghead" Classes.collapsed="{Binding !Group.IsExpanded}"
+                                IsEnabled="{Binding !$parent[UserControl].DataContext.IsApplying}">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="16">
+                                    <CheckBox IsChecked="{Binding Group.IsGroupChecked}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="그룹 전체 선택"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Group.GroupLabel}" FontSize="{StaticResource TextH3}"
+                                               FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="32"/>
+                                    <TextBlock Grid.Column="2" Classes="mono" Foreground="{StaticResource MutedBrush}"
+                                               Text="{Binding Group.Hash}" VerticalAlignment="Center"
+                                               ToolTip.Tip="{Binding Group.Group.Hash}"/>
+                                    <TextBlock Grid.Column="3" Classes="num" FontSize="{StaticResource TextSm}"
+                                               Foreground="{StaticResource Ink2Brush}"
+                                               Text="{Binding Group.FileCount}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="4" Classes="num" FontSize="{StaticResource TextSm}"
+                                               VerticalAlignment="Center">
+                                        <Run Text="낭비" Foreground="{StaticResource Ink2Brush}"/>
+                                        <Run Text="{Binding Group.WastedBytes}" FontWeight="SemiBold"/>
+                                    </TextBlock>
+                                    <Button Grid.Column="6" Classes="quiet sm" Command="{Binding Group.AutoSelectCommand}"
+                                            ToolTip.Tip="남길 파일 하나만 유지하고 나머지를 삭제로 설정합니다. 바로 처리하지 않습니다">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <controls:Icon Data="{StaticResource IconWand}" Width="14" Height="14"/>
+                                            <TextBlock Text="자동 선택"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="7" Classes="icon" Command="{Binding Group.ToggleExpandedCommand}"
+                                            AutomationProperties.Name="접기 또는 펼치기">
+                                        <Panel>
+                                            <controls:Icon Data="{StaticResource IconChevronDown}" Width="18" Height="18"
+                                                           IsVisible="{Binding Group.IsExpanded}"/>
+                                            <controls:Icon Data="{StaticResource IconChevronRight}" Width="18" Height="18"
+                                                           IsVisible="{Binding !Group.IsExpanded}"/>
+                                        </Panel>
+                                    </Button>
+                                </Grid>
+
+                                <!-- [필수][조건] 임시 폴더 경고 -->
+                                <Border Background="{StaticResource WarnWashBrush}" CornerRadius="{StaticResource RadiusSmall}"
+                                        Padding="12 8" IsVisible="{Binding Group.HasKeeperWarning}">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <controls:Icon Data="{StaticResource IconAlert}" Foreground="{StaticResource WarnBrush}"
+                                                       VerticalAlignment="Top" Margin="0 2 0 0"/>
+                                        <TextBlock Grid.Column="1" FontSize="{StaticResource TextSm}" TextWrapping="Wrap"
+                                                   Text="{Binding Group.KeeperWarning}"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+
+                    <!-- 파일 줄 -->
+                    <DataTemplate DataType="vm:FileRow">
+                        <Border Classes="lrow" Classes.last="{Binding IsLast}"
+                                IsEnabled="{Binding !$parent[UserControl].DataContext.IsApplying}">
+                            <Grid Classes="frow" ColumnDefinitions="28,*,72,128,Auto" RowDefinitions="Auto,Auto"
+                                  ColumnSpacing="16">
+
+                                <CheckBox IsChecked="{Binding File.IsChecked}" VerticalAlignment="Center"
+                                          AutomationProperties.Name="{Binding File.FileName}"/>
+
+                                <!-- 이름(누르면 미리보기) + 가운데를 줄인 경로 -->
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <Button Classes="text"
+                                            Command="{Binding $parent[UserControl].DataContext.SelectFileCommand}"
+                                            CommandParameter="{Binding File}">
+                                        <TextBlock Text="{Binding File.FileName}" FontSize="{StaticResource TextSm}"
+                                                   FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                                    </Button>
+                                    <TextBlock Classes="small" Text="{Binding File.ShortPath}"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding File.FullPath}">
+                                        <TextBlock.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="전체 경로 복사" Click="CopyPath_Click"/>
+                                            </ContextMenu>
+                                        </TextBlock.ContextMenu>
+                                    </TextBlock>
+                                    <!-- 실패·건너뜀·중단 문구 -->
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4"
+                                          IsVisible="{Binding File.HasInlineMessage}">
+                                        <controls:Icon Data="{StaticResource IconX}" Width="12" Height="12"
+                                                       Foreground="{StaticResource ErrorInkBrush}"
+                                                       VerticalAlignment="Top" Margin="0 2 0 0"
+                                                       IsVisible="{Binding File.IsFailure}"/>
+                                        <SelectableTextBlock Grid.Column="1" Classes="small" TextWrapping="Wrap"
+                                                             Text="{Binding File.StatusMessage}"
+                                                             Classes.fail="{Binding File.IsFailure}"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <TextBlock Grid.Column="2" Classes="num" FontSize="{StaticResource TextSm}"
+                                           Foreground="{StaticResource Ink2Brush}"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           Text="{Binding File.SizeFormatted}"/>
+                                <TextBlock Grid.Column="3" Classes="num" FontSize="{StaticResource TextSm}"
+                                           Foreground="{StaticResource Ink2Brush}"
+                                           VerticalAlignment="Center"
+                                           Text="{Binding File.LastModified}"/>
+
+                                <!-- 오른쪽 칸: 선택기 · 기준 폴더 · 처리 결과 중 하나 -->
+                                <Panel Classes="fcell" Width="296" VerticalAlignment="Center">
+
+                                    <!-- 처리 방식 선택기 (컨트롤 하나가 직접 그린다) -->
+                                    <controls:FateSelector IsVisible="{Binding File.CanAct}"
+                                                           IsEnabled="{Binding !File.IsProcessing}"
+                                                           Selected="{Binding File.SelectedAction}"
+                                                           KeepCommand="{Binding File.SetActionKeepCommand}"
+                                                           MoveCommand="{Binding File.SetActionMoveCommand}"
+                                                           QuarantineCommand="{Binding File.SetActionQuarantineCommand}"
+                                                           DeleteCommand="{Binding File.SetActionDeleteCommand}"/>
+
+                                    <!-- [필수] 기준 폴더 파일: 처리 버튼 없음 -->
+                                    <Border Classes="keep-tag" IsVisible="{Binding File.IsReference}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                            <controls:Icon Data="{StaticResource IconFolder}"
+                                                           Foreground="{StaticResource MintDeepBrush}"/>
+                                            <TextBlock Text="기준 폴더 (지우지 않음)" FontSize="{StaticResource TextXs}"
+                                                       FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </StackPanel>
                                     </Border>
 
-                                    <!-- 남길 사본이 임시 폴더에 있는 그룹 -->
-                                    <TextBlock Foreground="{StaticResource StatusOrangeBrush}"
-                                               TextWrapping="Wrap" Margin="16 8 16 0"
-                                               Text="{Binding KeeperWarning}"
-                                               IsVisible="{Binding HasKeeperWarning}"/>
-
-                                    <!-- 파일 행 -->
-                                    <ItemsControl ItemsSource="{Binding Files}"
-                                                  IsVisible="{Binding IsExpanded}"
-                                                  Margin="0 8 0 0">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:FileEntryViewModel">
-                                                <Border Padding="8 10"
-                                                        BorderThickness="0 1 0 0"
-                                                        BorderBrush="{StaticResource BorderBrush}">
-                                                    <Grid ColumnDefinitions="Auto,*,Auto,120,188">
-
-                                                        <!-- 파일 체크박스 -->
-                                                        <CheckBox Grid.Column="0"
-                                                                  IsChecked="{Binding IsChecked}"
-                                                                  VerticalAlignment="Center"
-                                                                  Margin="0 0 8 0"/>
-
-                                                        <!-- 파일명 + 경로 (클릭 → 미리보기) -->
-                                                        <StackPanel Grid.Column="1" Spacing="2"
-                                                                    VerticalAlignment="Center">
-                                                            <Button Background="Transparent"
-                                                                    Padding="0"
-                                                                    HorizontalContentAlignment="Left"
-                                                                    Command="{Binding $parent[UserControl].DataContext.SelectFileCommand}"
-                                                                    CommandParameter="{Binding}">
-                                                                <TextBlock Classes="label"
-                                                                           Text="{Binding FileName}"/>
-                                                            </Button>
-                                                            <SelectableTextBlock Classes="muted"
-                                                                                 Text="{Binding FullPath}"
-                                                                                 TextWrapping="Wrap"/>
-                                                        </StackPanel>
-
-                                                        <!-- 크기 + 날짜 -->
-                                                        <StackPanel Grid.Column="2"
-                                                                    Spacing="2" Margin="16 0">
-                                                            <TextBlock Classes="label"
-                                                                       Text="{Binding SizeFormatted}"/>
-                                                            <TextBlock Classes="muted"
-                                                                       Text="{Binding LastModified}"/>
-                                                        </StackPanel>
-
-                                                        <!-- 처리 상태 -->
-                                                        <SelectableTextBlock Grid.Column="3"
-                                                                             Classes="muted"
-                                                                             Text="{Binding StatusMessage}"
-                                                                             VerticalAlignment="Center"
-                                                                             HorizontalAlignment="Center"
-                                                                             TextWrapping="Wrap"
-                                                                             IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-
-                                                        <!-- 이동·격리한 파일 되돌리기 -->
-                                                        <Button Grid.Column="4"
-                                                                Padding="8 4"
-                                                                FontSize="12"
-                                                                Content="되돌리기"
-                                                                ToolTip.Tip="원래 위치로 옮깁니다"
-                                                                HorizontalAlignment="Right"
-                                                                VerticalAlignment="Center"
-                                                                IsVisible="{Binding CanRestore}"
-                                                                Command="{Binding RestoreCommand}"/>
-
-                                                        <!-- 기준 폴더의 파일: 작업 버튼 없음 -->
-                                                        <TextBlock Grid.Column="4"
-                                                                   Classes="muted"
-                                                                   Text="기준 폴더 (지우지 않음)"
-                                                                   HorizontalAlignment="Right"
-                                                                   VerticalAlignment="Center"
-                                                                   IsVisible="{Binding IsReference}"/>
-
-                                                        <!-- 작업 버튼 (즉시 처리) -->
-                                                        <StackPanel Grid.Column="4"
-                                                                    Orientation="Horizontal"
-                                                                    Spacing="4"
-                                                                    VerticalAlignment="Center"
-                                                                    IsVisible="{Binding CanAct}">
-                                                            <Button Padding="8 4"
-                                                                    FontSize="12"
-                                                                    Content="유지"
-                                                                    Background="#E6FFF5"
-                                                                    Foreground="{StaticResource StatusGreenBrush}"
-                                                                    Command="{Binding SetActionKeepCommand}"/>
-                                                            <Button Padding="8 4"
-                                                                    FontSize="12"
-                                                                    Content="이동"
-                                                                    Background="#EBF8FF"
-                                                                    Foreground="{StaticResource StatusBlueBrush}"
-                                                                    Command="{Binding SetActionMoveCommand}"/>
-                                                            <Button Padding="8 4"
-                                                                    FontSize="12"
-                                                                    Content="격리"
-                                                                    ToolTip.Tip="격리 폴더로 이동"
-                                                                    Background="#FFFAF0"
-                                                                    Foreground="{StaticResource StatusOrangeBrush}"
-                                                                    Command="{Binding SetActionQuarantineCommand}"/>
-                                                            <Button Padding="8 4"
-                                                                    FontSize="12"
-                                                                    Content="삭제"
-                                                                    Background="#FFF5F5"
-                                                                    Foreground="{StaticResource StatusRedBrush}"
-                                                                    Command="{Binding SetActionDeleteCommand}"/>
-                                                        </StackPanel>
-
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
+                                    <!-- 처리된 파일: 결과 문구 + 되돌리기 -->
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"
+                                          IsVisible="{Binding File.IsDone}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <controls:Icon Data="{StaticResource IconArchive}" Width="14" Height="14"
+                                                           Foreground="{StaticResource MutedBrush}"/>
+                                            <SelectableTextBlock Classes="small" Foreground="{StaticResource Ink2Brush}"
+                                                                 Text="{Binding File.StatusMessage}" TextWrapping="Wrap"
+                                                                 MaxWidth="180"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="secondary sm"
+                                                IsVisible="{Binding File.CanRestore}"
+                                                Command="{Binding File.RestoreCommand}"
+                                                ToolTip.Tip="원래 위치로 옮깁니다">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <controls:Icon Data="{StaticResource IconUndo}" Width="14" Height="14"/>
+                                                <TextBlock Text="되돌리기"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Panel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.DataTemplates>
             </ItemsControl>
 
         </DockPanel>
 
         <!-- ══════════════════════════════════════════════════════════ -->
-        <!--  미리보기 패널 (파일명 클릭 시 표시)                        -->
+        <!--  미리보기 (파일 이름을 눌렀을 때)                           -->
         <!-- ══════════════════════════════════════════════════════════ -->
-        <Border Grid.Column="1" Width="280"
-                Background="White"
-                BorderBrush="{StaticResource BorderBrush}"
+        <Border x:Name="PreviewPane" Width="320"
+                Background="{StaticResource Paper2Brush}"
+                BorderBrush="{StaticResource RuleBrush}"
                 BorderThickness="1 0 0 0"
                 IsVisible="{Binding HasSelectedFile}">
             <ScrollViewer>
-                <StackPanel Margin="16" Spacing="12">
+                <StackPanel Margin="24" Spacing="16">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="section-title" Text="미리보기" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="icon" Click="ClosePreview_Click"
+                                AutomationProperties.Name="미리보기 닫기">
+                            <controls:Icon Data="{StaticResource IconX}" Width="18" Height="18"/>
+                        </Button>
+                    </Grid>
 
-                    <TextBlock Classes="section-title" Text="미리보기"/>
-
-                    <!-- 이미지 미리보기 -->
-                    <Border CornerRadius="8" ClipToBounds="True"
-                            IsVisible="{Binding IsImagePreview}">
-                        <Image Source="{Binding PreviewBitmap}"
-                               MaxHeight="240"
-                               Stretch="Uniform"/>
+                    <Border Background="{StaticResource CardBrush}" CornerRadius="{StaticResource RadiusCard}"
+                            BoxShadow="{StaticResource ShadowCard}" Height="200" ClipToBounds="True">
+                        <Panel>
+                            <Image Source="{Binding PreviewBitmap}" Stretch="Uniform"
+                                   IsVisible="{Binding IsImagePreview}"/>
+                            <controls:Icon Data="{StaticResource IconFile}" Width="48" Height="48" StrokeThickness="1.5"
+                                           Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"
+                                           IsVisible="{Binding !IsImagePreview}"/>
+                        </Panel>
                     </Border>
 
-                    <!-- 비이미지 파일 아이콘 -->
-                    <TextBlock Text="📄" FontSize="52"
-                               HorizontalAlignment="Center"
-                               IsVisible="{Binding !IsImagePreview}"/>
-
-                    <!-- 파일 정보 -->
-                    <StackPanel Spacing="6">
-                        <SelectableTextBlock Classes="label"
-                                             Text="{Binding SelectedFile.FileName}"
-                                             TextWrapping="Wrap"/>
-                        <SelectableTextBlock Classes="muted"
-                                             Text="{Binding SelectedFile.FullPath}"
-                                             TextWrapping="Wrap"
-                                             FontSize="11"/>
-
-                        <Border Height="1"
-                                Background="{StaticResource BorderBrush}"
-                                Margin="0 4"/>
-
-                        <Grid ColumnDefinitions="56,*" RowDefinitions="Auto,Auto,Auto"
-                              RowSpacing="6">
-                            <TextBlock Grid.Row="0" Grid.Column="0"
-                                       Classes="muted" Text="크기"/>
-                            <SelectableTextBlock Grid.Row="0" Grid.Column="1"
-                                                 Classes="label"
-                                                 Text="{Binding SelectedFile.SizeFormatted}"/>
-
-                            <TextBlock Grid.Row="1" Grid.Column="0"
-                                       Classes="muted" Text="수정일"/>
-                            <SelectableTextBlock Grid.Row="1" Grid.Column="1"
-                                                 Classes="muted"
-                                                 Text="{Binding SelectedFile.LastModified}"/>
-
-                            <TextBlock Grid.Row="2" Grid.Column="0"
-                                       Classes="muted" Text="생성일"/>
-                            <SelectableTextBlock Grid.Row="2" Grid.Column="1"
-                                                 Classes="muted"
-                                                 Text="{Binding SelectedFile.CreatedAt}"/>
-                        </Grid>
+                    <StackPanel Spacing="4">
+                        <SelectableTextBlock Text="{Binding SelectedFile.FileName}" FontWeight="SemiBold"
+                                             FontSize="{StaticResource TextSm}" TextWrapping="Wrap"/>
+                        <SelectableTextBlock Classes="small" Text="{Binding SelectedFile.FullPath}" TextWrapping="Wrap"/>
                     </StackPanel>
 
+                    <Border Classes="rule"/>
+
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="8">
+                        <TextBlock Classes="muted" Text="크기"/>
+                        <SelectableTextBlock Grid.Column="1" Classes="num" FontSize="{StaticResource TextSm}"
+                                             Text="{Binding SelectedFile.SizeFormatted}"/>
+                        <TextBlock Grid.Row="1" Classes="muted" Text="수정일"/>
+                        <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="num" FontSize="{StaticResource TextSm}"
+                                             Text="{Binding SelectedFile.LastModified}"/>
+                        <TextBlock Grid.Row="2" Classes="muted" Text="생성일"/>
+                        <SelectableTextBlock Grid.Row="2" Grid.Column="1" Classes="num" FontSize="{StaticResource TextSm}"
+                                             Text="{Binding SelectedFile.CreatedAt}"/>
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
         </Border>

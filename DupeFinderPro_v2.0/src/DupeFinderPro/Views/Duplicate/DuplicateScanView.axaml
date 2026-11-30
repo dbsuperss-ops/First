@@ -1,225 +1,348 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DupeFinderPro.ViewModels.Duplicate"
+             xmlns:controls="using:DupeFinderPro.Controls"
              x:Class="DupeFinderPro.Views.Duplicate.DuplicateScanView"
              x:DataType="vm:DuplicateScanViewModel">
 
+    <UserControl.Styles>
+        <!-- 배치: 넓으면 폴더 카드(왼쪽) + 형식·옵션(오른쪽), 좁으면 위아래로.
+             기본 자리도 스타일로 둔다. 직접 지정하면 좁은 창 스타일이 덮어쓰지 못한다 -->
+        <Style Selector="StackPanel#HeadTitle">
+            <Setter Property="Grid.Column" Value="0"/>
+        </Style>
+        <Style Selector="StackPanel#NameField">
+            <Setter Property="Grid.Column" Value="1"/>
+            <Setter Property="Grid.Row"    Value="0"/>
+            <Setter Property="Width"       Value="280"/>
+            <Setter Property="Margin"      Value="24 0 0 0"/>
+        </Style>
+        <Style Selector=":is(UserControl).narrow StackPanel#NameField">
+            <Setter Property="Grid.Column" Value="0"/>
+            <Setter Property="Grid.Row"    Value="1"/>
+            <Setter Property="Margin"      Value="0 16 0 0"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+
+        <Style Selector="Border#FolderSheet">
+            <Setter Property="Grid.Column"     Value="0"/>
+            <Setter Property="Grid.ColumnSpan" Value="1"/>
+        </Style>
+        <Style Selector="StackPanel#SideColumn">
+            <Setter Property="Grid.Column"     Value="1"/>
+            <Setter Property="Grid.Row"        Value="0"/>
+            <Setter Property="Grid.ColumnSpan" Value="1"/>
+        </Style>
+        <Style Selector=":is(UserControl).narrow Border#FolderSheet">
+            <Setter Property="Grid.ColumnSpan" Value="2"/>
+        </Style>
+        <Style Selector=":is(UserControl).narrow StackPanel#SideColumn">
+            <Setter Property="Grid.Column"     Value="0"/>
+            <Setter Property="Grid.Row"        Value="1"/>
+            <Setter Property="Grid.ColumnSpan" Value="2"/>
+            <Setter Property="Margin"          Value="0 24 0 0"/>
+        </Style>
+
+        <!-- 폴더 종류 고르기: 바탕 칸 위 세 알약 (검색 ink · 제외 coral · 기준 mint) -->
+        <Style Selector="Border.roles">
+            <Setter Property="Background"      Value="{DynamicResource Paper2Brush}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource RuleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius"    Value="12"/>
+            <Setter Property="Padding"         Value="2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.roles RadioButton.pill">
+            <Setter Property="MinHeight"       Value="28"/>
+            <Setter Property="Padding"         Value="10 0"/>
+            <Setter Property="CornerRadius"    Value="10"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background"      Value="Transparent"/>
+        </Style>
+        <Style Selector="Border.roles RadioButton.pill:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Paper3Brush}"/>
+        </Style>
+        <Style Selector="Border.roles RadioButton.pill:checked">
+            <Setter Property="Background" Value="{DynamicResource InkBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PaperBrush}"/>
+        </Style>
+        <Style Selector="Border.roles RadioButton.pill.ex:checked">
+            <Setter Property="Background" Value="{DynamicResource Accent3Brush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+        </Style>
+        <Style Selector="Border.roles RadioButton.pill.ref:checked">
+            <Setter Property="Background" Value="{DynamicResource MintBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+        </Style>
+        <Style Selector="Border.roles RadioButton.pill:focus-visible /template/ Border#PART_Pill">
+            <Setter Property="BorderBrush"     Value="{DynamicResource FocusBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
+
+        <!-- 폴더 종류 설명 (검색 / 제외 / 기준) -->
+        <Style Selector="Border.meta">
+            <Setter Property="BorderBrush"     Value="{DynamicResource RuleBrush}"/>
+            <Setter Property="BorderThickness" Value="0 1 0 0"/>
+            <Setter Property="Padding"         Value="0 16 0 0"/>
+        </Style>
+        <Style Selector="Border.meta TextBlock.dt">
+            <Setter Property="FontSize"   Value="{StaticResource TextSm}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="Margin"     Value="0 0 16 0"/>
+        </Style>
+        <Style Selector="Border.meta TextBlock.dd">
+            <Setter Property="FontSize"     Value="{StaticResource TextSm}"/>
+            <Setter Property="Foreground"   Value="{DynamicResource InkBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <!-- 크기 칸 위 선 -->
+        <Style Selector="Border.rule-top">
+            <Setter Property="BorderBrush"     Value="{DynamicResource RuleBrush}"/>
+            <Setter Property="BorderThickness" Value="0 1 0 0"/>
+            <Setter Property="Padding"         Value="0 16 0 0"/>
+        </Style>
+
+        <Style Selector="TextBlock.err">
+            <Setter Property="FontSize"   Value="{StaticResource TextSm}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource ErrorInkBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Styles>
+
     <DockPanel>
 
-        <!-- ── 하단 고정 시작 버튼 ── -->
-        <Border DockPanel.Dock="Bottom"
-                Background="White"
-                BorderBrush="{StaticResource BorderBrush}"
-                BorderThickness="0 1 0 0"
-                Padding="32 16">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Classes="primary" Content="🔍 스캔 시작"
-                        Command="{Binding StartScanCommand}"/>
-                <TextBlock Foreground="{StaticResource StatusRedBrush}"
-                           VerticalAlignment="Center"
-                           Text="{Binding ValidationError}"
-                           IsVisible="{Binding HasValidationError}"/>
-            </StackPanel>
+        <!-- ── 하단 고정 줄: 스캔 시작 + 입력 오류 ── -->
+        <Border DockPanel.Dock="Bottom" Classes="footbar">
+            <DockPanel>
+                <Button DockPanel.Dock="Left" Classes="primary" Command="{Binding StartScanCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Data="{StaticResource IconSearch}"/>
+                        <TextBlock Text="스캔 시작"/>
+                    </StackPanel>
+                </Button>
+                <Panel Margin="16 0 0 0" VerticalAlignment="Center">
+                    <TextBlock Classes="err"
+                               Text="{Binding ValidationError}"
+                               IsVisible="{Binding HasValidationError}"/>
+                    <TextBlock Classes="small" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Text="스캔이 시작되면 결과 화면으로 넘어갑니다."
+                               IsVisible="{Binding !HasValidationError}"/>
+                </Panel>
+            </DockPanel>
         </Border>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="24" Margin="32 28 32 40">
+            <StackPanel Classes="page" Spacing="24">
 
-            <!-- ── 헤더 ── -->
-            <StackPanel Spacing="4">
-                <TextBlock Classes="page-title" Text="새 중복 스캔"/>
-                <TextBlock Classes="muted" Text="검색할 폴더를 추가하고 스캔 옵션을 설정합니다."/>
+                <!-- ── 머리: 제목 · 스캔 이름 ── -->
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                    <StackPanel x:Name="HeadTitle" VerticalAlignment="Bottom">
+                        <TextBlock Classes="page-title" Text="새 중복 스캔"/>
+                        <TextBlock Classes="sub" TextWrapping="Wrap"
+                                   Text="검색할 폴더를 추가하고 스캔 옵션을 설정합니다."/>
+                    </StackPanel>
+                    <StackPanel x:Name="NameField" VerticalAlignment="Bottom">
+                        <TextBlock Classes="field" Text="스캔 이름"/>
+                        <TextBox Classes="input" Text="{Binding ScanName}"
+                                 Watermark="스캔 이름을 입력하세요…"/>
+                        <TextBlock Classes="help" Margin="0 4 0 0"
+                                   Text="그대로 두면 시작한 시각으로 바뀝니다."/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="1.4*,*" RowDefinitions="Auto,Auto" ColumnSpacing="24">
+
+                    <!-- ══════════ 폴더 ══════════ -->
+                    <!-- 카드 전체에 폴더를 끌어 놓을 수 있다. 놓은 폴더는 "검색"으로 들어간다 -->
+                    <Border x:Name="FolderSheet" Classes="sheet" VerticalAlignment="Top">
+                        <StackPanel Spacing="16">
+                            <TextBlock Classes="section-title" Text="폴더"/>
+
+                            <Panel Classes="dropzone">
+                                <Rectangle Classes="dash"/>
+                                <Border x:Name="FolderDropZone" Classes="drop">
+                                    <WrapPanel ItemSpacing="12" LineSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <controls:Icon Data="{StaticResource IconFolder}" Width="20" Height="20"
+                                                           Foreground="{DynamicResource MutedBrush}"/>
+                                            <TextBlock Text="폴더를 여기에 끌어 놓거나" VerticalAlignment="Center"
+                                                       FontSize="{StaticResource TextSm}"
+                                                       Foreground="{DynamicResource Ink2Brush}"/>
+                                        </StackPanel>
+                                        <Button Classes="secondary sm" Click="BrowseIncludeFolder_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <controls:Icon Data="{StaticResource IconPlus}" Width="14" Height="14"/>
+                                                <TextBlock Text="폴더 추가…"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Classes="quiet sm" Content="제외 폴더 추가…"
+                                                Click="BrowseExcludeFolder_Click"/>
+                                        <Button Classes="quiet sm" Content="기준 폴더 추가…"
+                                                Click="BrowseReferenceFolder_Click"/>
+                                    </WrapPanel>
+                                </Border>
+                            </Panel>
+
+                            <!-- 폴더 표: 경로 · 종류 · 빼기 -->
+                            <StackPanel Grid.IsSharedSizeScope="True" IsVisible="{Binding HasFolders}">
+                                <Border Classes="thead">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto" SharedSizeGroup="Role"/>
+                                            <ColumnDefinition Width="Auto" SharedSizeGroup="Act"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Classes="th" Text="폴더"/>
+                                        <TextBlock Grid.Column="1" Classes="th" Text="종류" Margin="12 0 0 0"/>
+                                    </Grid>
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding Folders}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:FolderRowViewModel">
+                                            <Border Classes="trow" Padding="0 8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Role"/>
+                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Act"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <SelectableTextBlock Classes="path" VerticalAlignment="Center"
+                                                                         Foreground="{DynamicResource InkBrush}"
+                                                                         FontSize="{StaticResource TextSm}"
+                                                                         Text="{Binding Path}"/>
+                                                    <Border Grid.Column="1" Classes="roles" Margin="12 0 0 0">
+                                                        <StackPanel Orientation="Horizontal" Spacing="2">
+                                                            <RadioButton Classes="pill" Content="검색"
+                                                                         IsChecked="{Binding IsSearch}"
+                                                                         ToolTip.Tip="중복을 찾을 폴더입니다"/>
+                                                            <RadioButton Classes="pill ex" Content="제외"
+                                                                         IsChecked="{Binding IsExclude}"
+                                                                         ToolTip.Tip="검색 폴더 안에서 건너뛸 폴더입니다"/>
+                                                            <RadioButton Classes="pill ref" Content="기준"
+                                                                         IsChecked="{Binding IsReference}"
+                                                                         ToolTip.Tip="비교에는 쓰지만 이 폴더의 파일은 삭제·이동·격리하지 않습니다"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <Button Grid.Column="2" Classes="icon" Margin="4 0 0 0"
+                                                            VerticalAlignment="Center"
+                                                            Command="{Binding RemoveCommand}"
+                                                            ToolTip.Tip="목록에서 빼기"
+                                                            AutomationProperties.Name="폴더 빼기">
+                                                        <controls:Icon Data="{StaticResource IconX}"/>
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <TextBlock Classes="small" TextWrapping="Wrap" IsVisible="{Binding !HasFolders}"
+                                       Text="아직 추가한 폴더가 없습니다. 검색할 폴더를 하나 이상 추가하세요."/>
+
+                            <!-- 종류 설명. [필수] 기준 폴더 문구는 그대로 둔다 -->
+                            <Border Classes="meta">
+                                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                                    <TextBlock Classes="dt" Text="검색"/>
+                                    <TextBlock Grid.Column="1" Classes="dd"
+                                               Text="중복을 찾을 폴더입니다. 하나 이상 있어야 합니다."/>
+                                    <TextBlock Grid.Row="1" Classes="dt" Text="제외"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="dd"
+                                               Text="검색 폴더 안에서 건너뛸 폴더입니다."/>
+                                    <TextBlock Grid.Row="2" Classes="dt" Text="기준"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="dd"
+                                               Text="원본·백업처럼 그대로 둘 폴더입니다. 비교에는 쓰지만 이 폴더의 파일은 삭제·이동·격리하지 않습니다. 폴더 이름만으로 알 수 없는 백업은 여기에 넣으세요."/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ══════════ 형식 · 옵션 ══════════ -->
+                    <StackPanel x:Name="SideColumn" Spacing="24" VerticalAlignment="Top">
+
+                        <!-- 파일 형식 -->
+                        <Border Classes="well">
+                            <StackPanel Spacing="12">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                        <Button Classes="quiet sm" Content="전체 선택"
+                                                Command="{Binding SelectAllFileTypesCommand}"/>
+                                        <Button Classes="quiet sm" Content="전체 해제"
+                                                Command="{Binding ClearAllFileTypesCommand}"/>
+                                    </StackPanel>
+                                    <TextBlock Classes="section-title" Text="파일 형식" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding FileTypeCategories}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:FileTypeCategoryViewModel">
+                                            <CheckBox Classes="pill" Content="{Binding Label}"
+                                                      IsChecked="{Binding IsSelected}"
+                                                      ToolTip.Tip="{Binding Description}"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Classes="help" Text="아무것도 고르지 않으면 모든 형식을 검사합니다."/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 스캔 옵션 -->
+                        <Border Classes="well">
+                            <StackPanel Spacing="12">
+                                <TextBlock Classes="section-title" Text="스캔 옵션"/>
+                                <CheckBox IsChecked="{Binding Recursive}" Content="하위 폴더 포함 (재귀)"/>
+                                <CheckBox IsChecked="{Binding ExcludeSystemFiles}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="숨김·시스템 파일 제외" TextWrapping="Wrap"/>
+                                        <TextBlock Classes="help"
+                                                   Text="Windows·Program Files·AppData 폴더와 Git 저장소는 이 설정과 관계없이 항상 검사하지 않습니다."/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox IsChecked="{Binding IncludeEmptyFiles}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="빈 파일(0바이트) 포함" TextWrapping="Wrap"/>
+                                        <TextBlock Classes="help"
+                                                   Text="빈 파일은 내용이 모두 같아 서로 관계없는 파일도 중복으로 묶입니다."/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <!-- [필수] 기본 꺼짐 -->
+                                <CheckBox IsChecked="{Binding IncludeRiskyFolders}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="위험 폴더도 검사 (빌드 출력·패키지·점 폴더·백업·설치된 프로그램)"
+                                                   TextWrapping="Wrap"/>
+                                        <TextBlock Classes="help"
+                                                   Text="이 폴더의 파일은 사본이 있어도 그 위치에 있어야 프로그램과 백업이 동작합니다. 지우면 깨질 수 있습니다."/>
+                                    </StackPanel>
+                                </CheckBox>
+
+                                <!-- 파일 크기 -->
+                                <Border Classes="rule-top">
+                                    <WrapPanel ItemSpacing="16" LineSpacing="12">
+                                        <StackPanel>
+                                            <TextBlock Classes="field" Text="최소 크기 (KB)"/>
+                                            <NumericUpDown Value="{Binding MinSizeKb}" Minimum="0" Increment="1"
+                                                           FormatString="0" Width="140"/>
+                                        </StackPanel>
+                                        <CheckBox Content="최대 크기 지정" IsChecked="{Binding HasMaxSize}"
+                                                  VerticalAlignment="Bottom" MinHeight="40"/>
+                                        <StackPanel IsEnabled="{Binding HasMaxSize}">
+                                            <TextBlock Classes="field" Text="최대 크기 (KB)"/>
+                                            <NumericUpDown Value="{Binding MaxSizeKb}" Minimum="1" Increment="1"
+                                                           FormatString="0" Width="140"/>
+                                        </StackPanel>
+                                    </WrapPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
             </StackPanel>
-
-            <!-- ── 스캔 이름 ── -->
-            <Border Classes="card">
-                <StackPanel Spacing="8">
-                    <TextBlock Classes="section-title" Text="스캔 이름"/>
-                    <TextBox Text="{Binding ScanName}"
-                             Watermark="스캔 이름을 입력하세요…"/>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 검색 폴더 ── -->
-            <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="section-title" Text="검색 폴더"/>
-                    <TextBlock Classes="muted"
-                               Text="폴더를 드래그하거나 버튼으로 추가하세요. 최소 1개 필요합니다."/>
-
-                    <!-- 드래그앤드롭 존 -->
-                    <Border x:Name="IncludeDropZone"
-                            Height="80"
-                            CornerRadius="8"
-                            BorderThickness="2"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            Background="#F7FAFC">
-                        <StackPanel VerticalAlignment="Center"
-                                    HorizontalAlignment="Center"
-                                    Spacing="4">
-                            <TextBlock Text="📂 폴더를 여기에 드래그하거나"
-                                       HorizontalAlignment="Center"
-                                       Foreground="{StaticResource TextSecondaryBrush}"/>
-                            <Button Classes="secondary" Content="폴더 추가…"
-                                    HorizontalAlignment="Center"
-                                    Click="BrowseIncludeFolder_Click"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 추가된 폴더 목록 -->
-                    <ItemsControl ItemsSource="{Binding IncludePaths}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
-                                <Grid ColumnDefinitions="*,Auto" Margin="0 2">
-                                    <Border Classes="badge-blue" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding}"
-                                                   Foreground="{StaticResource StatusBlueBrush}"
-                                                   FontSize="13"/>
-                                    </Border>
-                                    <Button Grid.Column="1" Classes="secondary" Content="✕"
-                                            Margin="4 0 0 0"
-                                            Command="{Binding $parent[ItemsControl].DataContext.RemoveIncludePathCommand}"
-                                            CommandParameter="{Binding}"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 제외 폴더 ── -->
-            <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="section-title" Text="제외 폴더 (선택사항)"/>
-
-                    <Border x:Name="ExcludeDropZone"
-                            MinHeight="80"
-                            CornerRadius="8"
-                            BorderThickness="2"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            Background="#FFF8F8">
-                        <StackPanel VerticalAlignment="Center"
-                                    HorizontalAlignment="Center"
-                                    Spacing="4">
-                            <TextBlock Text="🚫 제외할 폴더를 드래그하거나"
-                                       HorizontalAlignment="Center"
-                                       Foreground="{StaticResource TextSecondaryBrush}"/>
-                            <Button Classes="secondary" Content="제외 폴더 추가…"
-                                    HorizontalAlignment="Center"
-                                    Click="BrowseExcludeFolder_Click"/>
-                        </StackPanel>
-                    </Border>
-
-                    <ItemsControl ItemsSource="{Binding ExcludePaths}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
-                                <Grid ColumnDefinitions="*,Auto" Margin="0 2">
-                                    <Border CornerRadius="4" Padding="8 4"
-                                            Background="#1AEF4444" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding}"
-                                                   Foreground="{StaticResource StatusRedBrush}"
-                                                   FontSize="13"/>
-                                    </Border>
-                                    <Button Grid.Column="1" Classes="secondary" Content="✕"
-                                            Margin="4 0 0 0"
-                                            Command="{Binding $parent[ItemsControl].DataContext.RemoveExcludePathCommand}"
-                                            CommandParameter="{Binding}"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 기준 폴더 ── -->
-            <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="section-title" Text="기준 폴더 (지우지 않음, 선택사항)"/>
-                    <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="원본·백업처럼 그대로 둘 폴더입니다. 비교에는 쓰지만 이 폴더의 파일은 삭제·이동·격리하지 않습니다. 폴더 이름만으로 알 수 없는 백업은 여기에 넣으세요."/>
-                    <Button Classes="secondary" Content="기준 폴더 추가…"
-                            HorizontalAlignment="Left"
-                            Click="BrowseReferenceFolder_Click"/>
-
-                    <ItemsControl ItemsSource="{Binding ReferencePaths}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
-                                <Grid ColumnDefinitions="*,Auto" Margin="0 2">
-                                    <Border CornerRadius="4" Padding="8 4"
-                                            Background="#1A10B981" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding}"
-                                                   Foreground="{StaticResource StatusGreenBrush}"
-                                                   FontSize="13"/>
-                                    </Border>
-                                    <Button Grid.Column="1" Classes="secondary" Content="✕"
-                                            Margin="4 0 0 0"
-                                            Command="{Binding $parent[ItemsControl].DataContext.RemoveReferencePathCommand}"
-                                            CommandParameter="{Binding}"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 파일 형식 ── -->
-            <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <Grid ColumnDefinitions="*,Auto,Auto">
-                        <TextBlock Classes="section-title" Text="파일 형식"/>
-                        <Button Grid.Column="1" Classes="secondary" Content="전체 선택"
-                                Command="{Binding SelectAllFileTypesCommand}"
-                                Margin="0 0 8 0"/>
-                        <Button Grid.Column="2" Classes="secondary" Content="전체 해제"
-                                Command="{Binding ClearAllFileTypesCommand}"/>
-                    </Grid>
-                    <ItemsControl ItemsSource="{Binding FileTypeCategories}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel Orientation="Horizontal"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:FileTypeCategoryViewModel">
-                                <CheckBox Content="{Binding Label}"
-                                          IsChecked="{Binding IsSelected}"
-                                          Margin="0 0 16 8"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 옵션 ── -->
-            <Border Classes="card" Margin="0 0 0 16">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="section-title" Text="스캔 옵션"/>
-                    <CheckBox Content="하위 폴더 포함 (재귀)" IsChecked="{Binding Recursive}"/>
-                    <CheckBox Content="숨김·시스템 파일 제외" IsChecked="{Binding ExcludeSystemFiles}"
-                              ToolTip.Tip="Windows·Program Files·AppData 폴더와 Git 저장소는 이 설정과 관계없이 항상 검사하지 않습니다"/>
-                    <CheckBox Content="빈 파일(0바이트) 포함" IsChecked="{Binding IncludeEmptyFiles}"
-                              ToolTip.Tip="빈 파일은 내용이 모두 같아 서로 관계없는 파일도 중복으로 묶입니다"/>
-                    <CheckBox Content="위험 폴더도 검사 (빌드 출력·패키지·점 폴더·백업·설치된 프로그램)"
-                              IsChecked="{Binding IncludeRiskyFolders}"
-                              ToolTip.Tip="이 폴더의 파일은 사본이 있어도 그 위치에 있어야 프로그램과 백업이 동작합니다. 지우면 깨질 수 있습니다"/>
-
-                    <!-- 파일 크기 -->
-                    <StackPanel Spacing="6">
-                        <TextBlock Classes="muted" Text="최소 파일 크기 (KB)"/>
-                        <NumericUpDown Value="{Binding MinSizeKb}" Minimum="0" Increment="1"
-                                       FormatString="0"/>
-                    </StackPanel>
-
-                    <CheckBox Content="최대 파일 크기 지정" IsChecked="{Binding HasMaxSize}"/>
-                    <StackPanel Spacing="6" IsVisible="{Binding HasMaxSize}">
-                        <TextBlock Classes="muted" Text="최대 파일 크기 (KB)"/>
-                        <NumericUpDown Value="{Binding MaxSizeKb}" Minimum="1" Increment="1"
-                                       FormatString="0"/>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-        </StackPanel>
         </ScrollViewer>
     </DockPanel>
 </UserControl>

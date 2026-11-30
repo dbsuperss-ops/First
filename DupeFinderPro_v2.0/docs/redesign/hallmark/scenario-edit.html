@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시나리오 편집 | Filewitch</title>
+<meta name="description" content="분류 규칙, 충돌 처리와 예약 실행을 정합니다.">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+<header class="side"><a class="brand" href="home.html" aria-label="Filewitch 홈"><img src="../sprites/filewitch_idle_still.png" width="34" height="42" alt="">Filewitch</a><nav aria-label="주 메뉴"><div class="navgroup"><a class="navlink" href="home.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M9 21v-8h6v8"/></svg>홈</a></div><div class="navgroup"><p>파일 분류</p><a class="navlink" href="scenarios.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>시나리오</a><a class="navlink" href="organize.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l14 9-14 9Z"/></svg>파일 정리</a><a class="navlink" href="organize-log.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>정리 기록</a><a class="navlink" href="organize-stats.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-3"/></svg>정리 통계</a></div><hr><div class="navgroup"><p>중복 파일 탐지</p><a class="navlink" href="scan.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>새 스캔</a><a class="navlink" href="results.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>스캔 결과</a><a class="navlink" href="history.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>스캔 기록</a><a class="navlink" href="staging.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/></svg>보관함</a></div></nav><details class="menu"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>메뉴</summary><nav aria-label="주 메뉴"><div class="navgroup"><a class="navlink" href="home.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M9 21v-8h6v8"/></svg>홈</a></div><div class="navgroup"><p>파일 분류</p><a class="navlink" href="scenarios.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>시나리오</a><a class="navlink" href="organize.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l14 9-14 9Z"/></svg>파일 정리</a><a class="navlink" href="organize-log.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>정리 기록</a><a class="navlink" href="organize-stats.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-3"/></svg>정리 통계</a></div><hr><div class="navgroup"><p>중복 파일 탐지</p><a class="navlink" href="scan.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>새 스캔</a><a class="navlink" href="results.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>스캔 결과</a><a class="navlink" href="history.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>스캔 기록</a><a class="navlink" href="staging.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/></svg>보관함</a></div></nav></details></header>
+<main class="main">
+<div class="proto" role="group" aria-label="시안 상태 고르기"><span>시안 상태</span><div class="pills"><input type="radio" name="st" id="st-full" checked><label for="st-full">입력 중</label><input type="radio" name="st" id="st-error"><label for="st-error">입력 오류</label></div></div>
+
+<div class="page">
+  <div class="head"><div><h1>시나리오 편집</h1><p class="sub">분류 규칙과 일정을 설정합니다.</p></div>
+    <div class="toolbar"><a class="btn btn--quiet" href="scenarios.html">취소</a><button type="button" class="btn btn--primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l5 5v13H3V3Z"/><path d="M7 3v5h8M7 21v-7h10v7"/></svg>저장</button></div></div>
+  <div class="note note--error" role="alert" data-show="error"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><div class="body"><p><strong>저장하지 못했습니다.</strong> 대상 폴더가 원본 폴더 안에 있습니다. 다른 폴더를 고르세요.</p></div></div>
+  <div class="split" style="grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr)">
+    <div class="stack">
+      <section class="sheet stack" aria-labelledby="h-basic"><h2 class="sec" id="h-basic">기본 정보</h2>
+        <label class="field">이름<input class="input" name="name" value="다운로드 정리" autocomplete="off"></label>
+        <label class="field">원본 폴더<span class="row" style="flex-wrap: nowrap"><input class="input grow" name="src" value="C:\Users\사용자\Downloads"><button type="button" class="btn btn--sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>선택…</button></span></label>
+        <label class="field">대상 폴더<span class="row" style="flex-wrap: nowrap"><input class="input grow" name="dst" value="D:\정리됨"><button type="button" class="btn btn--sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>선택…</button></span></label>
+        <fieldset class="field"><legend class="xs muted" style="font-family: var(--font-body); font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); margin-bottom: var(--space-2xs)">충돌 처리</legend>
+          <div class="pills"><input type="radio" name="c" id="c0" checked><label for="c0">이름 바꾸기</label><input type="radio" name="c" id="c1"><label for="c1">건너뛰기</label><input type="radio" name="c" id="c2"><label for="c2">덮어쓰기</label></div>
+          <span class="help">덮어쓰기는 기존 파일을 보관함으로 옮긴 뒤에만 진행합니다.</span></fieldset>
+        <div class="rule-top stack" style="gap: 0">
+          <label class="check"><input type="checkbox" checked><span>활성화</span></label>
+          <label class="check"><input type="checkbox" checked><span>하위 폴더 포함</span></label>
+          <label class="check"><input type="checkbox" checked><span>시스템 파일 제외</span></label>
+          <label class="check"><input type="checkbox"><span>빈 폴더 정리</span></label>
+          <label class="check"><input type="checkbox"><span>폴더 감시가 확인 없이 옮기도록 허용 (자동 실행)<span class="help">끄면 감시는 기록만 남깁니다.</span></span></label>
+        </div>
+      </section>
+      <section class="well stack" aria-labelledby="h-sched"><h2 class="sec" id="h-sched">예약 실행</h2>
+        <label class="check"><input type="checkbox" checked><span>정기 실행 예약</span></label>
+        <div class="row"><label class="field">실행 시각<input class="input" type="time" name="at" value="09:00" style="width: 140px"></label>
+          <fieldset class="field"><legend class="visually-hidden">실행 요일</legend><span>실행 요일</span><div class="pills"><input type="checkbox" id="d0" checked><label for="d0">월</label><input type="checkbox" id="d1" checked><label for="d1">화</label><input type="checkbox" id="d2" checked><label for="d2">수</label><input type="checkbox" id="d3" checked><label for="d3">목</label><input type="checkbox" id="d4" checked><label for="d4">금</label><input type="checkbox" id="d5"><label for="d5">토</label><input type="checkbox" id="d6"><label for="d6">일</label></div></fieldset></div>
+      </section>
+    </div>
+    <section class="stack" aria-labelledby="h-rules">
+      <div class="row"><h2 class="sec grow" id="h-rules">분류 규칙</h2><button type="button" class="btn btn--sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>규칙 추가</button></div>
+      <article class="well stack" aria-label="규칙 1">
+        <div class="row"><label class="field grow">규칙 이름<input class="input" value="문서" name="rule0"></label>
+          <fieldset class="field"><legend class="visually-hidden">조건 논리</legend><span>조건 논리</span><div class="pills"><input type="radio" name="l0" id="l0a" checked><label for="l0a">하나라도 맞으면</label><input type="radio" name="l0" id="l0b"><label for="l0b">모두 맞으면</label></div></fieldset>
+          <button type="button" class="btn btn--quiet btn--danger btn--sm" style="align-self: flex-end"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>규칙 삭제</button></div>
+        <label class="field">대상 경로<input class="input mono" value="{ext}/{year}/{month}" name="target0"></label>
+        <table class="table cond"><thead><tr><th>종류</th><th>연산</th><th>값</th><th>단위</th><th class="num"><span class="visually-hidden">빼기</span></th></tr></thead><tbody>
+        <tr><td><select class="select" aria-label="조건 종류"><option>확장자</option></select></td>
+<td><select class="select" aria-label="연산"><option>같음</option></select></td>
+<td><input class="input" aria-label="값" value="pdf" style="width: 100%"></td><td><span></span></td>
+<td class="act"><button type="button" class="iconbtn" aria-label="조건 빼기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr><tr><td><select class="select" aria-label="조건 종류"><option>확장자</option></select></td>
+<td><select class="select" aria-label="연산"><option>같음</option></select></td>
+<td><input class="input" aria-label="값" value="docx" style="width: 100%"></td><td><span></span></td>
+<td class="act"><button type="button" class="iconbtn" aria-label="조건 빼기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr><tr><td><select class="select" aria-label="조건 종류"><option>크기</option></select></td>
+<td><select class="select" aria-label="연산"><option>초과</option></select></td>
+<td><input class="input" aria-label="값" value="10" style="width: 100%"></td><td><select class="select" aria-label="단위"><option>MB</option></select></td>
+<td class="act"><button type="button" class="iconbtn" aria-label="조건 빼기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr></tbody></table>
+        <button type="button" class="btn btn--quiet btn--sm" style="align-self: flex-start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>조건 추가</button>
+      </article>
+      <article class="well stack" aria-label="규칙 2">
+        <div class="row"><label class="field grow">규칙 이름<input class="input" value="설치 파일" name="rule1"></label>
+          <fieldset class="field"><legend class="visually-hidden">조건 논리</legend><span>조건 논리</span><div class="pills"><input type="radio" name="l1" id="l1a" checked><label for="l1a">하나라도 맞으면</label><input type="radio" name="l1" id="l1b"><label for="l1b">모두 맞으면</label></div></fieldset>
+          <button type="button" class="btn btn--quiet btn--danger btn--sm" style="align-self: flex-end"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>규칙 삭제</button></div>
+        <label class="field">대상 경로<input class="input mono" value="설치 파일/{year}" name="target1"></label>
+        <table class="table cond"><thead><tr><th>종류</th><th>연산</th><th>값</th><th><span class="visually-hidden">단위</span></th><th class="num"><span class="visually-hidden">빼기</span></th></tr></thead><tbody>
+        <tr><td><select class="select" aria-label="조건 종류"><option>확장자</option></select></td>
+<td><select class="select" aria-label="연산"><option>같음</option></select></td>
+<td><input class="input" aria-label="값" value="msi" style="width: 100%"></td><td><span></span></td>
+<td class="act"><button type="button" class="iconbtn" aria-label="조건 빼기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr><tr><td><select class="select" aria-label="조건 종류"><option>키워드</option></select></td>
+<td><select class="select" aria-label="연산"><option>포함</option></select></td>
+<td><input class="input" aria-label="값" value="setup" style="width: 100%"></td><td><span></span></td>
+<td class="act"><button type="button" class="iconbtn" aria-label="조건 빼기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td></tr></tbody></table>
+        <button type="button" class="btn btn--quiet btn--sm" style="align-self: flex-start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>조건 추가</button>
+      </article>
+    </section>
+  </div>
+</div>
+
+</main>
+</div>
+</body>
+</html>

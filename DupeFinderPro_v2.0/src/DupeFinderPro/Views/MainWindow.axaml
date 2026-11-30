@@ -2,10 +2,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:DupeFinderPro.ViewModels"
         xmlns:local="using:DupeFinderPro"
+        xmlns:controls="using:DupeFinderPro.Controls"
         x:Class="DupeFinderPro.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="DupeFinder Pro"
-        Icon="avares://DupeFinderPro/Assets/duple.ico"
+        Title="Filewitch"
+        Icon="avares://DupeFinderPro/Assets/filewitch.ico"
         Width="1200" Height="750"
         MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen">
@@ -14,147 +15,173 @@
         <local:ViewLocator/>
     </Window.DataTemplates>
 
-    <Grid ColumnDefinitions="220,*">
+    <Window.Styles>
+        <!-- 사이드바 메뉴 줄: 아이콘 18px + 글자 -->
+        <Style Selector="Button.nav-item controls|Icon">
+            <Setter Property="Width"  Value="18"/>
+            <Setter Property="Height" Value="18"/>
+        </Style>
+    </Window.Styles>
 
-        <!-- ═══════════════════ SIDEBAR ═══════════════════ -->
-        <Border Grid.Column="0"
-                Background="{StaticResource SidebarBgBrush}">
-            <DockPanel>
+    <Grid x:Name="RootGrid" ColumnDefinitions="232,*" RowDefinitions="Auto,*">
 
-                <!-- Brand -->
-                <Border DockPanel.Dock="Top" Padding="20 24 20 16">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="FileFlow"
-                                   FontSize="20" FontWeight="Bold"
-                                   Foreground="{StaticResource AccentTealBrush}"/>
-                        <TextBlock Text="Pro"
-                                   FontSize="20" FontWeight="Bold"
-                                   Foreground="White" Margin="-1 -4 0 0"/>
-                    </StackPanel>
-                </Border>
-
-                <!-- Nav items -->
-                <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="12 8">
-
-                    <!-- ── 홈 ── -->
-                    <Button Classes="nav-item"
-                            Classes.active="{Binding IsHomeActive}"
-                            Command="{Binding NavigateToHomeCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Text="⊞" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="홈" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <!-- ── 파일 분류 section ── -->
-                    <TextBlock Text="파일 분류"
-                               FontSize="11" FontWeight="SemiBold"
-                               Foreground="#4ACBD5E0"
-                               Margin="16 12 0 4"/>
-
-                    <Button Classes="nav-item"
-                            Classes.active="{Binding IsScenarioListActive}"
-                            Command="{Binding NavigateToScenarioListCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Text="☰" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="시나리오" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Classes="nav-item"
-                            Classes.active="{Binding IsOrganizeRunActive}"
-                            Command="{Binding NavigateToOrganizeRunCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Text="▶" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="파일 정리" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Classes="nav-item"
-                            Classes.active="{Binding IsOrganizeLogActive}"
-                            Command="{Binding NavigateToOrganizeLogCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Text="◷" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="정리 기록" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Classes="nav-item"
-                            Classes.active="{Binding IsOrganizeStatsActive}"
-                            Command="{Binding NavigateToOrganizeStatsCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Text="▦" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="정리 통계" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <!-- ── 구분선 ── -->
-                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="8 12"/>
-
-                    <!-- ── 중복 탐지 section ── -->
-                    <TextBlock Text="중복 파일 탐지"
-                               FontSize="11" FontWeight="SemiBold"
-                               Foreground="#4ACBD5E0"
-                               Margin="16 0 0 4"/>
-
-                    <Button Classes="nav-item"
-                            Classes.active="{Binding IsDuplicateScanActive}"
-                            Command="{Binding NavigateToDuplicateScanCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Text="⊕" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="새 스캔" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Classes="nav-item"
-                            Classes.active="{Binding IsDuplicateResultsActive}"
-                            Command="{Binding NavigateToDuplicateResultsCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Text="◈" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="스캔 결과" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Classes="nav-item"
-                            Classes.active="{Binding IsDuplicateHistoryActive}"
-                            Command="{Binding NavigateToDuplicateHistoryCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Text="⊟" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="스캔 기록" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <Button Classes="nav-item"
-                            Classes.active="{Binding IsStagingActive}"
-                            Command="{Binding NavigateToStagingCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock Text="▣" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="보관함" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
+        <!-- ═══════════════════ 사이드바 ═══════════════════ -->
+        <!-- 좁은 창(960px 미만)에서는 위쪽 막대가 보이고, 사이드바는 [메뉴]를 누를 때 덮개로 뜬다 -->
+        <Border x:Name="TopBar" Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" IsVisible="False"
+                Background="{StaticResource Paper2Brush}"
+                BorderBrush="{StaticResource RuleBrush}" BorderThickness="0 0 0 1" Padding="16 8">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Image Source="avares://DupeFinderPro/Assets/Sprites/filewitch_idle_still.png"
+                           Width="34" Height="42" RenderOptions.BitmapInterpolationMode="None"
+                           AutomationProperties.Name="Filewitch 마녀"/>
+                    <TextBlock Text="Filewitch" FontSize="{StaticResource TextH3}" FontWeight="SemiBold"
+                               VerticalAlignment="Center"/>
                 </StackPanel>
-
-                <Grid DockPanel.Dock="Bottom"/>
-            </DockPanel>
+                <ToggleButton x:Name="MenuToggle" Grid.Column="1" Classes="pill" VerticalAlignment="Center"
+                              AutomationProperties.Name="메뉴 열기">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Data="{StaticResource IconList}" Width="16" Height="16"/>
+                        <TextBlock Text="메뉴" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </ToggleButton>
+            </Grid>
         </Border>
 
-        <!-- ═══════════════════ CONTENT ═══════════════════ -->
-        <Border Grid.Column="1"
-                Background="{StaticResource ContentBgBrush}">
+        <Border x:Name="SideBar" Grid.Column="0" Grid.Row="0" Grid.RowSpan="2"
+                Background="{StaticResource Paper2Brush}"
+                BorderBrush="{StaticResource RuleBrush}"
+                BorderThickness="0 0 1 0">
+            <Panel>
+                <Border Background="{StaticResource GrainBrush}" IsHitTestVisible="False"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8 24" Spacing="24">
+
+                        <!-- 로고 -->
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="8 0">
+                            <Image Source="avares://DupeFinderPro/Assets/Sprites/filewitch_idle_still.png"
+                                   Width="34" Height="42"
+                                   RenderOptions.BitmapInterpolationMode="None"
+                                   AutomationProperties.Name="Filewitch 마녀"/>
+                            <TextBlock Text="Filewitch" FontSize="{StaticResource TextH2}" FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsHomeActive}"
+                                    Command="{Binding NavigateToHomeCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconHome}"/>
+                                    <TextBlock Text="홈" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <!-- 파일 분류 -->
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="nav-group" Text="파일 분류"/>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsScenarioListActive}"
+                                    Command="{Binding NavigateToScenarioListCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconList}"/>
+                                    <TextBlock Text="시나리오" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsOrganizeRunActive}"
+                                    Command="{Binding NavigateToOrganizeRunCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconPlay}"/>
+                                    <TextBlock Text="파일 정리" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsOrganizeLogActive}"
+                                    Command="{Binding NavigateToOrganizeLogCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconHistory}"/>
+                                    <TextBlock Text="정리 기록" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsOrganizeStatsActive}"
+                                    Command="{Binding NavigateToOrganizeStatsCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconChart}"/>
+                                    <TextBlock Text="정리 통계" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <Border Classes="rule" Margin="12 0"/>
+
+                        <!-- 중복 파일 탐지 -->
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="nav-group" Text="중복 파일 탐지"/>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsDuplicateScanActive}"
+                                    Command="{Binding NavigateToDuplicateScanCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconSearch}"/>
+                                    <TextBlock Text="새 스캔" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsDuplicateResultsActive}"
+                                    Command="{Binding NavigateToDuplicateResultsCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconCopy}"/>
+                                    <TextBlock Text="스캔 결과" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsDuplicateHistoryActive}"
+                                    Command="{Binding NavigateToDuplicateHistoryCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconClock}"/>
+                                    <TextBlock Text="스캔 기록" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsStagingActive}"
+                                    Command="{Binding NavigateToStagingCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconArchive}"/>
+                                    <TextBlock Text="보관함" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Panel>
+        </Border>
+
+        <!-- ═══════════════════ 본문 ═══════════════════ -->
+        <Panel x:Name="ContentHost" Grid.Column="1" Grid.Row="0" Grid.RowSpan="2">
+            <Border Background="{StaticResource GrainBrush}" IsHitTestVisible="False"/>
             <DockPanel>
-                <Border DockPanel.Dock="Top" IsVisible="{Binding HasAlert}" Padding="16 10"
-                        Background="#FFF7E6" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0 0 0 1">
-                    <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{Binding Alert}" TextWrapping="Wrap" VerticalAlignment="Center"
-                                   Foreground="{StaticResource StatusOrangeBrush}"/>
-                        <Button Grid.Column="1" Classes="secondary" Content="닫기" Margin="12 0 0 0"
+                <!-- 창 위 알림 줄 [조건] -->
+                <Border DockPanel.Dock="Top" IsVisible="{Binding HasAlert}" Padding="24 12"
+                        Background="{StaticResource WarnWashBrush}"
+                        BorderBrush="{StaticResource EdgeBrush}" BorderThickness="0 0 0 1">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <controls:Icon Data="{StaticResource IconAlert}" Width="18" Height="18"
+                                       Foreground="{StaticResource WarnBrush}"
+                                       VerticalAlignment="Top" Margin="0 2 12 0"/>
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding Alert}" TextWrapping="Wrap"
+                                             FontSize="{StaticResource TextSm}"
+                                             Foreground="{StaticResource InkBrush}"
+                                             VerticalAlignment="Center"/>
+                        <Button Grid.Column="2" Classes="quiet sm" Content="닫기" Margin="12 0 0 0"
+                                VerticalAlignment="Top"
                                 Command="{Binding DismissAlertCommand}"/>
                     </Grid>
                 </Border>
                 <ContentControl Content="{Binding CurrentView}"/>
             </DockPanel>
-        </Border>
+        </Panel>
 
     </Grid>
 </Window>

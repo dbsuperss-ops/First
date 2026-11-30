@@ -17,6 +17,9 @@ public sealed partial class HomeViewModel : ViewModelBase
     public event Action? NavigateToOrganize;
     public event Action? NavigateToDuplicateScan;
     public event Action? NavigateToDuplicateResults;
+    /// <summary>확인할 일 알림의 [정리 기록 열기]·[보관함 열기].</summary>
+    public event Action? NavigateToOrganizeLog;
+    public event Action? NavigateToStaging;
 
     // ── Organize stats ───────────────────────────────────────────────────
     [ObservableProperty] private int    _activeScenarioCount;
@@ -103,6 +106,8 @@ public sealed partial class HomeViewModel : ViewModelBase
     [RelayCommand] private void GoToOrganize()         => NavigateToOrganize?.Invoke();
     [RelayCommand] private void GoToDuplicateScan()    => NavigateToDuplicateScan?.Invoke();
     [RelayCommand] private void GoToDuplicateResults() => NavigateToDuplicateResults?.Invoke();
+    [RelayCommand] private void GoToOrganizeLog()      => NavigateToOrganizeLog?.Invoke();
+    [RelayCommand] private void GoToStaging()          => NavigateToStaging?.Invoke();
 
     private static string FormatBytes(long bytes)
     {

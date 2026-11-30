@@ -13,9 +13,19 @@ public partial class DuplicateScanView : UserControl
     {
         InitializeComponent();
 
-        WireDragDrop("IncludeDropZone", isInclude: true);
-        WireDragDrop("ExcludeDropZone", isInclude: false);
+        // 폴더 카드 전체(끌어 놓기 칸 포함)에 놓을 수 있다. 놓은 폴더는 "검색"으로 들어가고, 표에서 종류를 바꾼다.
+        WireDragDrop("FolderSheet", isInclude: true);
+
+        // 화면 폭이 좁으면 폴더 카드와 형식·옵션을 위아래로 쌓는다.
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty)
+                Classes.Set("narrow", Bounds.Width < NarrowWidth);
+        };
     }
+
+    /// <summary>화면 폭이 이보다 작으면(창 약 1270px 미만) 한 줄로 쌓는다.</summary>
+    private const double NarrowWidth = 1040;
 
     private void WireDragDrop(string controlName, bool isInclude)
     {

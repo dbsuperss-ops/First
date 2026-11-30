@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스캔 기록 | Filewitch</title>
+<meta name="description" content="이전 중복 스캔과 결과를 찾고 다시 엽니다.">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+<header class="side"><a class="brand" href="home.html" aria-label="Filewitch 홈"><img src="../sprites/filewitch_idle_still.png" width="34" height="42" alt="">Filewitch</a><nav aria-label="주 메뉴"><div class="navgroup"><a class="navlink" href="home.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M9 21v-8h6v8"/></svg>홈</a></div><div class="navgroup"><p>파일 분류</p><a class="navlink" href="scenarios.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>시나리오</a><a class="navlink" href="organize.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l14 9-14 9Z"/></svg>파일 정리</a><a class="navlink" href="organize-log.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>정리 기록</a><a class="navlink" href="organize-stats.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-3"/></svg>정리 통계</a></div><hr><div class="navgroup"><p>중복 파일 탐지</p><a class="navlink" href="scan.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>새 스캔</a><a class="navlink" href="results.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>스캔 결과</a><a class="navlink" href="history.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>스캔 기록</a><a class="navlink" href="staging.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/></svg>보관함</a></div></nav><details class="menu"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>메뉴</summary><nav aria-label="주 메뉴"><div class="navgroup"><a class="navlink" href="home.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M9 21v-8h6v8"/></svg>홈</a></div><div class="navgroup"><p>파일 분류</p><a class="navlink" href="scenarios.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>시나리오</a><a class="navlink" href="organize.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l14 9-14 9Z"/></svg>파일 정리</a><a class="navlink" href="organize-log.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>정리 기록</a><a class="navlink" href="organize-stats.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-3"/></svg>정리 통계</a></div><hr><div class="navgroup"><p>중복 파일 탐지</p><a class="navlink" href="scan.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>새 스캔</a><a class="navlink" href="results.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>스캔 결과</a><a class="navlink" href="history.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>스캔 기록</a><a class="navlink" href="staging.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/></svg>보관함</a></div></nav></details></header>
+<main class="main">
+<div class="proto" role="group" aria-label="시안 상태 고르기"><span>시안 상태</span><div class="pills"><input type="radio" name="st" id="st-full" checked><label for="st-full">기록 있음</label><input type="radio" name="st" id="st-empty"><label for="st-empty">조건에 맞는 스캔 없음</label></div></div>
+
+<div class="page">
+  <div class="head"><div><h1>스캔 기록</h1><p class="sub">지난 스캔을 찾아 결과를 다시 엽니다.</p></div>
+    <div class="toolbar"><button type="button" class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>내보내기 (CSV)</button></div></div>
+  <div class="row">
+    <label class="field search"><span class="visually-hidden">스캔 검색</span><input class="input" type="search" name="q" placeholder="스캔 검색…"></label>
+    <div class="pills" role="radiogroup" aria-label="상태">
+      <input type="radio" name="s" id="s0" checked><label for="s0">전체</label><input type="radio" name="s" id="s1"><label for="s1">완료</label>
+      <input type="radio" name="s" id="s2"><label for="s2">실행 중</label><input type="radio" name="s" id="s3"><label for="s3">취소됨</label><input type="radio" name="s" id="s4"><label for="s4">실패</label></div>
+  </div>
+  <table class="table" data-show="full"><thead><tr><th>스캔</th><th>상태</th><th>결과</th><th class="num">만든 시각</th><th class="num">걸린 시간</th><th class="num"><span class="visually-hidden">동작</span></th></tr></thead>
+  <tbody><tr><td class="name">스캔 2026-11-30 10:12<span class="path">D:\결산 외 1개</span></td><td><span class="tag tag--ok">완료</span></td>
+<td>중복 1,284그룹, 18.4 GB</td><td class="num">11월 30일 10:12</td><td class="num">3분 12초</td>
+<td class="act"><a class="btn btn--sm" href="results.html">결과 보기</a></td></tr><tr><td class="name">사진 정리<span class="path">C:\Users\사용자\Pictures</span></td><td><span class="tag tag--ok">완료</span></td>
+<td>중복 211그룹, 2.3 GB</td><td class="num">11월 28일 21:40</td><td class="num">1분 05초</td>
+<td class="act"><a class="btn btn--sm" href="results.html">결과 보기</a></td></tr><tr><td class="name">스캔 2026-11-27 09:30<span class="path">D:\결산\2026</span></td><td><span class="tag tag--err">실패</span></td>
+<td>읽지 못한 폴더가 있어 멈춤</td><td class="num">11월 27일 09:30</td><td class="num">기록 없음</td>
+<td class="act"><a class="btn btn--sm" href="results.html" aria-disabled="true" tabindex="-1">결과 보기</a></td></tr><tr><td class="name">다운로드<span class="path">C:\Users\사용자\Downloads</span></td><td><span class="tag tag--warn">취소됨</span></td>
+<td>사용자가 취소</td><td class="num">11월 25일 18:02</td><td class="num">기록 없음</td>
+<td class="act"><a class="btn btn--sm" href="results.html" aria-disabled="true" tabindex="-1">결과 보기</a></td></tr></tbody></table>
+  <div class="well empty" data-show="empty"><h2>조건에 맞는 스캔이 없습니다</h2><p>검색어나 상태를 바꿔 보세요.</p></div>
+</div>
+
+</main>
+</div>
+</body>
+</html>

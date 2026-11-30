@@ -23,6 +23,12 @@ public sealed partial class OrganizeLogViewModel : ViewModelBase
 
     public void Refresh() => LoadEntries();
 
+    /// <summary>빈 상태의 [파일 정리 실행]. MainWindowViewModel이 받는다.</summary>
+    public event Action? NavigateToOrganize;
+
+    [RelayCommand]
+    private void GoToOrganize() => NavigateToOrganize?.Invoke();
+
     [RelayCommand]
     private void UndoLast()
     {
@@ -38,9 +44,14 @@ public sealed partial class OrganizeLogViewModel : ViewModelBase
         LoadEntries();
     }
 
+    /// <summary>View가 설정한다. 기록을 지우기 전에 동의를 묻는다. 없으면 지우지 않는다.</summary>
+    public Func<Task<bool>>? ConfirmClearAsync { get; set; }
+
     [RelayCommand]
-    private void ClearLog()
+    private async Task ClearLogAsync()
     {
+        if (ConfirmClearAsync is null || !await ConfirmClearAsync())
+            return;
         _repo.Clear();
         LoadEntries();
         StatusText = "로그가 삭제되었습니다.";

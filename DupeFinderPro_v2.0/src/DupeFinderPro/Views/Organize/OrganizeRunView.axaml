@@ -1,134 +1,184 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DupeFinderPro.ViewModels.Organize"
+             xmlns:controls="using:DupeFinderPro.Controls"
              x:Class="DupeFinderPro.Views.Organize.OrganizeRunView"
              x:DataType="vm:OrganizeRunViewModel">
 
-    <ScrollViewer Padding="32 28">
-        <StackPanel Spacing="24">
+    <UserControl.Styles>
+        <!-- 위쪽 가는 선으로 나눈 묶음 (시안 .rule-top) -->
+        <Style Selector="Border.rule-top">
+            <Setter Property="BorderBrush"     Value="{DynamicResource RuleBrush}"/>
+            <Setter Property="BorderThickness" Value="0 1 0 0"/>
+            <Setter Property="Padding"         Value="0 16 0 0"/>
+        </Style>
+        <Style Selector="TextBlock.group-title">
+            <Setter Property="FontSize"   Value="{StaticResource TextSm}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.status">
+            <Setter Property="FontSize"     Value="{StaticResource TextSm}"/>
+            <Setter Property="Foreground"   Value="{DynamicResource Ink2Brush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </UserControl.Styles>
 
-            <!-- ── 헤더 ── -->
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="4">
-                    <TextBlock Classes="page-title" Text="파일 정리 실행"/>
-                    <TextBlock Classes="muted" Text="시나리오를 선택하고 파일을 정리합니다."/>
-                </StackPanel>
-            </Grid>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="page" Spacing="24">
 
-            <!-- ── 폴더 오버라이드 (선택적) ── -->
-            <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="section-title" Text="폴더 오버라이드 (선택사항)"/>
-                    <TextBlock Classes="muted"
-                               Text="시나리오의 원본 폴더 대신 다른 폴더를 지정하려면 아래에 드래그하거나 선택하세요."/>
+            <!-- ── 머리 ── -->
+            <StackPanel>
+                <TextBlock Classes="page-title" Text="파일 정리 실행"/>
+                <TextBlock Classes="sub" Text="시나리오를 선택하고 파일을 정리합니다."/>
+            </StackPanel>
 
-                    <!-- 드래그앤드롭 존 -->
-                    <Border x:Name="DropZone"
-                            Height="80"
-                            CornerRadius="8"
-                            BorderThickness="2"
-                            BorderBrush="{StaticResource BorderBrush}"
-                            Background="#F7FAFC">
-                        <StackPanel VerticalAlignment="Center"
-                                    HorizontalAlignment="Center"
-                                    Spacing="4">
-                            <TextBlock Text="📂 폴더를 여기에 드래그하거나"
-                                       HorizontalAlignment="Center"
-                                       Foreground="{StaticResource TextSecondaryBrush}"/>
-                            <Button Classes="secondary" Content="폴더 선택…"
-                                    HorizontalAlignment="Center"
-                                    Click="BrowseOverrideFolder_Click"/>
+            <!-- ── 두 칸: 좁으면(내용 폭 1000 미만) 위아래로 쌓는다. 코드 뒤에서 바꾼다 ── -->
+            <Grid x:Name="Split" ColumnDefinitions="0.9*,1.6*" RowDefinitions="Auto,Auto">
+
+                <!-- ── 왼쪽: 시나리오 ── -->
+                <Border x:Name="LeftPane" Classes="sheet" VerticalAlignment="Top">
+                    <StackPanel Spacing="16">
+                        <TextBlock Classes="section-title" Text="시나리오"/>
+
+                        <StackPanel IsEnabled="{Binding !IsBusy}">
+                            <TextBlock Classes="field" Text="시나리오 선택"/>
+                            <ComboBox ItemsSource="{Binding Scenarios}"
+                                      SelectedItem="{Binding SelectedScenario}"
+                                      HorizontalAlignment="Stretch"
+                                      PlaceholderText="시나리오를 선택하세요…">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ScenarioItemViewModel">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding ScenarioName}" FontWeight="SemiBold"/>
+                                            <TextBlock Classes="muted"
+                                                       Text="{Binding SourceFolder, StringFormat='← {0}'}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </StackPanel>
-                    </Border>
 
-                    <!-- 선택된 오버라이드 폴더 표시 -->
-                    <Grid IsVisible="{Binding HasOverrideFolder}" ColumnDefinitions="*,Auto">
-                        <Border Classes="badge-blue" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding OverrideSourceFolder}"
-                                       Foreground="{StaticResource StatusBlueBrush}"
-                                       FontSize="13"/>
+                        <!-- 폴더 오버라이드 (선택) -->
+                        <Border Classes="rule-top" IsEnabled="{Binding !IsBusy}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Classes="group-title" Text="폴더 오버라이드 (선택)"/>
+                                <TextBlock Classes="help"
+                                           Text="이번 한 번만 시나리오의 원본 폴더 대신 이 폴더를 정리합니다."/>
+
+                                <Panel x:Name="DropZone" Classes="dropzone">
+                                    <Rectangle Classes="dash"/>
+                                    <Border Classes="drop">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <controls:Icon Data="{StaticResource IconFolder}"
+                                                           Width="20" Height="20"
+                                                           Foreground="{DynamicResource MutedBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="폴더를 끌어 놓거나"
+                                                       FontSize="{StaticResource TextSm}"
+                                                       Foreground="{DynamicResource Ink2Brush}"
+                                                       VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <Button Grid.Column="2" Classes="secondary sm" Content="폴더 선택…"
+                                                    Click="BrowseOverrideFolder_Click"/>
+                                        </Grid>
+                                    </Border>
+                                </Panel>
+
+                                <!-- [조건] 고른 오버라이드 폴더 -->
+                                <Grid IsVisible="{Binding HasOverrideFolder}"
+                                      ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <TextBlock Classes="path" VerticalAlignment="Center"
+                                               Text="{Binding OverrideSourceFolder}"/>
+                                    <Button Grid.Column="1" Classes="quiet sm"
+                                            Command="{Binding ClearOverrideFolderCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <controls:Icon Data="{StaticResource IconX}" Width="14" Height="14"/>
+                                            <TextBlock Text="제거"/>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
                         </Border>
-                        <Button Grid.Column="1" Classes="secondary" Content="✕ 제거"
-                                Command="{Binding ClearOverrideFolderCommand}"/>
+
+                        <!-- 미리보기 · 실행 -->
+                        <Border Classes="rule-top">
+                            <StackPanel Spacing="8">
+                                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                    <Button Classes="secondary" Content="미리보기"
+                                            Command="{Binding PreviewCommand}"
+                                            IsEnabled="{Binding !IsBusy}"/>
+                                    <!-- [필수] 실행은 미리보기를 거친 뒤에만 켜진다 -->
+                                    <Button Classes="primary"
+                                            Command="{Binding ExecuteCommand}"
+                                            IsEnabled="{Binding HasPreview}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <controls:Icon Data="{StaticResource IconPlay}"/>
+                                            <TextBlock Text="실행"/>
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                                <TextBlock Classes="help" Text="실행은 미리보기를 거친 뒤에만 켜집니다."
+                                           IsVisible="{Binding !HasPreview}"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── 오른쪽: 미리보기 ── -->
+                <StackPanel x:Name="RightPane" Grid.Column="1" Spacing="16" Margin="24 0 0 0">
+                    <Grid ColumnDefinitions="*,Auto" MinHeight="36">
+                        <TextBlock Classes="section-title" Text="미리보기" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="danger sm"
+                                Command="{Binding CancelCommand}"
+                                IsVisible="{Binding IsBusy}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <controls:Icon Data="{StaticResource IconStop}" Width="14" Height="14"/>
+                                <TextBlock Text="중단"/>
+                            </StackPanel>
+                        </Button>
                     </Grid>
-                </StackPanel>
-            </Border>
 
-            <!-- ── 시나리오 선택 ── -->
-            <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="section-title" Text="시나리오 선택"/>
-                    <ComboBox ItemsSource="{Binding Scenarios}"
-                              SelectedItem="{Binding SelectedScenario}"
-                              HorizontalAlignment="Stretch"
-                              PlaceholderText="시나리오를 선택하세요…">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ScenarioItemViewModel">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{Binding ScenarioName}" FontWeight="SemiBold"/>
-                                    <TextBlock Classes="muted"
-                                               Text="{Binding SourceFolder, StringFormat='← {0}'}"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                </StackPanel>
-            </Border>
-
-            <!-- ── 상태 및 진행 ── -->
-            <Border Classes="card">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="muted" Text="{Binding StatusText}"/>
+                    <TextBlock Classes="status" Text="{Binding StatusText}"
+                               IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                     <ProgressBar Value="{Binding Progress}" Maximum="100"
                                  Height="8" CornerRadius="4"
                                  IsVisible="{Binding IsBusy}"/>
-                </StackPanel>
-            </Border>
 
-            <!-- ── 미리보기 결과 ── -->
-            <Border Classes="card" IsVisible="{Binding HasPreview}">
-                <StackPanel Spacing="12">
-                    <TextBlock Classes="section-title" Text="미리보기"/>
-                    <ScrollViewer MaxHeight="280">
+                    <!-- 빈 상태: 미리보기 전 -->
+                    <Border Classes="well" IsVisible="{Binding !PreviewItems.Count}">
+                        <TextBlock Classes="status" TextAlignment="Center"
+                                   Text="미리보기를 누르면 옮길 파일과 대상 경로가 여기에 나옵니다. 옮기지 않는 파일은 이유와 함께 표시합니다."/>
+                    </Border>
+
+                    <!-- 표: 파일 · 대상 경로 · 문제 -->
+                    <StackPanel IsVisible="{Binding !!PreviewItems.Count}">
+                        <Border Classes="thead">
+                            <Grid ColumnDefinitions="*,2*,1.5*" ColumnSpacing="16">
+                                <TextBlock Classes="th" Text="파일"/>
+                                <TextBlock Grid.Column="1" Classes="th" Text="대상 경로"/>
+                                <TextBlock Grid.Column="2" Classes="th" Text="문제"/>
+                            </Grid>
+                        </Border>
                         <ItemsControl ItemsSource="{Binding PreviewItems}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ClassifyResultItemViewModel">
-                                    <Border Padding="10 8" BorderThickness="0 0 0 1"
-                                            BorderBrush="{StaticResource BorderBrush}">
-                                        <StackPanel Spacing="2">
-                                            <Grid ColumnDefinitions="*,Auto,*">
-                                                <TextBlock Text="{Binding FileName}"
-                                                           Classes="muted" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="1" Text=" → "
-                                                           Foreground="{StaticResource AccentTealBrush}"
-                                                           Margin="8 0"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding TargetPath}"
-                                                           Classes="muted" TextTrimming="CharacterEllipsis"/>
-                                            </Grid>
-                                            <TextBlock Text="{Binding Problem}" FontSize="12" TextWrapping="Wrap"
-                                                       Foreground="{StaticResource StatusOrangeBrush}"
-                                                       IsVisible="{Binding HasProblem}"/>
-                                        </StackPanel>
+                                    <Border Classes="trow">
+                                        <Grid ColumnDefinitions="*,2*,1.5*" ColumnSpacing="16">
+                                            <TextBlock Classes="td-name" TextWrapping="Wrap"
+                                                       Text="{Binding FileName}"/>
+                                            <TextBlock Grid.Column="1" Classes="path" VerticalAlignment="Center"
+                                                       Text="{Binding TargetPath}"/>
+                                            <Border Grid.Column="2" Classes="tag warn"
+                                                    IsVisible="{Binding HasProblem}">
+                                                <TextBlock Text="{Binding Problem}" TextWrapping="Wrap"/>
+                                            </Border>
+                                        </Grid>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </ScrollViewer>
+                    </StackPanel>
                 </StackPanel>
-            </Border>
-
-            <!-- ── 액션 버튼 ── -->
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Classes="secondary" Content="미리보기"
-                        Command="{Binding PreviewCommand}"
-                        IsEnabled="{Binding !IsBusy}"/>
-                <Button Classes="primary" Content="▶ 실행"
-                        Command="{Binding ExecuteCommand}"
-                        IsEnabled="{Binding HasPreview}"/>
-                <Button Classes="danger" Content="중단"
-                        Command="{Binding CancelCommand}"
-                        IsVisible="{Binding IsBusy}"/>
-            </StackPanel>
+            </Grid>
 
         </StackPanel>
     </ScrollViewer>

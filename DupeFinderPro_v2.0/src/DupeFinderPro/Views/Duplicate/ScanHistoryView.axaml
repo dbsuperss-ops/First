@@ -1,79 +1,104 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DupeFinderPro.ViewModels.Duplicate"
+             xmlns:controls="using:DupeFinderPro.Controls"
              x:Class="DupeFinderPro.Views.Duplicate.ScanHistoryView"
              x:DataType="vm:ScanHistoryViewModel">
 
-    <DockPanel Margin="32 28">
+    <UserControl.Styles>
+        <!-- 머리 줄과 몸 줄이 같은 열 폭을 쓴다: 스캔 · 상태 · 결과 · 만든 시각 · 걸린 시간 · 동작 -->
+        <Style Selector="Grid.cols">
+            <Setter Property="ColumnSpacing" Value="12"/>
+        </Style>
+        <Style Selector="TextBlock.right">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="TextAlignment"       Value="Right"/>
+        </Style>
+        <Style Selector="Border.well TextBlock.empty-title">
+            <Setter Property="FontSize"   Value="{StaticResource TextH3}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </UserControl.Styles>
 
-        <!-- ── 헤더 ──────────────────────────────────────── -->
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0 0 0 20">
-            <StackPanel Spacing="4">
-                <TextBlock Classes="page-title" Text="스캔 기록"/>
-                <TextBlock Classes="muted" Text="이전 스캔 및 결과를 확인하세요"/>
-            </StackPanel>
-            <Button Grid.Column="1" Classes="secondary"
-                    Content="📥 내보내기 (CSV)"
-                    VerticalAlignment="Center"
-                    Click="Export_Click"/>
-        </Grid>
+    <ScrollViewer>
+        <StackPanel Classes="page" Spacing="24">
 
-        <!-- ── 필터 바 ──────────────────────────────────── -->
-        <Border DockPanel.Dock="Top" Classes="card" Margin="0 0 0 16">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <TextBox Grid.Column="0" Classes="input"
+            <!-- ── 헤더 ──────────────────────────────────────── -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel>
+                    <TextBlock Classes="page-title" Text="스캔 기록"/>
+                    <TextBlock Classes="sub" TextWrapping="Wrap" Text="지난 스캔을 찾아 결과를 다시 엽니다."/>
+                </StackPanel>
+                <Button Grid.Column="1" Classes="secondary" VerticalAlignment="Center"
+                        Click="Export_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Data="{StaticResource IconSave}"/>
+                        <TextBlock Text="내보내기 (CSV)"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- ── 필터: 검색 + 상태 알약 ──────────────────────── -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <TextBox Classes="input" MinWidth="160"
+                         VerticalAlignment="Center"
                          Text="{Binding SearchText}"
                          Watermark="스캔 검색…"/>
-                <ComboBox Grid.Column="1"
-                          ItemsSource="{x:Static vm:ScanHistoryViewModel.StatusFilters}"
-                          SelectedItem="{Binding SelectedStatusFilter}"
-                          MinWidth="130"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <RadioButton Classes="pill" GroupName="ScanHistoryStatus" Content="전체"
+                                 IsChecked="{Binding SelectedStatusFilter, Converter={x:Static controls:StringMatchConverter.Instance}, ConverterParameter=전체}"/>
+                    <RadioButton Classes="pill" GroupName="ScanHistoryStatus" Content="완료"
+                                 IsChecked="{Binding SelectedStatusFilter, Converter={x:Static controls:StringMatchConverter.Instance}, ConverterParameter=완료}"/>
+                    <RadioButton Classes="pill" GroupName="ScanHistoryStatus" Content="실행 중"
+                                 IsChecked="{Binding SelectedStatusFilter, Converter={x:Static controls:StringMatchConverter.Instance}, ConverterParameter='실행 중'}"/>
+                    <RadioButton Classes="pill" GroupName="ScanHistoryStatus" Content="취소됨"
+                                 IsChecked="{Binding SelectedStatusFilter, Converter={x:Static controls:StringMatchConverter.Instance}, ConverterParameter=취소됨}"/>
+                    <RadioButton Classes="pill" GroupName="ScanHistoryStatus" Content="실패"
+                                 IsChecked="{Binding SelectedStatusFilter, Converter={x:Static controls:StringMatchConverter.Instance}, ConverterParameter=실패}"/>
+                </StackPanel>
             </Grid>
-        </Border>
 
-        <!-- ── 목록 ──────────────────────────────────── -->
-        <ScrollViewer>
-            <StackPanel Spacing="10">
+            <!-- ── 표 ──────────────────────────────────────── -->
+            <StackPanel IsVisible="{Binding !!Items.Count}">
+                <Border Classes="thead">
+                    <Grid Classes="cols" ColumnDefinitions="3*,80,2*,112,72,88">
+                        <TextBlock Grid.Column="0" Classes="th" Text="스캔"/>
+                        <TextBlock Grid.Column="1" Classes="th" Text="상태"/>
+                        <TextBlock Grid.Column="2" Classes="th" Text="결과"/>
+                        <TextBlock Grid.Column="3" Classes="th right" Text="만든 시각"/>
+                        <TextBlock Grid.Column="4" Classes="th right" Text="걸린 시간"/>
+                    </Grid>
+                </Border>
+
                 <ItemsControl ItemsSource="{Binding Items}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ScanHistoryItemViewModel">
-                            <Border Classes="card">
-                                <Grid ColumnDefinitions="*,Auto,Auto">
-                                    <!-- 좌측: 정보 -->
-                                    <StackPanel Grid.Column="0" Spacing="6">
-                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                            <TextBlock Classes="section-title"
-                                                       Text="{Binding Name}"/>
-                                            <!-- 상태 배지 -->
-                                            <Border CornerRadius="10" Padding="8 2"
-                                                    VerticalAlignment="Center">
-                                                <Border.Background>
-                                                    <SolidColorBrush Color="#E6FFF5"/>
-                                                </Border.Background>
-                                                <TextBlock Text="{Binding Status}"
-                                                           FontSize="11" FontWeight="SemiBold"
-                                                           Foreground="{StaticResource StatusGreenBrush}"/>
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock Classes="muted"
-                                                   Text="{Binding ResultSummary}"/>
-                                        <StackPanel Orientation="Horizontal" Spacing="16">
-                                            <TextBlock Classes="muted"
-                                                       Text="{Binding CreatedAt}"/>
-                                            <TextBlock Classes="muted"
-                                                       Text="{Binding Duration}"
-                                                       IsVisible="{Binding IsCompleted}"/>
-                                        </StackPanel>
-                                        <TextBlock Classes="muted"
-                                                   Text="{Binding Paths}"
-                                                   TextWrapping="Wrap"/>
+                            <Border Classes="trow">
+                                <Grid Classes="cols" ColumnDefinitions="3*,80,2*,112,72,88">
+                                    <!-- 스캔: 이름 + 검색 폴더 -->
+                                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Classes="td-name" TextWrapping="Wrap" Text="{Binding Name}"/>
+                                        <TextBlock Classes="path" Text="{Binding Paths}"/>
                                     </StackPanel>
 
-                                    <!-- 우측: 버튼 -->
-                                    <Button Grid.Column="2"
-                                            Classes="secondary"
+                                    <!-- 상태: 완료=ok · 실행 중=run · 취소됨=warn · 실패=err -->
+                                    <Border Grid.Column="1" Classes="tag"
+                                            Classes.ok="{Binding IsCompleted}"
+                                            Classes.run="{Binding IsRunning}"
+                                            Classes.warn="{Binding IsCancelled}"
+                                            Classes.err="{Binding IsFailed}">
+                                        <TextBlock Text="{Binding Status}"/>
+                                    </Border>
+
+                                    <TextBlock Grid.Column="2" Classes="td" Text="{Binding ResultSummary}"/>
+                                    <TextBlock Grid.Column="3" Classes="td num right" Text="{Binding CreatedAt}"/>
+                                    <TextBlock Grid.Column="4" Classes="td num right" Text="{Binding DurationDisplay}"/>
+
+                                    <Button Grid.Column="5" Classes="secondary sm"
+                                            HorizontalAlignment="Right" VerticalAlignment="Center"
                                             Content="결과 보기"
-                                            VerticalAlignment="Center"
                                             IsEnabled="{Binding IsCompleted}"
                                             Command="{Binding DataContext.ViewResultsCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=UserControl}}"
                                             CommandParameter="{Binding}"/>
@@ -82,12 +107,16 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-
-                <TextBlock Classes="muted" Text="조건에 맞는 스캔이 없습니다."
-                           HorizontalAlignment="Center" Margin="0 24"
-                           IsVisible="{Binding !Items.Count}"/>
             </StackPanel>
-        </ScrollViewer>
 
-    </DockPanel>
+            <!-- ── 빈 상태 ──────────────────────────────────── -->
+            <Border Classes="well" IsVisible="{Binding !Items.Count}">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="empty-title" Text="조건에 맞는 스캔이 없습니다."/>
+                    <TextBlock Classes="help" Text="검색어나 상태를 바꿔 보세요."/>
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

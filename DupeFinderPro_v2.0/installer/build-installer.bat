@@ -2,7 +2,7 @@
 setlocal
 
 echo ================================================
-echo  DupeFinderPro v2.0 Installer Builder
+echo  Filewitch v1.1.3 Installer Builder
 echo ================================================
 echo.
 
@@ -13,6 +13,10 @@ if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" (
 )
 if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" (
     set ISCC="%ProgramFiles%\Inno Setup 6\ISCC.exe"
+    goto :found
+)
+if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" (
+    set ISCC="%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
     goto :found
 )
 if exist "C:\InnoSetup\ISCC.exe" (
@@ -54,7 +58,7 @@ if %ERRORLEVEL% neq 0 (
 
 echo.
 echo ================================================
-echo  Done! Installer: dist\DupeFinderPro_v2.0_Setup.exe
+echo  Done! Installer: dist\Filewitch_v1.1.3_Setup.exe
 echo ================================================
 echo.
 pause

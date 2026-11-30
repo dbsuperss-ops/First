@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
-    <ApplicationIcon>Assets\duple.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\filewitch.ico</ApplicationIcon>
 
     <!-- 단일 파일 퍼블리시 및 네이티브 라이브러리 포함 설정 -->
     <PublishSingleFile>true</PublishSingleFile>

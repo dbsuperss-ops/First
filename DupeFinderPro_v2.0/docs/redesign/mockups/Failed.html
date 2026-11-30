@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Filewitch 중복 파일 탐지 화면 시안"><title>Filewitch · 스캔 실패·처리 한도 초과</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400&amp;family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css"></head>
+<body><div class="app"><nav class="side" aria-label="주 메뉴">
+<a class="brand" href="#home"><img src="../sprites/filewitch_idle_still.png" alt="" width="34" height="42"><span>Filewitch</span></a>
+<div class="navgroup"><a class="navlink" href="#home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V21h14V9.5"></path></svg><span>홈</span></a></div>
+<div class="navgroup"><p>파일 분류</p>
+<a class="navlink" href="#scenarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"></path><path d="M3 6h.01M3 12h.01M3 18h.01"></path></svg><span>시나리오</span></a>
+<a class="navlink" href="#organize"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l14 8-14 8z"></path></svg><span>파일 정리</span></a>
+<a class="navlink" href="#orglog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v5h5"></path><path d="M12 7v5l3 2"></path></svg><span>정리 기록</span></a>
+<a class="navlink" href="#orgstats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg><span>정리 통계</span></a>
+</div>
+<hr>
+<div class="navgroup"><p>중복 파일 탐지</p>
+<a class="navlink" href="#newscan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><span>새 스캔</span></a>
+<a class="navlink" href="#results" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg><span>스캔 결과</span></a>
+<a class="navlink" href="#scanlog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span>스캔 기록</span></a>
+<a class="navlink" href="#archive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v4H3z"></path><path d="M5 11v9h14v-9"></path><path d="M10 15h4"></path></svg><span>보관함</span></a>
+</div>
+</nav><main class="main"><div class="work">
+<div class="content"><header class="head"><div><h1>결과</h1><p class="sub">스캔 2026-11-30 10:12</p></div></header>
+<div class="panel panel--error" role="alert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg><div class="body"><p><strong>스캔 실패</strong> 검색 폴더를 읽는 중 오류가 났습니다. 아래 문구를 복사해 확인하세요.</p><pre>System.UnauthorizedAccessException: Access to the path 'D:\결산\2026\잠금' is denied.</pre></div></div>
+<section class="empty"><h2>읽지 못한 폴더가 있어 스캔을 멈췄습니다</h2>
+<p class="failpath">D:\결산\2026\잠금</p>
+<p>이 폴더를 제외 폴더에 넣고 다시 스캔하거나, 폴더 권한을 확인한 뒤 같은 설정으로 다시 스캔하세요.</p>
+<div class="actions"><a class="btn btn--primary" href="#newscan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>이 폴더를 빼고 다시 스캔</a><a class="btn" href="#newscan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v5h5"></path><path d="M12 7v5l3 2"></path></svg>같은 설정으로 다시 스캔</a></div></section>
+</div></div></main></div></body></html>
