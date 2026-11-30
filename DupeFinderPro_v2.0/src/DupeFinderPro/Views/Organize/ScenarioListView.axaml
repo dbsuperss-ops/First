@@ -1,82 +1,124 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DupeFinderPro.ViewModels.Organize"
+             xmlns:controls="using:DupeFinderPro.Controls"
              x:Class="DupeFinderPro.Views.Organize.ScenarioListView"
              x:DataType="vm:ScenarioListViewModel">
 
-    <ScrollViewer Padding="32 28">
-        <StackPanel Spacing="24">
+    <UserControl.Styles>
+        <!-- 표 칸: 시나리오 / 원본 폴더 / 규칙 64 / 감시 104 / 동작 152. 머리 줄과 몸 줄이 같은 폭을 쓴다 (각 Grid에 같은 ColumnDefinitions) -->
+        <Style Selector="Button.sm controls|Icon">
+            <Setter Property="Width"  Value="14"/>
+            <Setter Property="Height" Value="14"/>
+        </Style>
+    </UserControl.Styles>
 
-            <!-- ── 헤더 ── -->
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="4">
+    <ScrollViewer>
+        <StackPanel Classes="page" Spacing="24">
+
+            <!-- ── 머리 ── -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel>
                     <TextBlock Classes="page-title" Text="시나리오 관리"/>
-                    <TextBlock Classes="muted" Text="파일 분류 규칙 시나리오를 만들고 관리합니다."/>
+                    <TextBlock Classes="sub" TextWrapping="Wrap"
+                               Text="파일 분류 규칙 시나리오를 만들고 관리합니다."/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button Classes="primary" Content="▶ 파일 정리 실행"
-                            Command="{Binding RunOrganizeCommand}"/>
-                    <Button Classes="secondary" Content="+ 새 시나리오"
-                            Command="{Binding NewScenarioCommand}"/>
+                    <Button Classes="secondary" Command="{Binding RunOrganizeCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Data="{StaticResource IconPlay}"/>
+                            <TextBlock Text="파일 정리 실행"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="primary" Command="{Binding NewScenarioCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Data="{StaticResource IconPlus}"/>
+                            <TextBlock Text="새 시나리오"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
 
-            <!-- ── 시나리오 목록 ── -->
-            <Border Classes="card">
-                <StackPanel Spacing="0">
-                    <ItemsControl ItemsSource="{Binding Scenarios}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ScenarioItemViewModel">
-                                <Border Padding="16" BorderThickness="0 0 0 1"
-                                        BorderBrush="{StaticResource BorderBrush}">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="4">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Classes="label" Text="{Binding ScenarioName}"/>
-                                                <Border CornerRadius="10" Padding="6 2"
-                                                        Background="{StaticResource Hill2Brush}"
-                                                        IsVisible="{Binding IsActive}">
-                                                    <TextBlock Text="활성" FontSize="11"
-                                                               Foreground="{StaticResource StatusGreenBrush}"/>
-                                                </Border>
-                                                <Border CornerRadius="10" Padding="6 2"
-                                                        Background="{StaticResource SugarBrush}"
-                                                        IsVisible="{Binding IsWatching}">
-                                                    <TextBlock Text="감시 중" FontSize="11"
-                                                               Foreground="{StaticResource AccentTealBrush}"/>
-                                                </Border>
-                                                <Border CornerRadius="10" Padding="6 2"
-                                                        Background="{StaticResource WarnWashBrush}"
-                                                        IsVisible="{Binding IsScheduled}">
-                                                    <TextBlock Text="예약됨" FontSize="11"
-                                                               Foreground="{StaticResource StatusOrangeBrush}"/>
-                                                </Border>
+            <!-- ── 시나리오 표 ── -->
+            <StackPanel IsVisible="{Binding !!Scenarios.Count}">
+                <Border Classes="thead">
+                    <Grid ColumnDefinitions="*,*,64,104,152" ColumnSpacing="12">
+                        <TextBlock Grid.Column="0" Classes="th" Text="시나리오"/>
+                        <TextBlock Grid.Column="1" Classes="th" Text="원본 폴더"/>
+                        <TextBlock Grid.Column="2" Classes="th" Text="규칙" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Column="3" Classes="th" Text="감시"/>
+                    </Grid>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Scenarios}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ScenarioItemViewModel">
+                            <Border Classes="trow">
+                                <Grid ColumnDefinitions="*,*,64,104,152" ColumnSpacing="12">
+                                    <!-- 이름 + 상태 -->
+                                    <WrapPanel Grid.Column="0" VerticalAlignment="Center" ItemSpacing="8" LineSpacing="4">
+                                        <TextBlock Classes="td-name" Text="{Binding ScenarioName}" TextWrapping="Wrap"/>
+                                        <Border Classes="tag ok" IsVisible="{Binding IsActive}">
+                                            <TextBlock Text="활성"/>
+                                        </Border>
+                                        <Border Classes="tag run" IsVisible="{Binding IsWatching}">
+                                            <TextBlock Text="감시 중"/>
+                                        </Border>
+                                        <Border Classes="tag warn" IsVisible="{Binding IsScheduled}">
+                                            <TextBlock Text="예약됨"/>
+                                        </Border>
+                                    </WrapPanel>
+
+                                    <TextBlock Grid.Column="1" Classes="path" VerticalAlignment="Center"
+                                               Text="{Binding SourceFolder}"/>
+
+                                    <TextBlock Grid.Column="2" Classes="td num" HorizontalAlignment="Right"
+                                               TextWrapping="NoWrap"
+                                               Text="{Binding RuleCount, StringFormat='규칙 {0}개'}"/>
+
+                                    <Button Grid.Column="3" Classes="secondary sm" VerticalAlignment="Center"
+                                            Command="{Binding $parent[ItemsControl].DataContext.ToggleWatchCommand}"
+                                            CommandParameter="{Binding}">
+                                        <Panel>
+                                            <TextBlock Text="감시 끄기" IsVisible="{Binding IsWatching}"/>
+                                            <TextBlock Text="감시 켜기" IsVisible="{Binding !IsWatching}"/>
+                                        </Panel>
+                                    </Button>
+
+                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4"
+                                                HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Button Classes="quiet sm" Content="편집"
+                                                Command="{Binding $parent[ItemsControl].DataContext.EditScenarioCommand}"
+                                                CommandParameter="{Binding}"/>
+                                        <Button Classes="quiet danger sm"
+                                                Command="{Binding $parent[ItemsControl].DataContext.DeleteScenarioCommand}"
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <controls:Icon Data="{StaticResource IconTrash}"/>
+                                                <TextBlock Text="삭제"/>
                                             </StackPanel>
-                                            <TextBlock Classes="muted"
-                                                       Text="{Binding SourceFolder}"/>
-                                            <TextBlock Classes="muted" FontSize="11"
-                                                       Text="{Binding RuleCount, StringFormat='규칙 {0}개'}"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
-                                                    VerticalAlignment="Center">
-                                            <Button Classes="secondary" Content="감시"
-                                                    Command="{Binding $parent[ItemsControl].DataContext.ToggleWatchCommand}"
-                                                    CommandParameter="{Binding}"/>
-                                            <Button Classes="secondary" Content="편집"
-                                                    Command="{Binding $parent[ItemsControl].DataContext.EditScenarioCommand}"
-                                                    CommandParameter="{Binding}"/>
-                                            <Button Classes="danger" Content="삭제"
-                                                    Command="{Binding $parent[ItemsControl].DataContext.DeleteScenarioCommand}"
-                                                    CommandParameter="{Binding}"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Classes="muted" Padding="16"
-                               Text="시나리오가 없습니다. 새 시나리오를 만들어 보세요."
-                               IsVisible="{Binding !Scenarios.Count}"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <!-- ── 빈 상태 ── -->
+            <Border Classes="well" IsVisible="{Binding !Scenarios.Count}">
+                <StackPanel Classes="empty">
+                    <TextBlock Classes="h2" HorizontalAlignment="Center" Text="시나리오가 없습니다."/>
+                    <TextBlock Classes="sub" HorizontalAlignment="Center" Margin="0"
+                               Text="새 시나리오를 만들어 보세요."/>
+                    <Button Classes="secondary" HorizontalAlignment="Center"
+                            Command="{Binding NewScenarioCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Data="{StaticResource IconPlus}"/>
+                            <TextBlock Text="새 시나리오"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Border>
 
