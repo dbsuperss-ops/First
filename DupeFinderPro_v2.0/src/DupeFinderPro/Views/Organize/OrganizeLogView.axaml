@@ -80,11 +80,17 @@
                 </ItemsControl>
             </StackPanel>
 
-            <!-- 빈 상태 (이 화면에는 다른 화면으로 가는 명령이 없어 버튼을 두지 않는다) -->
+            <!-- 빈 상태: 무엇이 비었는지, 채우는 동작 하나 -->
             <Border Classes="well" IsVisible="{Binding !HasEntries}">
                 <StackPanel Classes="empty">
                     <TextBlock Classes="section-title" Text="기록이 없습니다."/>
                     <TextBlock Classes="status" Text="파일 정리를 실행하면 옮긴 파일이 여기에 남습니다."/>
+                    <Button Classes="secondary" HorizontalAlignment="Center" Command="{Binding GoToOrganizeCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:Icon Data="{StaticResource IconPlay}"/>
+                            <TextBlock Text="파일 정리 실행"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Border>
 

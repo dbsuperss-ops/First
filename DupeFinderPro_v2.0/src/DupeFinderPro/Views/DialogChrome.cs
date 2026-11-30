@@ -96,6 +96,30 @@ internal static class DialogChrome
         return border;
     }
 
+    /// <summary>되돌릴 수 없는 동작 앞의 확인 창. 기본 버튼(Enter)은 "취소", 확인 버튼은 danger.</summary>
+    public static async Task<bool> ConfirmAsync(Control from, string title, string body, string action)
+    {
+        if (TopLevel.GetTopLevel(from) is not Window owner) return false;
+
+        var dialog = Create(title, 480);
+        var cancel = Cancel();
+        var ok = IconButton(action, "IconTrash", "danger");
+        cancel.Click += (_, _) => dialog.Close(false);
+        ok.Click += (_, _) => dialog.Close(true);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 12 };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(ok);
+
+        var content = new StackPanel { Margin = new Thickness(40), Spacing = 24 };
+        content.Children.Add(Title(title));
+        content.Children.Add(Body(body));
+        content.Children.Add(buttons);
+        dialog.Content = content;
+        dialog.Opened += (_, _) => cancel.Focus();
+        return await dialog.ShowDialog<bool>(owner);
+    }
+
     public static IBrush? Brush(string key) =>
         Avalonia.Application.Current!.TryGetResource(key, null, out var v) ? v as IBrush : null;
 

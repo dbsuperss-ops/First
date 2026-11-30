@@ -161,27 +161,30 @@
                         <StackPanel Spacing="16">
                             <TextBlock Classes="section-title" Text="폴더"/>
 
-                            <Border x:Name="FolderDropZone" Classes="drop">
-                                <WrapPanel ItemSpacing="12" LineSpacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <controls:Icon Data="{StaticResource IconFolder}" Width="20" Height="20"
-                                                       Foreground="{DynamicResource MutedBrush}"/>
-                                        <TextBlock Text="폴더를 여기에 끌어 놓거나" VerticalAlignment="Center"
-                                                   FontSize="{StaticResource TextSm}"
-                                                   Foreground="{DynamicResource Ink2Brush}"/>
-                                    </StackPanel>
-                                    <Button Classes="secondary sm" Click="BrowseIncludeFolder_Click">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <controls:Icon Data="{StaticResource IconPlus}" Width="14" Height="14"/>
-                                            <TextBlock Text="폴더 추가…"/>
+                            <Panel Classes="dropzone">
+                                <Rectangle Classes="dash"/>
+                                <Border x:Name="FolderDropZone" Classes="drop">
+                                    <WrapPanel ItemSpacing="12" LineSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <controls:Icon Data="{StaticResource IconFolder}" Width="20" Height="20"
+                                                           Foreground="{DynamicResource MutedBrush}"/>
+                                            <TextBlock Text="폴더를 여기에 끌어 놓거나" VerticalAlignment="Center"
+                                                       FontSize="{StaticResource TextSm}"
+                                                       Foreground="{DynamicResource Ink2Brush}"/>
                                         </StackPanel>
-                                    </Button>
-                                    <Button Classes="quiet sm" Content="제외 폴더 추가…"
-                                            Click="BrowseExcludeFolder_Click"/>
-                                    <Button Classes="quiet sm" Content="기준 폴더 추가…"
-                                            Click="BrowseReferenceFolder_Click"/>
-                                </WrapPanel>
-                            </Border>
+                                        <Button Classes="secondary sm" Click="BrowseIncludeFolder_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <controls:Icon Data="{StaticResource IconPlus}" Width="14" Height="14"/>
+                                                <TextBlock Text="폴더 추가…"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Classes="quiet sm" Content="제외 폴더 추가…"
+                                                Click="BrowseExcludeFolder_Click"/>
+                                        <Button Classes="quiet sm" Content="기준 폴더 추가…"
+                                                Click="BrowseReferenceFolder_Click"/>
+                                    </WrapPanel>
+                                </Border>
+                            </Panel>
 
                             <!-- 폴더 표: 경로 · 종류 · 빼기 -->
                             <StackPanel Grid.IsSharedSizeScope="True" IsVisible="{Binding HasFolders}">

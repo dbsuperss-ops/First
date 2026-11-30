@@ -22,24 +22,6 @@
             <Setter Property="Foreground"   Value="{DynamicResource Ink2Brush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
-        <!-- 점선 끌어 놓기 칸: Border 는 점선을 못 그리므로 Rectangle 로 테두리를 그린다 -->
-        <Style Selector="Panel.dropzone Rectangle.dash">
-            <Setter Property="Stroke"          Value="{DynamicResource EdgeBrush}"/>
-            <Setter Property="StrokeThickness" Value="1.5"/>
-            <Setter Property="StrokeDashArray" Value="4,3"/>
-            <Setter Property="RadiusX"         Value="16"/>
-            <Setter Property="RadiusY"         Value="16"/>
-        </Style>
-        <Style Selector="Panel.dropzone Border.drop">
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Background"      Value="Transparent"/>
-        </Style>
-        <Style Selector="Panel.dropzone.over Border.drop">
-            <Setter Property="Background" Value="{DynamicResource Paper2Brush}"/>
-        </Style>
-        <Style Selector="Panel.dropzone.over Rectangle.dash">
-            <Setter Property="Stroke" Value="{DynamicResource InkBrush}"/>
-        </Style>
     </UserControl.Styles>
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">

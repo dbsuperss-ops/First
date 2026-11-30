@@ -89,6 +89,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         // Home → 중복 탐지 네비게이션
         _homeVm.NavigateToDuplicateScan    += () => NavigateTo(AppPage.DuplicateScan);
         _homeVm.NavigateToDuplicateResults += () => NavigateTo(AppPage.DuplicateResults);
+        _organizeLogVm.NavigateToOrganize += () => { _organizeRunVm.Refresh(); NavigateTo(AppPage.OrganizeRun); };
         _homeVm.NavigateToOrganizeLog      += () => { _organizeLogVm.Refresh(); NavigateTo(AppPage.OrganizeLog); };
         _homeVm.NavigateToStaging          += () => { _stagingVm.Open(); NavigateTo(AppPage.Staging); };
 

@@ -46,9 +46,14 @@ public sealed partial class ScenarioListViewModel : ViewModelBase
     [RelayCommand]
     private void RunOrganize() => NavigateToOrganize?.Invoke();
 
+    /// <summary>View가 설정한다. 지우기 전에 동의를 묻는다. 없으면 지우지 않는다.</summary>
+    public Func<ScenarioItemViewModel, Task<bool>>? ConfirmDeleteAsync { get; set; }
+
     [RelayCommand]
-    private void DeleteScenario(ScenarioItemViewModel item)
+    private async Task DeleteScenarioAsync(ScenarioItemViewModel item)
     {
+        if (ConfirmDeleteAsync is null || !await ConfirmDeleteAsync(item))
+            return;
         var all = _repo.GetAll().Where(s => s.Id != item.Id).ToList();
         _repo.Save(all);
         _watcher.Stop(item.Id);

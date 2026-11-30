@@ -95,7 +95,7 @@
                                                 CommandParameter="{Binding}">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <controls:Icon Data="{StaticResource IconTrash}"/>
-                                                <TextBlock Text="삭제"/>
+                                                <TextBlock Text="삭제…"/>
                                             </StackPanel>
                                         </Button>
                                     </StackPanel>

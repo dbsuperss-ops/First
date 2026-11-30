@@ -6,7 +6,7 @@
         x:Class="DupeFinderPro.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="Filewitch"
-        Icon="avares://DupeFinderPro/Assets/duple.ico"
+        Icon="avares://DupeFinderPro/Assets/filewitch.ico"
         Width="1200" Height="750"
         MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen">
