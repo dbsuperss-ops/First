@@ -66,6 +66,8 @@
                         <controls:Icon Classes="panel-icon" DockPanel.Dock="Left"
                                        Data="{StaticResource IconAlert}" Width="18" Height="18"
                                        VerticalAlignment="Top" Margin="0 2 12 0"/>
+                        <Button DockPanel.Dock="Right" Classes="secondary sm" Content="정리 기록 열기"
+                                VerticalAlignment="Top" Margin="12 0 0 0" Command="{Binding GoToOrganizeLogCommand}"/>
                         <SelectableTextBlock Classes="lead" TextWrapping="Wrap"
                                              Text="{Binding UnfinishedBatchSummary}"/>
                     </DockPanel>
@@ -76,6 +78,8 @@
                         <controls:Icon Classes="panel-icon" DockPanel.Dock="Left"
                                        Data="{StaticResource IconArchive}" Width="18" Height="18"
                                        VerticalAlignment="Top" Margin="0 2 12 0"/>
+                        <Button DockPanel.Dock="Right" Classes="secondary sm" Content="보관함 열기"
+                                VerticalAlignment="Top" Margin="12 0 0 0" Command="{Binding GoToStagingCommand}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Ink2Brush}"
                                    Text="{Binding ExpiredStagingSummary}"/>
                     </DockPanel>

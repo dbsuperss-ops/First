@@ -1,7 +1,7 @@
-﻿; Filewitch 1.0 Inno Setup Script (C# + Avalonia)
+﻿; Filewitch 1.1 Inno Setup Script (C# + Avalonia)
 
 #define AppName "Filewitch"
-#define AppVersion "1.0"
+#define AppVersion "1.1"
 #define AppPublisher "Antigravity"
 #define AppExeName "DupeFinderPro.exe"
 ; 앱 ID는 DupeFinderPro 때와 같다. 이미 설치된 컴퓨터에는 덮어 설치된다.
