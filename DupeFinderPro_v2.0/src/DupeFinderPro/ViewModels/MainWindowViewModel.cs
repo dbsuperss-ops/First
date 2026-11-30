@@ -114,6 +114,22 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         // 중복 스캔 시작 시 결과 화면으로 이동
         _duplicateScanVm.ScanStarted += () => NavigateTo(AppPage.DuplicateResults);
 
+        // 스캔 실패 → 실패한 폴더를 빼고 새 스캔 화면 (시작은 사용자가 누른다)
+        _resultsVm.ExcludeAndRescanRequested += (filter, failedPath) =>
+        {
+            _duplicateScanVm.LoadFilter(filter, failedPath);
+            NavigateTo(AppPage.DuplicateScan);
+        };
+        // 처리 완료 → 보관함
+        _resultsVm.OpenStagingRequested += () =>
+        {
+            _stagingVm.Open();
+            NavigateTo(AppPage.Staging);
+        };
+
+        _resultsVm.NewScanRequested += () => NavigateTo(AppPage.DuplicateScan);
+        _resultsVm.HistoryRequested += () => { _historyVm.Refresh(); NavigateTo(AppPage.DuplicateHistory); };
+
         // 스캔 기록 → 결과 화면으로 이동
         _historyVm.ViewResultsRequested += job =>
         {

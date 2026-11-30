@@ -1,0 +1,484 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:DupeFinderPro.Controls">
+
+    <!-- ════════════════════════════ 바탕 ════════════════════════════ -->
+    <Style Selector="Window">
+        <Setter Property="Background"  Value="{DynamicResource PaperBrush}"/>
+        <Setter Property="Foreground"  Value="{DynamicResource InkBrush}"/>
+        <Setter Property="FontFamily"  Value="{DynamicResource BodyFont}"/>
+        <Setter Property="FontSize"    Value="{StaticResource TextBody}"/>
+    </Style>
+
+    <!-- ════════════════════════════ 글자 ════════════════════════════ -->
+    <Style Selector="TextBlock.page-title">
+        <Setter Property="FontSize"   Value="{StaticResource TextH1}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.h2">
+        <Setter Property="FontSize"   Value="{StaticResource TextH2}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.section-title">
+        <Setter Property="FontSize"   Value="{StaticResource TextH3}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.label, SelectableTextBlock.label">
+        <Setter Property="FontSize"   Value="{StaticResource TextSm}"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.muted, SelectableTextBlock.muted">
+        <Setter Property="FontSize"   Value="{StaticResource TextSm}"/>
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.body, SelectableTextBlock.body">
+        <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
+        <Setter Property="LineHeight" Value="25"/>
+    </Style>
+    <Style Selector="TextBlock.small, SelectableTextBlock.small">
+        <Setter Property="FontSize"   Value="{StaticResource TextXs}"/>
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
+        <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+        <Setter Property="FontSize"   Value="{StaticResource TextXs}"/>
+    </Style>
+    <!-- 숫자 열(크기·시각·개수)은 고정폭 숫자 -->
+    <Style Selector="TextBlock.num, SelectableTextBlock.num">
+        <Setter Property="FontFeatures" Value="+tnum"/>
+    </Style>
+    <Style Selector="TextBlock.link">
+        <Setter Property="Foreground" Value="{DynamicResource Accent2Brush}"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+
+    <!-- ════════════════════════ 카드지 버튼 ═════════════════════════ -->
+    <!-- primary(화면당 1개) · secondary · quiet · danger. 아래 두께 띠가 올라가고 내려간다. -->
+    <Style Selector="Button.primary, Button.secondary, Button.quiet, Button.danger">
+        <Setter Property="MinHeight"    Value="40"/>
+        <Setter Property="Padding"      Value="16 0"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusStock}"/>
+        <Setter Property="FontSize"     Value="{StaticResource TextSm}"/>
+        <Setter Property="FontWeight"   Value="SemiBold"/>
+        <Setter Property="Foreground"   Value="{DynamicResource InkBrush}"/>
+        <Setter Property="Background"   Value="{DynamicResource CardBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Cursor"       Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment"   Value="Center"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel Name="PART_Root">
+                    <Panel.Transitions>
+                        <Transitions>
+                            <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12"/>
+                        </Transitions>
+                    </Panel.Transitions>
+                    <Border Name="PART_Focus" Margin="-5" BorderThickness="2"
+                            BorderBrush="{DynamicResource FocusBrush}"
+                            CornerRadius="20" IsVisible="False"/>
+                    <Border Name="PART_Face"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            BoxShadow="{DynamicResource ShadowStock}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Name="StockContent"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.primary, Button.secondary, Button.quiet, Button.danger">
+        <Style Selector="^ /template/ Panel#PART_Root">
+            <Setter Property="RenderTransform" Value="none"/>
+        </Style>
+        <Style Selector="^:pointerover /template/ Panel#PART_Root">
+            <Setter Property="RenderTransform" Value="translateY(-2px)"/>
+        </Style>
+        <Style Selector="^:pointerover /template/ Border#PART_Face">
+            <Setter Property="BoxShadow" Value="{DynamicResource ShadowStockHover}"/>
+        </Style>
+        <Style Selector="^:pressed /template/ Panel#PART_Root">
+            <Setter Property="RenderTransform" Value="translateY(2px)"/>
+        </Style>
+        <Style Selector="^:pressed /template/ Border#PART_Face">
+            <Setter Property="BoxShadow" Value="{DynamicResource ShadowStockPressed}"/>
+        </Style>
+        <Style Selector="^:focus-visible /template/ Border#PART_Focus">
+            <Setter Property="IsVisible" Value="True"/>
+        </Style>
+        <!-- 확인 창의 기본 버튼(취소)은 늘 초점 테두리를 보인다 -->
+        <Style Selector="^.is-default /template/ Border#PART_Focus">
+            <Setter Property="IsVisible" Value="True"/>
+        </Style>
+    </Style>
+
+    <!-- primary: pear 바탕 + accent-deep 띠 -->
+    <Style Selector="Button.primary">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}"/>
+        <Style Selector="^ /template/ Border#PART_Face">
+            <Setter Property="BoxShadow" Value="{DynamicResource ShadowPrimary}"/>
+        </Style>
+        <Style Selector="^:pointerover /template/ Border#PART_Face">
+            <Setter Property="BoxShadow" Value="{DynamicResource ShadowPrimaryHover}"/>
+        </Style>
+        <Style Selector="^:pressed /template/ Border#PART_Face">
+            <Setter Property="BoxShadow" Value="{DynamicResource ShadowPrimaryPressed}"/>
+        </Style>
+    </Style>
+
+    <!-- danger: 빨간 글자만. 테두리는 두지 않는다 -->
+    <Style Selector="Button.danger">
+        <Setter Property="Foreground" Value="{DynamicResource ErrorInkBrush}"/>
+        <Style Selector="^:pointerover /template/ Border#PART_Face">
+            <Setter Property="Background" Value="{DynamicResource ErrorWashBrush}"/>
+        </Style>
+    </Style>
+
+    <!-- quiet: 바탕·띠 없음, 뜨지 않음 -->
+    <Style Selector="Button.quiet">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
+        <Style Selector="^ /template/ Border#PART_Face">
+            <Setter Property="BoxShadow" Value="{DynamicResource ShadowNone}"/>
+        </Style>
+        <Style Selector="^:pointerover /template/ Border#PART_Face">
+            <Setter Property="BoxShadow" Value="{DynamicResource ShadowNone}"/>
+            <Setter Property="Background" Value="{DynamicResource Paper3Brush}"/>
+        </Style>
+        <Style Selector="^:pressed /template/ Border#PART_Face">
+            <Setter Property="BoxShadow" Value="{DynamicResource ShadowNone}"/>
+        </Style>
+        <Style Selector="^:pointerover /template/ Panel#PART_Root">
+            <Setter Property="RenderTransform" Value="none"/>
+        </Style>
+        <Style Selector="^:pressed /template/ Panel#PART_Root">
+            <Setter Property="RenderTransform" Value="none"/>
+        </Style>
+    </Style>
+
+    <!-- 작은 버튼 -->
+    <Style Selector="Button.sm">
+        <Setter Property="MinHeight"    Value="32"/>
+        <Setter Property="Padding"      Value="12 0"/>
+        <Setter Property="FontSize"     Value="{StaticResource TextXs}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}"/>
+    </Style>
+
+    <!-- 비활성: paper-3 바탕 + muted 글자 -->
+    <Style Selector="Button.primary:disabled, Button.secondary:disabled, Button.danger:disabled">
+        <Setter Property="Background" Value="{DynamicResource Paper3Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        <Style Selector="^ /template/ Border#PART_Face">
+            <Setter Property="BoxShadow" Value="{DynamicResource ShadowHairline}"/>
+        </Style>
+        <Style Selector="^ /template/ Panel#PART_Root">
+            <Setter Property="RenderTransform" Value="none"/>
+        </Style>
+    </Style>
+    <Style Selector="Button.quiet:disabled">
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+    </Style>
+
+    <!-- 움직임 줄이기: 버튼이 뜨고 내려가지 않는다 -->
+    <Style Selector="Window.reduce-motion Button /template/ Panel#PART_Root">
+        <Setter Property="RenderTransform" Value="none"/>
+    </Style>
+
+    <!-- 아이콘만 있는 버튼 (닫기, 접기) -->
+    <Style Selector="Button.icon">
+        <Setter Property="Width"        Value="36"/>
+        <Setter Property="Height"       Value="36"/>
+        <Setter Property="Padding"      Value="0"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}"/>
+        <Setter Property="Background"   Value="Transparent"/>
+        <Setter Property="Foreground"   Value="{DynamicResource Ink2Brush}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment"   Value="Center"/>
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource Paper3Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+
+    <!-- 글자처럼 보이는 버튼 (파일 이름, 경로 펼치기) -->
+    <Style Selector="Button.text">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Padding"    Value="0"/>
+        <Setter Property="MinHeight"  Value="0"/>
+        <Setter Property="Cursor"     Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    </Style>
+    <Style Selector="Button.text:pointerover /template/ ContentPresenter, Button.text:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.text:pointerover TextBlock">
+        <Setter Property="TextDecorations" Value="Underline"/>
+    </Style>
+
+    <!-- 버튼 묶음 ("체크한 파일 일괄 설정") -->
+    <Style Selector="Border.bulk">
+        <Setter Property="Background"   Value="{DynamicResource Paper2Brush}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusStock}"/>
+        <Setter Property="BorderBrush"  Value="{DynamicResource RuleBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding"      Value="2"/>
+    </Style>
+
+    <!-- ═══════════════════════ 사이드바 메뉴 ════════════════════════ -->
+    <Style Selector="Button.nav-item">
+        <Setter Property="Background"   Value="Transparent"/>
+        <Setter Property="Foreground"   Value="{DynamicResource Ink2Brush}"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="VerticalContentAlignment"   Value="Center"/>
+        <Setter Property="MinHeight"    Value="40"/>
+        <Setter Property="Padding"      Value="12 0"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusInput}"/>
+        <Setter Property="FontSize"     Value="{StaticResource TextSm}"/>
+        <Setter Property="FontWeight"   Value="Medium"/>
+    </Style>
+    <Style Selector="Button.nav-item:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource Paper3Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="Button.nav-item.active /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource InkBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PaperBrush}"/>
+    </Style>
+    <Style Selector="Button.nav-item.active">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBlock.nav-group">
+        <Setter Property="FontSize"   Value="{StaticResource TextSm}"/>
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        <Setter Property="Margin"     Value="12 0 0 4"/>
+    </Style>
+
+    <!-- ═══════════════════════════ 카드 ════════════════════════════ -->
+    <Style Selector="Border.card">
+        <Setter Property="Background"   Value="{DynamicResource CardBrush}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}"/>
+        <Setter Property="Padding"      Value="24"/>
+        <Setter Property="BoxShadow"    Value="{DynamicResource ShadowCard}"/>
+    </Style>
+    <Style Selector="Border.stat-card">
+        <Setter Property="Background"   Value="{DynamicResource CardBrush}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}"/>
+        <Setter Property="Padding"      Value="24"/>
+        <Setter Property="BoxShadow"    Value="{DynamicResource ShadowCard}"/>
+    </Style>
+
+    <!-- ═════════════════════════ 알림·패널 ══════════════════════════ -->
+    <!-- 흰 카드 + 1px 선. 경고는 warn-wash, 오류는 error-wash + 1.5px error-ink. 아이콘과 굵은 첫 문장을 늘 함께 쓴다. -->
+    <Style Selector="Border.panel">
+        <Setter Property="Background"      Value="{DynamicResource CardBrush}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource RuleBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius"    Value="{StaticResource RadiusStock}"/>
+        <Setter Property="Padding"         Value="16 12"/>
+    </Style>
+    <Style Selector="Border.panel controls|Icon.panel-icon">
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+    </Style>
+    <Style Selector="Border.panel.warn">
+        <Setter Property="Background"  Value="{DynamicResource WarnWashBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
+    </Style>
+    <Style Selector="Border.panel.warn controls|Icon.panel-icon">
+        <Setter Property="Foreground" Value="{DynamicResource WarnBrush}"/>
+    </Style>
+    <Style Selector="Border.panel.error">
+        <Setter Property="Background"      Value="{DynamicResource ErrorWashBrush}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource ErrorInkBrush}"/>
+        <Setter Property="BorderThickness" Value="1.5"/>
+    </Style>
+    <Style Selector="Border.panel.error controls|Icon.panel-icon">
+        <Setter Property="Foreground" Value="{DynamicResource ErrorInkBrush}"/>
+    </Style>
+    <Style Selector="Border.panel TextBlock.lead, Border.panel SelectableTextBlock.lead">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="Border.panel.error TextBlock.lead">
+        <Setter Property="Foreground" Value="{DynamicResource ErrorInkBrush}"/>
+    </Style>
+    <Style Selector="Border.panel TextBlock, Border.panel SelectableTextBlock">
+        <Setter Property="FontSize" Value="{StaticResource TextSm}"/>
+    </Style>
+    <!-- 오류 원문·경로 목록 -->
+    <Style Selector="Border.code">
+        <Setter Property="Background"   Value="{DynamicResource CardBrush}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}"/>
+        <Setter Property="Padding"      Value="12"/>
+    </Style>
+    <Style Selector="Border.code SelectableTextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+        <Setter Property="FontSize"   Value="{StaticResource TextXs}"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <!-- ═══════════════════════════ 입력 ════════════════════════════ -->
+    <Style Selector="TextBox, NumericUpDown, ComboBox">
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusInput}"/>
+        <Setter Property="MinHeight"    Value="40"/>
+        <Setter Property="FontSize"     Value="{StaticResource TextSm}"/>
+    </Style>
+    <Style Selector="TextBox.input">
+        <Setter Property="Padding" Value="12 9"/>
+    </Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="CheckBox">
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+        <Setter Property="FontSize"   Value="{StaticResource TextSm}"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+
+    <!-- ══════════════════════ 처리 방식 선택기 ══════════════════════ -->
+    <!-- 유지·이동·격리·삭제 4칸 한 덩어리. 선택 상태: 유지 = mint, 이동·격리 = ink + 흰 글자, 삭제 = coral -->
+    <Style Selector="Border.fate">
+        <Setter Property="Background"      Value="{DynamicResource Paper2Brush}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource RuleBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius"    Value="{StaticResource RadiusStock}"/>
+        <Setter Property="Padding"         Value="4"/>
+    </Style>
+    <Style Selector="Button.fate">
+        <Setter Property="MinHeight"    Value="32"/>
+        <Setter Property="Padding"      Value="4 0"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}"/>
+        <Setter Property="FontSize"     Value="{StaticResource TextXs}"/>
+        <Setter Property="FontWeight"   Value="Medium"/>
+        <Setter Property="Background"   Value="Transparent"/>
+        <Setter Property="Foreground"   Value="{DynamicResource Ink2Brush}"/>
+        <Setter Property="HorizontalAlignment"        Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment"   Value="Center"/>
+        <Setter Property="Cursor"       Value="Hand"/>
+    </Style>
+    <Style Selector="Button.fate:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource Paper3Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="Button.fate.selected">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.fate.selected /template/ ContentPresenter, Button.fate.selected:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource InkBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PaperBrush}"/>
+    </Style>
+    <Style Selector="Button.fate.keep.selected /template/ ContentPresenter, Button.fate.keep.selected:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource MintBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="Button.fate.del.selected /template/ ContentPresenter, Button.fate.del.selected:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource Accent3Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="Button.fate:disabled /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- 기준 폴더 표시 (선택기 자리) -->
+    <Style Selector="Border.keep-tag">
+        <Setter Property="MinHeight"       Value="40"/>
+        <Setter Property="Background"      Value="{DynamicResource Paper2Brush}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource MintDeepBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius"    Value="{StaticResource RadiusStock}"/>
+        <Setter Property="Padding"         Value="16 0"/>
+    </Style>
+
+    <!-- 일괄 처리 중 잠긴 영역은 흐리게 -->
+    <Style Selector=":is(Control).locked">
+        <Setter Property="Opacity" Value="0.5"/>
+    </Style>
+
+    <!-- ═══════════════════════════ 배지 ════════════════════════════ -->
+    <Style Selector="Border.badge-green">
+        <Setter Property="Background"   Value="{DynamicResource Hill2Brush}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}"/>
+        <Setter Property="Padding"      Value="8 2"/>
+    </Style>
+    <Style Selector="Border.badge-red">
+        <Setter Property="Background"   Value="{DynamicResource ErrorWashBrush}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}"/>
+        <Setter Property="Padding"      Value="8 2"/>
+    </Style>
+    <Style Selector="Border.badge-orange">
+        <Setter Property="Background"   Value="{DynamicResource WarnWashBrush}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}"/>
+        <Setter Property="Padding"      Value="8 2"/>
+    </Style>
+    <Style Selector="Border.badge-blue">
+        <Setter Property="Background"   Value="{DynamicResource SugarBrush}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}"/>
+        <Setter Property="Padding"      Value="8 2"/>
+    </Style>
+
+    <!-- ═════════════════════════ 구분선 ═══════════════════════════ -->
+    <Style Selector="Separator">
+        <Setter Property="Background" Value="{DynamicResource RuleBrush}"/>
+        <Setter Property="Height"     Value="1"/>
+        <Setter Property="Margin"     Value="0 8"/>
+    </Style>
+    <Style Selector="Border.rule">
+        <Setter Property="Height"     Value="1"/>
+        <Setter Property="Background" Value="{DynamicResource RuleBrush}"/>
+    </Style>
+
+    <!-- ═════════════════════════ 진행 막대 ═════════════════════════ -->
+    <Style Selector="ProgressBar">
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource Paper3Brush}"/>
+    </Style>
+
+    <!-- 잠긴(비활성) 상태: Fluent 기본 회색 바탕을 쓰지 않는다. 잠긴 영역 전체가 50%로 흐려진다. -->
+    <Style Selector="Button.text:disabled /template/ ContentPresenter, Button.icon:disabled /template/ ContentPresenter, Button.fate:disabled /template/ ContentPresenter, ToggleButton.text:disabled /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.fate.selected:disabled /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource InkBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource PaperBrush}"/>
+    </Style>
+    <Style Selector="Button.fate.keep.selected:disabled /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource MintBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+    <Style Selector="Button.fate.del.selected:disabled /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource Accent3Brush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+    </Style>
+
+    <!-- 실패 문구 -->
+    <Style Selector="SelectableTextBlock.fail, TextBlock.fail">
+        <Setter Property="Foreground" Value="{DynamicResource ErrorInkBrush}"/>
+    </Style>
+
+    <!-- 글자처럼 보이는 토글 (경로 목록 펼치기) -->
+    <Style Selector="ToggleButton.text">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Padding"    Value="0"/>
+        <Setter Property="MinHeight"  Value="0"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Cursor"     Value="Hand"/>
+    </Style>
+    <Style Selector="ToggleButton.text /template/ ContentPresenter, ToggleButton.text:pointerover /template/ ContentPresenter, ToggleButton.text:pressed /template/ ContentPresenter, ToggleButton.text:checked /template/ ContentPresenter, ToggleButton.text:checked:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+</Styles>

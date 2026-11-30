@@ -2,6 +2,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DupeFinderPro.Application;
+using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models;
 using System.Collections.ObjectModel;
 
@@ -11,6 +12,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
 {
     private readonly ScanJobService _scanJobService;
     private readonly CleanupOrchestrator _cleanup;
+    private readonly IStagingStore? _staging;
 
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _applyCts;
@@ -25,6 +27,60 @@ public sealed partial class ResultsViewModel : ViewModelBase
     [ObservableProperty] private int    _progressValue;
     [ObservableProperty] private int    _progressMax   = 100;
     [ObservableProperty] private bool   _isIndeterminate;
+    /// <summary>진행 단계 이름 (마녀 그림 옆 제목).</summary>
+    [ObservableProperty] private string _stageTitle    = string.Empty;
+    /// <summary>"N개 중 M개" 줄.</summary>
+    [ObservableProperty] private string _stageLine     = string.Empty;
+    /// <summary>0–1. 진행률을 알 때만 의미가 있다.</summary>
+    [ObservableProperty] private double _progressFraction;
+
+    // ── Scan failure ──────────────────────────────────────────────────────
+    /// <summary>스캔이 실패해 결과가 없다. 실패 화면(다시 스캔 버튼)을 보인다.</summary>
+    [ObservableProperty] private bool   _isScanFailed;
+    /// <summary>실패 원인 경로. 오류 문구에서 찾지 못하면 빈 문자열이고, "이 폴더를 빼고 다시 스캔"을 숨긴다.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFailedPath))]
+    private string _failedPath = string.Empty;
+    public bool HasFailedPath => FailedPath.Length > 0;
+    /// <summary>오류 패널의 굵은 첫 말. 스캔 실패와 처리 거부(5,000개 한도 등)를 구분한다.</summary>
+    [ObservableProperty] private string _errorTitle = "스캔 실패";
+    [ObservableProperty] private string _errorLead  = string.Empty;
+
+    /// <summary>빈 상태 설명: "{날짜 시각}에 파일 {N}개를 비교했습니다."</summary>
+    [ObservableProperty] private string _emptyDetail = string.Empty;
+    /// <summary>"그룹 N개 중 M개 표시"</summary>
+    [ObservableProperty] private string _visibleGroupsLabel = string.Empty;
+
+    /// <summary>실패한 스캔의 설정에 실패 경로를 제외 폴더로 넣어 새 스캔 화면을 연다. MainWindowViewModel이 받는다.</summary>
+    public event Action<ScanFilter, string>? ExcludeAndRescanRequested;
+    /// <summary>처리 완료 화면의 "보관함 보기".</summary>
+    public event Action? OpenStagingRequested;
+    /// <summary>빈 상태의 "새 스캔" · "스캔 기록 보기".</summary>
+    public event Action? NewScanRequested;
+    public event Action? HistoryRequested;
+
+    [RelayCommand] private void OpenNewScan() => NewScanRequested?.Invoke();
+    [RelayCommand] private void OpenHistory() => HistoryRequested?.Invoke();
+
+    // ── Batch progress (일괄 처리 중) ──────────────────────────────────────
+    [ObservableProperty] private int    _applyTotal;
+    [ObservableProperty] private int    _applyDone;
+    [ObservableProperty] private double _applyFraction;
+    [ObservableProperty] private string _applyTitle       = string.Empty;
+    [ObservableProperty] private string _applyLine        = string.Empty;
+    [ObservableProperty] private string _applyCurrentFile = string.Empty;
+
+    // ── Finished (처리 완료) ───────────────────────────────────────────────
+    [ObservableProperty] private bool   _isFinished;
+    /// <summary>모두 끝났으면 true(의식 마지막 프레임), 중단·실패가 섞였으면 false(멈춘 자리의 프레임).</summary>
+    [ObservableProperty] private bool   _finishedComplete;
+    [ObservableProperty] private string _finishTitle = string.Empty;
+    [ObservableProperty] private string _finishLine  = string.Empty;
+    [ObservableProperty] private string _finishHint  = string.Empty;
+    [ObservableProperty] private bool   _finishHasStaged;
+    [ObservableProperty] private bool   _canUndoAll;
+    private Guid _finishedBatch;
+    private List<DuplicateGroupViewModel> _finishedGroups = [];
 
     // ── Result summary ────────────────────────────────────────────────────
     [ObservableProperty] private int    _totalGroups;
@@ -90,10 +146,12 @@ public sealed partial class ResultsViewModel : ViewModelBase
     private readonly List<DuplicateGroupViewModel> _allGroups = [];
     public ObservableCollection<DuplicateGroupViewModel> Groups { get; } = [];
 
-    public ResultsViewModel(ScanJobService scanJobService, CleanupOrchestrator cleanup)
+    /// <param name="staging">처리 완료 화면의 "모두 되돌리기"가 쓴다. 없으면 그 버튼을 보이지 않는다.</param>
+    public ResultsViewModel(ScanJobService scanJobService, CleanupOrchestrator cleanup, IStagingStore? staging = null)
     {
         _scanJobService = scanJobService;
         _cleanup = cleanup;
+        _staging = staging;
     }
 
     public void StartScan(ScanJob job)
@@ -104,12 +162,18 @@ public sealed partial class ResultsViewModel : ViewModelBase
         HasResults = false;
         IsEmpty = false;
         HasScanError = false;
+        IsScanFailed = false;
+        FailedPath = string.Empty;
         ErrorMessage = string.Empty;
+        IsFinished = false;
         HasSkippedFiles = false;
         HasMergedAliases = false;
         HasExcludedByRule = false;
         Groups.Clear();
         PhaseLabel = "준비 중…";
+        StageTitle = "준비 중";
+        StageLine = "스캔을 준비하고 있습니다.";
+        ProgressFraction = 0;
         CurrentFile = string.Empty;
         ProgressValue = 0;
         IsIndeterminate = true;
@@ -133,8 +197,10 @@ public sealed partial class ResultsViewModel : ViewModelBase
             LoadResults(result);
         else if (job.Status == ScanJobStatus.Failed)
         {
-            HasScanError = true;
-            ErrorMessage = job.ErrorMessage ?? "알 수 없는 오류";
+            ShowError("스캔 실패", "검색 폴더를 읽는 중 오류가 났습니다. 아래 문구를 복사해 확인하세요.",
+                      job.ErrorMessage ?? "알 수 없는 오류");
+            IsScanFailed = true;
+            FailedPath = job.FailedPath ?? string.Empty;
         }
     }
 
@@ -156,11 +222,21 @@ public sealed partial class ResultsViewModel : ViewModelBase
             IsIndeterminate = false;
             ProgressMax = p.TotalCount;
             ProgressValue = p.ProcessedCount;
+            ProgressFraction = (double)p.ProcessedCount / p.TotalCount;
         }
         else
         {
             IsIndeterminate = true;
         }
+
+        (StageTitle, StageLine) = p.Phase switch
+        {
+            ScanPhase.Collecting     => ("파일 모으는 중", "검색 폴더를 훑으며 파일을 모으고 있습니다."),
+            ScanPhase.PartialHashing => ("빠르게 비교하는 중", $"크기가 같은 파일 {p.TotalCount:N0}개 중 {p.ProcessedCount:N0}개"),
+            ScanPhase.FullHashing    => ("해시 계산 중", $"내용을 비교할 파일 {p.TotalCount:N0}개 중 {p.ProcessedCount:N0}개"),
+            ScanPhase.Completed      => ("완료", string.Empty),
+            _                        => (StageTitle, StageLine)
+        };
     }
 
     private void LoadResults(ScanResult result)
@@ -199,7 +275,16 @@ public sealed partial class ResultsViewModel : ViewModelBase
         ApplySortFilter();
         HasResults = TotalGroups > 0;
         IsEmpty    = TotalGroups == 0;
+        EmptyDetail = $"{(_currentJob?.CreatedAt ?? DateTime.Now):yyyy년 M월 d일 HH:mm}에 파일 {result.FilesScanned:N0}개를 비교했습니다.";
         RefreshSummary();
+    }
+
+    private void ShowError(string title, string lead, string message)
+    {
+        ErrorTitle = title;
+        ErrorLead = lead;
+        ErrorMessage = message;
+        HasScanError = true;
     }
 
     /// <summary>
@@ -317,6 +402,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         Groups.Clear();
         foreach (var g in sorted)
             Groups.Add(g);
+        VisibleGroupsLabel = $"그룹 {_allGroups.Count:N0}개 중 {Groups.Count:N0}개 표시";
     }
 
     // ── Preview ───────────────────────────────────────────────────────────
@@ -426,9 +512,9 @@ public sealed partial class ResultsViewModel : ViewModelBase
             var actionCount = planned.Sum(x => x.Plan.Actions.Count);
             if (actionCount > MaxActionsPerRun)
             {
-                HasScanError = true;
-                ErrorMessage = $"한 번에 {MaxActionsPerRun:N0}개까지만 처리합니다(이번 계획 {actionCount:N0}개). " +
-                               "확장자·크기 필터로 그룹을 나누거나 일부만 체크해서 나눠 실행하세요.";
+                ShowError("처리하지 않았습니다", string.Empty,
+                          $"한 번에 {MaxActionsPerRun:N0}개까지만 처리합니다(이번 계획 {actionCount:N0}개). " +
+                          "확장자·크기 필터로 그룹을 나누거나 일부만 체크해서 나눠 실행하세요.");
                 return;
             }
             var withMode = planned.Select(x => x.Plan with { Mode = Mode }).ToList();
@@ -443,8 +529,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                HasScanError = true;
-                ErrorMessage = $"작업 계획을 저장하지 못해 실행하지 않았습니다: {ex.Message}";
+                ShowError("처리하지 않았습니다", string.Empty, $"작업 계획을 저장하지 못해 실행하지 않았습니다: {ex.Message}");
                 return;
             }
             var plans = planned.Select((x, i) => (x.Group, Plan: stamped[i])).ToList();
@@ -462,10 +547,12 @@ public sealed partial class ResultsViewModel : ViewModelBase
 
             using var cts = new CancellationTokenSource();
             _applyCts = cts;
+            BeginProgress(plans.Select(p => p.Plan).ToList());
             IsExecuting = true;
             // 파일 분류·폴더 감시가 돌고 있으면 끝날 때까지 기다린다. 그동안 감시는 대기열처럼 기다린다.
             using var turn = await _cleanup.Gate.EnterAsync();
             await RunInBackgroundAsync(plans, cts.Token);
+            Finish(plans, cts.IsCancellationRequested);
         }
         finally
         {
@@ -508,9 +595,156 @@ public sealed partial class ResultsViewModel : ViewModelBase
         {
             item.Group.ApplyResults(item.Plan, item.Results);
             UpdateSummary(item.Group);
+            Tally(item.Plan, item.Results);
             if (++applied % 200 == 0)
                 await Task.Yield();
         }
+    }
+
+    // ── 진행·완료 집계 ────────────────────────────────────────────────────
+    private int _stagedN, _recycledN, _movedN, _quarantinedN, _failedN, _skippedN, _cancelledN;
+    private long _doneBytes, _stagedBytes;
+
+    private void BeginProgress(IReadOnlyList<GroupPlan> plans)
+    {
+        IsFinished = false;
+        _stagedN = _recycledN = _movedN = _quarantinedN = _failedN = _skippedN = _cancelledN = 0;
+        _doneBytes = _stagedBytes = 0;
+        ApplyTotal = plans.Sum(p => p.Actions.Count);
+        ApplyDone = 0;
+        ApplyFraction = 0;
+        ApplyCurrentFile = string.Empty;
+        var allDelete = plans.All(p => p.Actions.All(a => a.Action == FileAction.Delete));
+        ApplyTitle = !allDelete ? "파일을 처리하는 중"
+                   : Mode == CleanupMode.Staging ? "보관함으로 옮기는 중" : "휴지통으로 보내는 중";
+        ApplyLine = $"{ApplyTotal:N0}개 중 0개 처리";
+    }
+
+    private void Tally(GroupPlan plan, IReadOnlyList<ActionResult> results)
+    {
+        foreach (var r in results)
+        {
+            var action = plan.Actions.FirstOrDefault(a => a.File == r.File)?.Action;
+            switch (r.Outcome)
+            {
+                case ActionOutcome.Succeeded:
+                    _doneBytes += r.File.SizeBytes;
+                    if (action == FileAction.Delete && plan.Mode == CleanupMode.Staging) { _stagedN++; _stagedBytes += r.File.SizeBytes; }
+                    else if (action == FileAction.Delete) _recycledN++;
+                    else if (action == FileAction.Quarantine) _quarantinedN++;
+                    else _movedN++;
+                    break;
+                case ActionOutcome.Failed:    _failedN++; break;
+                case ActionOutcome.Cancelled: _cancelledN++; break;
+                default:                      _skippedN++; break;
+            }
+        }
+        ApplyDone += results.Count;
+        ApplyFraction = ApplyTotal > 0 ? (double)ApplyDone / ApplyTotal : 0;
+        ApplyLine = $"{ApplyTotal:N0}개 중 {ApplyDone:N0}개 처리";
+        if (results.Count > 0)
+            ApplyCurrentFile = results[^1].File.FullPath;
+    }
+
+    private void Finish(List<(DuplicateGroupViewModel Group, GroupPlan Plan)> plans, bool cancelled)
+    {
+        var succeeded = _stagedN + _recycledN + _movedN + _quarantinedN;
+        FinishedComplete = !cancelled && succeeded > 0 && _failedN == 0 && _skippedN == 0;
+        FinishTitle = cancelled ? "처리를 멈췄습니다"
+                    : succeeded == 0 ? "처리하지 못했습니다"
+                    : "정리를 마쳤습니다";
+
+        if (succeeded == 0)
+            FinishLine = "옮기거나 지운 파일이 없습니다.";
+        else if (succeeded == _stagedN)
+            FinishLine = $"파일 {_stagedN:N0}개, {FormatBytes(_stagedBytes)}를 보관함으로 옮겼습니다.";
+        else
+        {
+            var parts = new List<string>();
+            if (_stagedN > 0)      parts.Add($"보관함 {_stagedN:N0}개");
+            if (_recycledN > 0)    parts.Add($"휴지통 {_recycledN:N0}개");
+            if (_quarantinedN > 0) parts.Add($"격리 {_quarantinedN:N0}개");
+            if (_movedN > 0)       parts.Add($"이동 {_movedN:N0}개");
+            FinishLine = $"파일 {succeeded:N0}개, {FormatBytes(_doneBytes)}를 처리했습니다 ({string.Join(" · ", parts)}).";
+        }
+
+        var hints = new List<string>();
+        if (_stagedN > 0)    hints.Add("보관함에서 되돌리거나 직접 비울 수 있습니다.");
+        if (_failedN > 0)    hints.Add($"{_failedN:N0}개는 처리하지 못했습니다. 파일 줄의 문구를 확인하세요.");
+        if (_skippedN > 0)   hints.Add($"{_skippedN:N0}개는 건너뛰었습니다.");
+        if (_cancelledN > 0) hints.Add($"남은 {_cancelledN:N0}개는 처리하지 않았습니다.");
+        FinishHint = string.Join(" ", hints);
+
+        _finishedBatch = plans.Count > 0 ? plans[0].Plan.BatchId : Guid.Empty;
+        _finishedGroups = plans.Select(p => p.Group).Distinct().ToList();
+        FinishHasStaged = _stagedN > 0;
+        CanUndoAll = _stagedN > 0 && _staging is not null && _finishedBatch != Guid.Empty;
+        IsFinished = true;
+    }
+
+    /// <summary>처리 완료 화면의 "보관함 보기".</summary>
+    [RelayCommand]
+    private void OpenStaging() => OpenStagingRequested?.Invoke();
+
+    [RelayCommand]
+    private void DismissFinished() => IsFinished = false;
+
+    /// <summary>
+    /// 처리 완료 화면의 "모두 되돌리기". 보관함의 작업 단위 되돌리기를 이 배치에 그대로 부른다.
+    /// 원래 위치에 다른 파일이 생긴 것은 보관함에 그대로 둔다(보관함 화면과 같다).
+    /// </summary>
+    [RelayCommand]
+    private async Task UndoAllAsync()
+    {
+        if (IsApplying || !CanUndoAll || _staging is null)
+            return;
+        IsApplying = true;
+        try
+        {
+            using var turn = await _cleanup.Gate.EnterAsync();
+            var (restored, skipped) = await _staging.RestoreBatchAsync(_finishedBatch);
+            foreach (var group in _finishedGroups)
+            {
+                foreach (var f in group.Files.Where(f => f.IsStaged && File.Exists(f.Entry.FullPath) && !File.Exists(f.CurrentPath)))
+                    f.ShowRestored(new ActionResult(f.Entry, ActionOutcome.Succeeded, "보관함에서 되돌림"));
+                UpdateSummary(group);
+            }
+            FinishedComplete = false;
+            FinishTitle = "되돌렸습니다";
+            FinishLine = skipped == 0
+                ? $"{restored:N0}개를 원래 위치로 되돌렸습니다."
+                : $"{restored:N0}개를 되돌렸습니다. {skipped:N0}개는 원래 위치에 다른 파일이 있어 보관함에 그대로 두었습니다.";
+            FinishHint = string.Empty;
+            CanUndoAll = false;
+            FinishHasStaged = skipped > 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            FinishHint = $"되돌리기 실패: {ex.Message}";
+        }
+        finally
+        {
+            IsApplying = false;
+        }
+    }
+
+    // ── 스캔 실패 화면 ────────────────────────────────────────────────────
+    /// <summary>같은 설정으로 바로 다시 스캔한다.</summary>
+    [RelayCommand]
+    private void RescanSame()
+    {
+        if (_currentJob is null || IsScanning)
+            return;
+        StartScan(_scanJobService.CreateJob($"스캔 {DateTime.Now:yyyy-MM-dd HH:mm}", _currentJob.Filter));
+    }
+
+    /// <summary>실패한 경로를 제외 폴더에 넣고 새 스캔 화면을 연다. 시작은 사용자가 누른다.</summary>
+    [RelayCommand]
+    private void ExcludeAndRescan()
+    {
+        if (_currentJob is null || !HasFailedPath)
+            return;
+        ExcludeAndRescanRequested?.Invoke(_currentJob.Filter, FailedPath);
     }
 
     public void LoadJob(ScanJob job)
@@ -519,6 +753,9 @@ public sealed partial class ResultsViewModel : ViewModelBase
         ScanName = job.Name;
         IsScanning = false;
         HasScanError = false;
+        IsScanFailed = false;
+        FailedPath = string.Empty;
+        IsFinished = false;
         ErrorMessage = string.Empty;
         HasSkippedFiles = false;
         HasMergedAliases = false;

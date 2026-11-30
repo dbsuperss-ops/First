@@ -9,6 +9,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using DupeFinderPro.Domain.Models;
 using DupeFinderPro.ViewModels.Duplicate;
+using DupeFinderPro.Views;
 
 namespace DupeFinderPro.Views.Duplicate;
 
@@ -29,28 +30,55 @@ public partial class ResultsView : UserControl
             if (DataContext is ResultsViewModel vm)
                 vm.ConfirmPlanAsync = ConfirmPlanAsync;
         };
+        // 창 폭에 따라 배치를 바꾼다: 좁으면 미리보기는 덮개, 목록이 좁으면 처리 방식 칸을 아래 줄로.
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty)
+                Classes.Set("narrow", Bounds.Width < NarrowWidth);
+        };
+        ListHost.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty)
+                Classes.Set("narrow-list", ListHost.Bounds.Width < NarrowListWidth);
+        };
+    }
+
+    /// <summary>결과 화면 폭이 이보다 작으면(창 약 1200px 미만) 미리보기를 덮개로 띄운다.</summary>
+    private const double NarrowWidth = 960;
+    /// <summary>목록 폭이 이보다 작으면 파일 줄의 처리 방식 칸을 이름 아래 줄로 내린다.</summary>
+    private const double NarrowListWidth = 780;
+
+    private void ClosePreview_Click(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is ResultsViewModel vm)
+            vm.HasSelectedFile = false;
+    }
+
+    /// <summary>파일 줄 경로의 "전체 경로 복사".</summary>
+    private async void CopyPath_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: FileEntryViewModel file }) return;
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(file.FullPath);
     }
 
     /// <summary>
     /// 계획 요약을 보여 주고 동의를 받는다. 규모가 크면 파일 수를 직접 입력해야 확인 버튼이 켜진다.
-    /// 기본 버튼은 "취소"다.
+    /// 기본 버튼은 "취소"다. 확인 창에는 마녀를 넣지 않는다.
     /// </summary>
     private async Task<bool> ConfirmPlanAsync(PlanSummary plan)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return false;
 
         var toStaging = plan.Mode == CleanupMode.Staging;
-        var dialog = new Window
-        {
-            Title = toStaging ? "보관함으로 옮기기 확인" : "휴지통으로 보내기 확인",
-            Width = 560,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
-        var cancel = new Button { Content = "취소", IsCancel = true, IsDefault = true };
-        var confirm = new Button { Content = toStaging ? "보관함으로 옮기기" : "휴지통으로 보내기" };
-        var save = new Button { Content = "계획 저장(JSON)…", Classes = { "secondary" } };
+        var title = toStaging ? "보관함으로 옮기기 확인" : "휴지통으로 보내기 확인";
+        var confirmText = toStaging ? "보관함으로 옮기기" : "휴지통으로 보내기";
+        var dialog = DialogChrome.Create(title, 600);
+
+        var cancel = DialogChrome.Cancel();
+        // 확인 버튼은 primary다. 숫자 입력이 필요하면 맞게 입력할 때까지 꺼져 있다(꺼진 모양은 paper-3).
+        var confirm = DialogChrome.IconButton(confirmText, toStaging ? "IconArchive" : "IconTrash", "primary");
+        var save = DialogChrome.IconButton("계획 저장(JSON)…", "IconSave", "quiet");
         cancel.Click += (_, _) => dialog.Close(false);
         confirm.Click += (_, _) => dialog.Close(true);
         save.Click += async (_, _) =>
@@ -65,58 +93,115 @@ public partial class ResultsView : UserControl
                 vm.ExportPendingPlan(path);
         };
 
-        var content = new StackPanel { Margin = new Thickness(20), Spacing = 12 };
-        content.Children.Add(new TextBlock
+        var content = new StackPanel { Margin = new Thickness(40), Spacing = 24 };
+        content.Children.Add(DialogChrome.Title(title));
+        content.Children.Add(DialogChrome.Body(toStaging
+            ? "같은 드라이브의 보관함(.DupeFinderPro-Staging)으로 옮깁니다. 보관함에서 되돌리거나 직접 비울 수 있습니다."
+            : "휴지통으로 보냅니다. 휴지통에 넣을 수 없는 위치의 파일은 지우지 않고 남겨 둡니다."));
+
+        // 규모: 그룹 · 파일 · 용량
+        var scale = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 40 };
+        scale.Children.Add(Figure($"{plan.Groups:N0}", "그룹"));
+        scale.Children.Add(Figure($"{plan.Files:N0}", "파일"));
+        scale.Children.Add(Figure(FormatBytes(plan.Bytes), "용량"));
+        content.Children.Add(new Border
         {
-            Text = (toStaging
-                       ? "같은 드라이브의 보관함(.DupeFinderPro-Staging)으로 옮깁니다. 보관함에서 되돌리거나 직접 비울 수 있습니다."
-                       : "휴지통으로 보냅니다. 휴지통에 넣을 수 없는 위치의 파일은 지우지 않고 남겨 둡니다.") +
-                   $"{Environment.NewLine}그룹 {plan.Groups:N0}개 · 파일 {plan.Files:N0}개 · {FormatBytes(plan.Bytes)}",
-            TextWrapping = TextWrapping.Wrap,
-            FontWeight = FontWeight.SemiBold
+            BorderBrush = DialogChrome.Brush("RuleBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 1),
+            Padding = new Thickness(0, 16),
+            Child = scale
         });
 
-        var lines = new StackPanel { Spacing = 2 };
+        // 폴더별 줄 (많은 순 최대 10줄)
+        var lines = new StackPanel();
         foreach (var line in plan.ByFolder.Take(10))
-            lines.Children.Add(new TextBlock
-            {
-                Text = $"{line.Folder}  —  {line.Files:N0}개, {FormatBytes(line.Bytes)}",
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                FontSize = 12
-            });
+            lines.Children.Add(FolderRow(line.Folder, line.Files, line.Bytes, more: false));
         if (plan.ByFolder.Count > 10)
-            lines.Children.Add(new TextBlock { Text = $"… 외 폴더 {plan.ByFolder.Count - 10:N0}개", FontSize = 12 });
+        {
+            var rest = plan.ByFolder.Skip(10).ToList();
+            lines.Children.Add(FolderRow($"… 외 폴더 {rest.Count:N0}개", rest.Sum(l => l.Files), rest.Sum(l => l.Bytes), more: true));
+        }
         content.Children.Add(lines);
 
         foreach (var warning in plan.Warnings)
-            content.Children.Add(new TextBlock
-            {
-                Text = warning,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Brushes.DarkOrange
-            });
+            content.Children.Add(DialogChrome.Warning(warning));
 
-        if (PlanSummary.NeedsTypedConfirmation(plan))
+        var typedRequired = PlanSummary.NeedsTypedConfirmation(plan);
+        if (typedRequired)
         {
             confirm.IsEnabled = false;
-            var typed = new TextBox { Watermark = plan.Files.ToString() };
-            typed.TextChanged += (_, _) => confirm.IsEnabled = typed.Text?.Trim() == plan.Files.ToString();
-            content.Children.Add(new TextBlock
+            var typed = new TextBox { Width = 180, MinHeight = 44, HorizontalAlignment = HorizontalAlignment.Left };
+            typed.Classes.Add("input");
+            // 쉼표를 붙여 입력해도 같은 숫자로 본다. 숫자가 정확히 같아야 켜진다.
+            typed.TextChanged += (_, _) =>
+                confirm.IsEnabled = (typed.Text ?? string.Empty).Replace(",", "").Trim() == plan.Files.ToString();
+            var label = new TextBlock
             {
-                Text = $"처리할 파일 수({plan.Files})를 입력해야 확인 버튼이 켜집니다.",
-                TextWrapping = TextWrapping.Wrap
-            });
-            content.Children.Add(typed);
+                Text = $"처리할 파일 수({plan.Files:N0})를 입력해야 확인 버튼이 켜집니다.",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = DialogChrome.Num("TextSm"),
+                FontWeight = FontWeight.Medium
+            };
+            content.Children.Add(new StackPanel { Spacing = 8, Children = { label, typed } });
         }
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
-        buttons.Children.Add(save);
-        buttons.Children.Add(cancel);
-        buttons.Children.Add(confirm);
-        content.Children.Add(buttons);
-        dialog.Content = content;
+        var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), ColumnSpacing = 12 };
+        actions.Children.Add(save);
+        Grid.SetColumn(cancel, 2);
+        Grid.SetColumn(confirm, 3);
+        actions.Children.Add(cancel);
+        actions.Children.Add(confirm);
+        content.Children.Add(actions);
 
+        content.Children.Add(new TextBlock
+        {
+            Text = "Enter 키는 \"취소\"를 누릅니다." +
+                   (typedRequired ? $" 파일 수를 맞게 입력하면 \"{confirmText}\"가 켜집니다." : string.Empty),
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = DialogChrome.Num("TextXs"),
+            Foreground = DialogChrome.Brush("MutedBrush"),
+            Margin = new Thickness(0, -8, 0, 0)
+        });
+
+        dialog.Content = new ScrollViewer { Content = content, MaxHeight = Math.Max(400, owner.Bounds.Height - 40) };
+        dialog.Opened += (_, _) => cancel.Focus();
         return await dialog.ShowDialog<bool>(owner);
+    }
+
+    private static StackPanel Figure(string value, string label) => new()
+    {
+        Spacing = 2,
+        Children =
+        {
+            new TextBlock
+            {
+                Text = value, FontSize = DialogChrome.Num("TextH1"), FontWeight = FontWeight.SemiBold,
+                FontFeatures = new FontFeatureCollection { FontFeature.Parse("+tnum") }
+            },
+            new TextBlock { Text = label, FontSize = DialogChrome.Num("TextSm"), Foreground = DialogChrome.Brush("MutedBrush") }
+        }
+    };
+
+    private static Border FolderRow(string folder, int files, long bytes, bool more)
+    {
+        var ink = DialogChrome.Brush(more ? "MutedBrush" : "InkBrush");
+        var ink2 = DialogChrome.Brush(more ? "MutedBrush" : "Ink2Brush");
+        var size = DialogChrome.Num("TextSm");
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,72,84"), ColumnSpacing = 16 };
+        grid.Children.Add(new TextBlock { Text = folder, TextWrapping = TextWrapping.Wrap, FontSize = size, Foreground = ink });
+        var count = new TextBlock { Text = $"{files:N0}개", FontSize = size, Foreground = ink2, TextAlignment = TextAlignment.Right };
+        var amount = new TextBlock { Text = FormatBytes(bytes), FontSize = size, Foreground = ink2, TextAlignment = TextAlignment.Right };
+        Grid.SetColumn(count, 1);
+        Grid.SetColumn(amount, 2);
+        grid.Children.Add(count);
+        grid.Children.Add(amount);
+        return new Border
+        {
+            Padding = new Thickness(0, 8),
+            BorderBrush = DialogChrome.Brush("RuleBrush"),
+            BorderThickness = new Thickness(0, 0, 0, more ? 0 : 1),
+            Child = grid
+        };
     }
 
     private static string FormatBytes(long bytes)

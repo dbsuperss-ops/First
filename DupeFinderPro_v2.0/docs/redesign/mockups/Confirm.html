@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Filewitch 중복 파일 탐지 화면 시안"><title>Filewitch · 처리 확인 창</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400&amp;family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css"></head>
+<body><div class="scrim"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+<h1 id="dlg-title">보관함으로 옮기기 확인</h1>
+<p class="lede">같은 드라이브의 보관함(.DupeFinderPro-Staging)으로 옮깁니다. 보관함에서 되돌리거나 직접 비울 수 있습니다.</p>
+<div class="scale"><div><div class="figure">214</div><div class="label">그룹</div></div><div><div class="figure">1,412</div><div class="label">파일</div></div><div><div class="figure">6.8<small> GB</small></div><div class="label">용량</div></div></div>
+<ul class="folders" aria-label="폴더별 처리 수">
+<li><span>C:\Users\고선생\Downloads</span><span>1,204개</span><span>3.1 GB</span></li>
+<li><span>D:\결산\2026</span><span>58개</span><span>1.9 GB</span></li>
+<li><span>D:\Projects\영상</span><span>21개</span><span>1.2 GB</span></li>
+<li><span>C:\Users\고선생\Desktop</span><span>17개</span><span>402 MB</span></li>
+<li class="more"><span>… 외 폴더 6개</span><span>112개</span><span>210 MB</span></li>
+</ul>
+<div class="panel panel--warn" role="alert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path></svg><div class="body"><p><strong>한 폴더에서 많은 파일을 처리합니다.</strong> 한 폴더(C:\Users\고선생\Downloads)에서 1,204개를 처리합니다. 프로그램이나 백업 폴더가 아닌지 확인하세요.</p></div></div>
+<div class="typecheck"><label for="cnt">처리할 파일 수(1,412)를 입력해야 확인 버튼이 켜집니다.</label><input id="cnt" type="text" inputmode="numeric" autocomplete="off"></div>
+<div class="actions">
+<button class="btn btn--quiet" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"></path><path d="M8 3v5h7M8 21v-7h8v7"></path></svg>계획 저장(JSON)…</button>
+<span class="grow"></span>
+<button class="btn is-default" type="button" autofocus="">취소</button>
+<button class="btn btn--ghost" type="button" disabled=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v4H3z"></path><path d="M5 11v9h14v-9"></path><path d="M10 15h4"></path></svg>보관함으로 옮기기</button>
+</div>
+<p class="kbd">Enter 키는 “취소”를 누릅니다. 파일 수를 맞게 입력하면 “보관함으로 옮기기”가 켜집니다.</p>
+</section></div></body></html>

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Filewitch 중복 파일 탐지 화면 시안"><title>Filewitch · 스캔 결과</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400&amp;family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css"></head>
+<body><div class="app"><nav class="side" aria-label="주 메뉴">
+<a class="brand" href="#home"><img src="../sprites/filewitch_idle_still.png" alt="" width="34" height="42"><span>Filewitch</span></a>
+<div class="navgroup"><a class="navlink" href="#home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V21h14V9.5"></path></svg><span>홈</span></a></div>
+<div class="navgroup"><p>파일 분류</p>
+<a class="navlink" href="#scenarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"></path><path d="M3 6h.01M3 12h.01M3 18h.01"></path></svg><span>시나리오</span></a>
+<a class="navlink" href="#organize"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l14 8-14 8z"></path></svg><span>파일 정리</span></a>
+<a class="navlink" href="#orglog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v5h5"></path><path d="M12 7v5l3 2"></path></svg><span>정리 기록</span></a>
+<a class="navlink" href="#orgstats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg><span>정리 통계</span></a>
+</div>
+<hr>
+<div class="navgroup"><p>중복 파일 탐지</p>
+<a class="navlink" href="#newscan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg><span>새 스캔</span></a>
+<a class="navlink" href="#results" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg><span>스캔 결과</span></a>
+<a class="navlink" href="#scanlog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><span>스캔 기록</span></a>
+<a class="navlink" href="#archive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v4H3z"></path><path d="M5 11v9h14v-9"></path><path d="M10 15h4"></path></svg><span>보관함</span></a>
+</div>
+</nav><main class="main"><div class="alert" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path></svg><p><strong>자동 실행이 꺼져 있습니다.</strong> 켜져 있는 파일 분류 시나리오의 자동 실행이 꺼져 있습니다. 폴더 감시는 새 파일을 옮기지 않고 기록만 남깁니다. 자동으로 옮기려면 시나리오 편집에서 “자동 실행”을 허용하세요.</p><button class="btn btn--quiet btn--sm" type="button">닫기</button></div><div class="work">
+<div class="content"><header class="head"><div><h1>결과</h1><p class="sub">스캔 2026-11-30 10:12</p></div><div class="toolbar" role="toolbar" aria-label="결과 작업">
+<button class="btn btn--quiet" type="button">전체 선택</button>
+<span class="sep"></span>
+<span class="help">체크한 파일 일괄 설정</span>
+<span class="bulk" role="group" aria-label="체크한 파일 일괄 설정"><button class="btn btn--quiet btn--sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>삭제</button><button class="btn btn--quiet btn--sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"></path></svg>격리</button><button class="btn btn--quiet btn--sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>이동</button></span>
+<span class="sep"></span>
+<button class="btn btn--danger" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>중복 삭제…</button>
+<button class="btn btn--primary" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>전체 적용</button>
+</div></header><div class="panels">
+<div class="panel panel--warn" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"></path><path d="M10.6 6.1A9.9 9.9 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-3 3.5M6.6 6.6C4.2 8.2 3 12 3 12s4 6 9 6a9 9 0 0 0 4.4-1.1"></path></svg><div class="body"><p><strong>검사하지 못한 파일 37개</strong> (읽을 수 없거나 클라우드에만 있음). 중복 여부를 알 수 없습니다. 접근 권한이 없는 폴더 안의 파일은 이 목록에도 나오지 않습니다.</p><details><summary>경로 37개 보기</summary></details></div></div>
+<div class="panel" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><div class="body"><p><strong>그 위치에 있어야 하는 파일이라 검사하지 않은 파일 2,914개</strong></p><p class="counts"><span>Git 저장소 <b>1,206</b></span><span>점(.) 폴더 <b>842</b></span><span>빌드 출력 폴더 <b>611</b></span><span>백업 폴더 <b>198</b></span><span>Windows·프로그램 폴더 <b>57</b></span></p></div></div>
+<div class="panel" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg><div class="body"><p>같은 실제 파일을 가리키는 경로 12개(정션·매핑 드라이브·하드 링크 등)는 한 번만 셌습니다.</p></div></div>
+</div><div class="sheet"><div class="summary">
+<div class="stat"><span class="figure">1,284</span><span class="label">중복 그룹</span></div>
+<div class="stat"><span class="figure">48,210</span><span class="label">검색된 파일</span></div>
+<div class="stat stat--key"><span class="figure">18.4<small>GB</small></span><span class="label">낭비 공간</span></div>
+<div class="stat"><span class="figure">3분 12초</span><span class="label">소요 시간</span></div>
+</div></div><div class="settings">
+<label class="check"><input type="checkbox"><span>휴지통으로 보내기</span></label>
+<span class="help">꺼 두면 “삭제”한 파일은 보관함으로 옮깁니다. 휴지통은 30일 뒤나 용량이 차면 자동으로 비워집니다.</span>
+<span class="pick"><span class="k">격리 폴더</span><button class="btn btn--ghost btn--sm" type="button" title="D:\Filewitch\Quarantine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"></path></svg>Quarantine</button></span>
+<span class="pick"><span class="k">이동 대상</span><button class="btn btn--ghost btn--sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"></path></svg>미설정</button></span>
+</div><div class="filters">
+<label class="field">정렬<select><option>낭비 공간 큰 순</option><option>파일 수 많은 순</option><option>수정 시각 최근 순</option></select></label>
+<label class="field">확장자<input type="text" placeholder="예: jpg" size="10"></label>
+<label class="field">최소 낭비(MB)<input type="number" value="0" min="0" style="width: 96px"></label>
+<span class="count">그룹 1,284개 중 1,284개 표시</span>
+</div><div class="ledger" role="table" aria-label="중복 그룹">
+<section class="group" role="rowgroup"><div class="ghead">
+<input type="checkbox" aria-label="그룹 1 전체 선택" checked="">
+<span class="no">#1</span>
+<span class="hash">a3f9c2e1 7b04…</span>
+<span class="gmeta"><span>파일 3개</span><span class="waste">낭비 2.1 GB</span></span>
+<span class="grow"></span>
+<button class="btn btn--quiet btn--sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 20 12-12"></path><path d="m14 6 2-2 4 4-2 2"></path><path d="M19 13v2M18 14h2M6 3v2M5 4h2"></path></svg>자동 선택</button>
+<button class="iconbtn" type="button" aria-label="접기" aria-expanded="true"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span></button>
+</div><div class="frow is-picked" role="row">
+<input type="checkbox" aria-label="회의영상_원본.mp4 선택" checked="">
+<div class="fname"><button type="button">회의영상_원본.mp4</button><span class="fpath" title="D:\Projects\2026\영상\회의영상_원본.mp4">D:\Projects\2026\영상\회의영상_원본.mp4</span></div>
+<span class="fnum r">1.05 GB</span>
+<span class="fnum">2026-10-14 15:20</span>
+<div class="fate" role="radiogroup" aria-label="처리 방식"><label class="keep"><input type="radio" name="g1a" value="keep" checked=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>유지</label><label class=""><input type="radio" name="g1a" value="move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>이동</label><label class=""><input type="radio" name="g1a" value="quar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"></path></svg>격리</label><label class="del"><input type="radio" name="g1a" value="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>삭제</label></div>
+</div><div class="frow" role="row">
+<input type="checkbox" aria-label="회의영상_원본 (1).mp4 선택" checked="">
+<div class="fname"><button type="button">회의영상_원본 (1).mp4</button><span class="fpath" title="C:\Users\고선생\Downloads\회의영상_원본 (1).mp4">C:\Users\…\회의영상_원본 (1).mp4</span></div>
+<span class="fnum r">1.05 GB</span>
+<span class="fnum">2026-10-15 09:02</span>
+<div class="fate" role="radiogroup" aria-label="처리 방식"><label class="keep"><input type="radio" name="g1b" value="keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>유지</label><label class=""><input type="radio" name="g1b" value="move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>이동</label><label class=""><input type="radio" name="g1b" value="quar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"></path></svg>격리</label><label class="del"><input type="radio" name="g1b" value="del" checked=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>삭제</label></div>
+</div><div class="frow" role="row">
+<input type="checkbox" aria-label="회의영상_원본.mp4 선택">
+<div class="fname"><button type="button">회의영상_원본.mp4</button><span class="fpath" title="E:\백업\2026-10\회의영상_원본.mp4">E:\백업\2026-10\회의영상_원본.mp4</span></div>
+<span class="fnum r">1.05 GB</span>
+<span class="fnum">2026-10-14 15:20</span>
+<span class="keep-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"></path></svg>기준 폴더 (지우지 않음)</span>
+</div></section>
+<section class="group" role="rowgroup"><div class="ghead">
+<input type="checkbox" aria-label="그룹 2 전체 선택" checked="">
+<span class="no">#2</span>
+<span class="hash">5e81d0aa 92c3…</span>
+<span class="gmeta"><span>파일 4개</span><span class="waste">낭비 845 MB</span></span>
+<span class="grow"></span>
+<button class="btn btn--quiet btn--sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 20 12-12"></path><path d="m14 6 2-2 4 4-2 2"></path><path d="M19 13v2M18 14h2M6 3v2M5 4h2"></path></svg>자동 선택</button>
+<button class="iconbtn" type="button" aria-label="접기" aria-expanded="true"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span></button>
+</div><p class="gnote"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path></svg><span>남길 사본이 임시 폴더에 있어 “중복 삭제”에서 뺐습니다. 남길 파일을 직접 고르세요.</span></p><div class="frow" role="row">
+<input type="checkbox" aria-label="KSCE_결산_11월.xlsx 선택" checked="">
+<div class="fname"><button type="button">KSCE_결산_11월.xlsx</button><span class="fpath" title="C:\Users\고선생\AppData\Local\Temp\KSCE_결산_11월.xlsx">C:\Users\…\KSCE_결산_11월.xlsx</span></div>
+<span class="fnum r">281 MB</span>
+<span class="fnum">2026-11-28 18:44</span>
+<div class="fate" role="radiogroup" aria-label="처리 방식"><label class="keep"><input type="radio" name="g2a" value="keep" checked=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>유지</label><label class=""><input type="radio" name="g2a" value="move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>이동</label><label class=""><input type="radio" name="g2a" value="quar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"></path></svg>격리</label><label class="del"><input type="radio" name="g2a" value="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>삭제</label></div>
+</div><div class="frow" role="row">
+<input type="checkbox" aria-label="KSCE_결산_11월.xlsx 선택" checked="">
+<div class="fname"><button type="button">KSCE_결산_11월.xlsx</button><span class="fpath" title="D:\결산\2026\11월\KSCE_결산_11월.xlsx">D:\결산\2026\11월\KSCE_결산_11월.xlsx</span></div>
+<span class="fnum r">281 MB</span>
+<span class="fnum">2026-11-28 18:40</span>
+<div class="fate" role="radiogroup" aria-label="처리 방식"><label class="keep"><input type="radio" name="g2b" value="keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>유지</label><label class=""><input type="radio" name="g2b" value="move" checked=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>이동</label><label class=""><input type="radio" name="g2b" value="quar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"></path></svg>격리</label><label class="del"><input type="radio" name="g2b" value="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>삭제</label></div>
+</div><div class="frow" role="row">
+<input type="checkbox" aria-label="KSCE_결산_11월_최종.xlsx 선택">
+<div class="fname"><button type="button">KSCE_결산_11월_최종.xlsx</button><span class="fpath" title="D:\결산\2026\11월\보고\KSCE_결산_11월_최종.xlsx">D:\결산\…\KSCE_결산_11월_최종.xlsx</span></div>
+<span class="fnum r">281 MB</span>
+<span class="fnum">2026-11-28 18:40</span>
+<div class="done-cell"><span class="fresult"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v4H3z"></path><path d="M5 11v9h14v-9"></path><path d="M10 15h4"></path></svg>보관함으로 옮김</span><button class="btn btn--ghost btn--sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path></svg>되돌리기</button></div>
+</div><div class="frow" role="row">
+<input type="checkbox" aria-label="KSCE_결산_11월 사본.xlsx 선택" checked="">
+<div class="fname"><button type="button">KSCE_결산_11월 사본.xlsx</button><span class="fpath" title="\\nas01\finance\공유\KSCE_결산_11월 사본.xlsx">\\…\KSCE_결산_11월 사본.xlsx</span><span class="fresult fresult--fail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>실패: 다른 프로그램이 파일을 쓰고 있음</span></div>
+<span class="fnum r">281 MB</span>
+<span class="fnum">2026-11-29 08:15</span>
+<div class="fate" role="radiogroup" aria-label="처리 방식"><label class="keep"><input type="radio" name="g2d" value="keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>유지</label><label class=""><input type="radio" name="g2d" value="move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>이동</label><label class=""><input type="radio" name="g2d" value="quar" checked=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"></path></svg>격리</label><label class="del"><input type="radio" name="g2d" value="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>삭제</label></div>
+</div></section>
+<section class="group" role="rowgroup"><div class="ghead">
+<input type="checkbox" aria-label="그룹 3 전체 선택" checked="">
+<span class="no">#3</span>
+<span class="hash">c09e4b71 dd18…</span>
+<span class="gmeta"><span>파일 2개</span><span class="waste">낭비 312 MB</span></span>
+<span class="grow"></span>
+<button class="btn btn--quiet btn--sm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 20 12-12"></path><path d="m14 6 2-2 4 4-2 2"></path><path d="M19 13v2M18 14h2M6 3v2M5 4h2"></path></svg>자동 선택</button>
+<button class="iconbtn" type="button" aria-label="펼치기" aria-expanded="false"><span style="transform: rotate(-90deg)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span></button>
+</div></section>
+</div></div><aside class="pane" aria-label="미리보기">
+<h2>미리보기<button class="iconbtn" type="button" aria-label="미리보기 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></h2>
+<div class="thumb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"></path><path d="M14 3v4h4"></path></svg></div>
+<div><p class="pname">회의영상_원본 (1).mp4</p><p class="ppath">C:\Users\고선생\Downloads\회의영상_원본 (1).mp4</p></div>
+<dl class="meta"><dt>크기</dt><dd>1.05 GB</dd><dt>수정일</dt><dd>2026-10-15 09:02</dd><dt>생성일</dt><dd>2026-10-15 09:01</dd></dl>
+</aside></div></main></div></body></html>

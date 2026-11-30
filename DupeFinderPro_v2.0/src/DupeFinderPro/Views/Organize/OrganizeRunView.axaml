@@ -28,7 +28,7 @@
                             CornerRadius="8"
                             BorderThickness="2"
                             BorderBrush="{StaticResource BorderBrush}"
-                            Background="#F7FAFC">
+                            Background="{StaticResource Paper2Brush}">
                         <StackPanel VerticalAlignment="Center"
                                     HorizontalAlignment="Center"
                                     Spacing="4">

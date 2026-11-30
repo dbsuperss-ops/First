@@ -43,6 +43,7 @@ public sealed class ScanJobService
         {
             job.Status = ScanJobStatus.Failed;
             job.ErrorMessage = ex.Message;
+            job.FailedPath = ScanJob.PathFromError(ex.Message);
         }
         finally
         {

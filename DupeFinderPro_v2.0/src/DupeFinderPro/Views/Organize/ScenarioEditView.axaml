@@ -14,7 +14,7 @@
             </StackPanel>
 
             <!-- Validation error -->
-            <Border Background="#FFF5F5" CornerRadius="6" Padding="12 8"
+            <Border Background="{StaticResource ErrorWashBrush}" CornerRadius="6" Padding="12 8"
                     IsVisible="{Binding HasValidationError}">
                 <TextBlock Foreground="{StaticResource StatusRedBrush}"
                            Text="{Binding ValidationError}"/>

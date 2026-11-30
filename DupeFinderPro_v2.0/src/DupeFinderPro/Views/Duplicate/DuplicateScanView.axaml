@@ -8,7 +8,7 @@
 
         <!-- ── 하단 고정 시작 버튼 ── -->
         <Border DockPanel.Dock="Bottom"
-                Background="White"
+                Background="{StaticResource CardBrush}"
                 BorderBrush="{StaticResource BorderBrush}"
                 BorderThickness="0 1 0 0"
                 Padding="32 16">
@@ -53,7 +53,7 @@
                             CornerRadius="8"
                             BorderThickness="2"
                             BorderBrush="{StaticResource BorderBrush}"
-                            Background="#F7FAFC">
+                            Background="{StaticResource Paper2Brush}">
                         <StackPanel VerticalAlignment="Center"
                                     HorizontalAlignment="Center"
                                     Spacing="4">
@@ -97,7 +97,7 @@
                             CornerRadius="8"
                             BorderThickness="2"
                             BorderBrush="{StaticResource BorderBrush}"
-                            Background="#FFF8F8">
+                            Background="{StaticResource ErrorWashBrush}">
                         <StackPanel VerticalAlignment="Center"
                                     HorizontalAlignment="Center"
                                     Spacing="4">
@@ -115,7 +115,7 @@
                             <DataTemplate x:DataType="x:String">
                                 <Grid ColumnDefinitions="*,Auto" Margin="0 2">
                                     <Border CornerRadius="4" Padding="8 4"
-                                            Background="#1AEF4444" VerticalAlignment="Center">
+                                            Background="{StaticResource ErrorWashBrush}" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding}"
                                                    Foreground="{StaticResource StatusRedBrush}"
                                                    FontSize="13"/>
@@ -146,7 +146,7 @@
                             <DataTemplate x:DataType="x:String">
                                 <Grid ColumnDefinitions="*,Auto" Margin="0 2">
                                     <Border CornerRadius="4" Padding="8 4"
-                                            Background="#1A10B981" VerticalAlignment="Center">
+                                            Background="{StaticResource Hill2Brush}" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding}"
                                                    Foreground="{StaticResource StatusGreenBrush}"
                                                    FontSize="13"/>

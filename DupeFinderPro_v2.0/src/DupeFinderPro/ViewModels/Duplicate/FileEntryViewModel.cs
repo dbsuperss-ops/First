@@ -12,15 +12,19 @@ public sealed partial class FileEntryViewModel : ObservableObject
     [ObservableProperty] private FileAction _selectedAction = FileAction.Keep;
     [ObservableProperty] private bool _isProcessing;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRestore), nameof(CanAct))]
+    [NotifyPropertyChangedFor(nameof(CanRestore), nameof(CanAct), nameof(HasInlineMessage))]
     private bool _isDone;
-    [ObservableProperty] private ActionOutcome _outcome;
-    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInlineMessage), nameof(IsFailure))]
+    private ActionOutcome _outcome;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInlineMessage))]
+    private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isChecked = true;
 
     /// <summary>지금 파일이 있는 위치. 이동하면 새 위치로 바뀐다.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FullPath), nameof(CanRestore))]
+    [NotifyPropertyChangedFor(nameof(FullPath), nameof(ShortPath), nameof(CanRestore))]
     private string _currentPath;
 
     /// <summary>이동·격리·보관함으로 옮긴 파일은 원래 위치로 되돌릴 수 있다. 휴지통으로 보낸 파일은 휴지통에서 복원한다.</summary>
@@ -47,9 +51,15 @@ public sealed partial class FileEntryViewModel : ObservableObject
 
     public string FileName      => Entry.FileName;
     public string FullPath      => CurrentPath;
+    /// <summary>가운데를 줄인 경로: 드라이브·첫 폴더와 파일 이름만 남긴다. 전체 경로는 툴팁·복사로 준다.</summary>
+    public string ShortPath     => ShortenPath(CurrentPath);
     public string SizeFormatted => FormatBytes(Entry.SizeBytes);
-    public string LastModified  => Entry.LastModified.ToString("g");
-    public string CreatedAt     => Entry.CreatedAt.ToString("g");
+    public string LastModified  => Entry.LastModified.ToString("yyyy-MM-dd HH:mm");
+    public string CreatedAt     => Entry.CreatedAt.ToString("yyyy-MM-dd HH:mm");
+
+    /// <summary>파일 줄 이름 아래에 보일 문구(실패·건너뜀·중단). 처리된 파일의 결과는 오른쪽 칸에 보인다.</summary>
+    public bool HasInlineMessage => !IsDone && Outcome is not ActionOutcome.None && StatusMessage.Length > 0;
+    public bool IsFailure => Outcome == ActionOutcome.Failed;
 
     public bool IsKeep         => SelectedAction == FileAction.Keep;
     public bool IsMoveToFolder => SelectedAction == FileAction.MoveToFolder;
@@ -138,6 +148,22 @@ public sealed partial class FileEntryViewModel : ObservableObject
 
     public static bool IsImageFile(string path) =>
         ImageExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+
+    /// <summary>C:\Users\gs\Downloads\a.mp4 → C:\Users\…\a.mp4. 경로가 짧으면(폴더 둘 이하) 그대로 둔다.</summary>
+    public static string ShortenPath(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+            return path;
+        var root = Path.GetPathRoot(path) ?? string.Empty;
+        var rest = path[root.Length..].Trim(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var parts = rest.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length <= 3)
+            return path;
+        var sep = Path.DirectorySeparatorChar;
+        if (root.Length > 0 && root[^1] != sep && root[^1] != Path.AltDirectorySeparatorChar)
+            root += sep;
+        return $"{root}{parts[0]}{sep}…{sep}{parts[^1]}";
+    }
 
     private static string FormatBytes(long bytes)
     {

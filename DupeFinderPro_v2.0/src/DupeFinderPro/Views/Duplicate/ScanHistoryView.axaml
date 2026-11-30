@@ -48,7 +48,7 @@
                                             <Border CornerRadius="10" Padding="8 2"
                                                     VerticalAlignment="Center">
                                                 <Border.Background>
-                                                    <SolidColorBrush Color="#E6FFF5"/>
+                                                    <StaticResource ResourceKey="Hill2Brush"/>
                                                 </Border.Background>
                                                 <TextBlock Text="{Binding Status}"
                                                            FontSize="11" FontWeight="SemiBold"

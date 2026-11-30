@@ -10,6 +10,23 @@ public sealed class ScanJob
     public ScanResult? Result { get; set; }
     public string? ErrorMessage { get; set; }
 
+    /// <summary>실패 원인이 된 폴더·파일 경로. 오류 문구에서 경로를 찾지 못하면 null.</summary>
+    public string? FailedPath { get; set; }
+
+    /// <summary>예외 문구에서 작은따옴표로 감싼 전체 경로를 찾는다 (예: Access to the path 'D:' is denied.).</summary>
+    public static string? PathFromError(string? message)
+    {
+        if (string.IsNullOrEmpty(message))
+            return null;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(message, "'([^']+)'"))
+        {
+            var candidate = m.Groups[1].Value;
+            if (Path.IsPathFullyQualified(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
     public ScanJob(string name, ScanFilter filter)
     {
         Name = name;

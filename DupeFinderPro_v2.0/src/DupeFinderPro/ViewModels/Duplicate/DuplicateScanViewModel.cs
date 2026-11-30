@@ -138,6 +138,39 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
         ResetForm();
     }
 
+    /// <summary>
+    /// 실패한 스캔의 설정을 화면에 다시 채운다. <paramref name="extraExclude"/>가 있으면 제외 폴더에 넣는다.
+    /// 시작은 사용자가 화면을 확인하고 누른다.
+    /// </summary>
+    public void LoadFilter(ScanFilter filter, string? extraExclude)
+    {
+        ResetForm();
+        foreach (var p in filter.IncludePaths) IncludePaths.Add(p);
+        foreach (var p in filter.ExcludePaths) ExcludePaths.Add(p);
+        foreach (var p in filter.ReferencePaths ?? []) ReferencePaths.Add(p);
+        if (!string.IsNullOrWhiteSpace(extraExclude))
+            AddExcludePath(extraExclude);
+        IncludeExtensionsRaw = string.Join(", ", filter.IncludeExtensions);
+        ExcludeExtensionsRaw = string.Join(", ", filter.ExcludeExtensions);
+        IncludeKeywordsRaw   = string.Join(", ", filter.IncludeKeywords);
+        ExcludeKeywordsRaw   = string.Join(", ", filter.ExcludeKeywords);
+        MinSizeKb            = filter.MinSizeBytes / 1024;
+        HasMaxSize           = filter.MaxSizeBytes.HasValue;
+        MaxSizeKb            = filter.MaxSizeBytes / 1024;
+        CreatedFrom          = filter.CreatedFrom;
+        CreatedTo            = filter.CreatedTo;
+        ModifiedFrom         = filter.ModifiedFrom;
+        ModifiedTo           = filter.ModifiedTo;
+        ExcludeSystemFiles   = filter.ExcludeSystemFiles;
+        Recursive            = filter.Recursive;
+        IncludeEmptyFiles    = filter.IncludeEmptyFiles;
+        IncludeRiskyFolders  = filter.IncludeRiskyFolders;
+        foreach (var ft in FileTypeCategories)
+            ft.IsSelected = filter.FileTypes.Contains(ft.Category);
+        HasValidationError = false;
+        ValidationError    = string.Empty;
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────
     private bool Validate()
     {
