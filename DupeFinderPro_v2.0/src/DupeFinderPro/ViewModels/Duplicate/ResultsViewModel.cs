@@ -146,6 +146,56 @@ public sealed partial class ResultsViewModel : ViewModelBase
     private readonly List<DuplicateGroupViewModel> _allGroups = [];
     public ObservableCollection<DuplicateGroupViewModel> Groups { get; } = [];
 
+    /// <summary>
+    /// 화면에 그리는 한 줄 목록: 그룹 머리와(펼친 그룹의) 파일 줄. 가상화 목록이 이것을 그린다.
+    /// Groups가 바뀌면 다시 만들고, 그룹 하나를 접고 펼 때는 그 그룹의 파일 줄만 넣고 뺀다.
+    /// </summary>
+    [ObservableProperty] private ObservableCollection<LedgerRow> _rows = [];
+    private readonly Dictionary<DuplicateGroupViewModel, GroupHeaderRow> _headers = [];
+
+    private void RebuildRows()
+    {
+        _headers.Clear();
+        var list = new List<LedgerRow>(Groups.Count * 4);
+        foreach (var g in Groups)
+        {
+            var header = new GroupHeaderRow(g);
+            _headers[g] = header;
+            list.Add(header);
+            if (g.IsExpanded)
+                AddFileRows(list, g);
+        }
+        Rows = new ObservableCollection<LedgerRow>(list);
+    }
+
+    private static void AddFileRows(List<LedgerRow> list, DuplicateGroupViewModel g)
+    {
+        for (var i = 0; i < g.Files.Count; i++)
+            list.Add(new FileRow(g, g.Files[i], i == g.Files.Count - 1));
+    }
+
+    /// <summary>그룹 하나를 접거나 펼 때 그 그룹의 파일 줄만 넣고 뺀다.</summary>
+    private void OnGroupExpandedChanged(DuplicateGroupViewModel g)
+    {
+        if (!_headers.TryGetValue(g, out var header))
+            return;
+        var at = Rows.IndexOf(header);
+        if (at < 0)
+            return;
+        if (g.IsExpanded)
+        {
+            var add = new List<LedgerRow>();
+            AddFileRows(add, g);
+            for (var i = 0; i < add.Count; i++)
+                Rows.Insert(at + 1 + i, add[i]);
+        }
+        else
+        {
+            while (at + 1 < Rows.Count && Rows[at + 1] is FileRow fr && fr.Group == g)
+                Rows.RemoveAt(at + 1);
+        }
+    }
+
     /// <param name="staging">처리 완료 화면의 "모두 되돌리기"가 쓴다. 없으면 그 버튼을 보이지 않는다.</param>
     public ResultsViewModel(ScanJobService scanJobService, CleanupOrchestrator cleanup, IStagingStore? staging = null)
     {
@@ -170,6 +220,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         HasMergedAliases = false;
         HasExcludedByRule = false;
         Groups.Clear();
+        RebuildRows();
         PhaseLabel = "준비 중…";
         StageTitle = "준비 중";
         StageLine = "스캔을 준비하고 있습니다.";
@@ -269,6 +320,11 @@ public sealed partial class ResultsViewModel : ViewModelBase
             var groupVm = new DuplicateGroupViewModel(g, _cleanup, ConfirmPlansAsync, () => Mode) { GroupNumber = index++ };
             groupVm.Processed += () => UpdateSummary(groupVm);
             SyncPathsToGroup(groupVm);
+            groupVm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(DuplicateGroupViewModel.IsExpanded))
+                    OnGroupExpandedChanged(groupVm);
+            };
             _allGroups.Add(groupVm);
         }
 
@@ -403,6 +459,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         foreach (var g in sorted)
             Groups.Add(g);
         VisibleGroupsLabel = $"그룹 {_allGroups.Count:N0}개 중 {Groups.Count:N0}개 표시";
+        RebuildRows();
     }
 
     // ── Preview ───────────────────────────────────────────────────────────
@@ -761,6 +818,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         HasMergedAliases = false;
         HasExcludedByRule = false;
         Groups.Clear();
+        RebuildRows();
         SelectedFile = null;
         PreviewBitmap = null;
         HasSelectedFile = false;
