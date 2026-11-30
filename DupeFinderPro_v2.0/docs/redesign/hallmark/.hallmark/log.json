@@ -1,0 +1,29 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "hum",
+  "signature": "per-file fate selector on the duplicate ledger",
+  "nav": "sidebar kept, top bar with menu under 60rem",
+  "sections": [
+   "home",
+   "scan",
+   "results",
+   "history",
+   "staging",
+   "scenarios",
+   "scenario-edit",
+   "organize",
+   "organize-log",
+   "organize-stats",
+   "confirm"
+  ],
+  "waived": [
+   "1"
+  ],
+  "prompt": "Filewitch duplicate finder and file organizer, Windows desktop app screens",
+  "date": "2026-11-30"
+ }
+]
