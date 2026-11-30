@@ -41,6 +41,10 @@
         </Style>
 
         <!-- 창이 좁으면 미리보기는 목록 위 덮개로 띄운다 (목록 폭을 지킨다) -->
+        <!-- 기본 자리(오른쪽 열)도 스타일로 둔다. 직접 지정하면 좁은 창 스타일이 덮어쓰지 못한다 -->
+        <Style Selector="Border#PreviewPane">
+            <Setter Property="Grid.Column" Value="1"/>
+        </Style>
         <Style Selector=":is(UserControl).narrow Border#PreviewPane">
             <Setter Property="Grid.Column"     Value="0"/>
             <Setter Property="Grid.ColumnSpan" Value="2"/>
@@ -711,7 +715,7 @@
         <!-- ══════════════════════════════════════════════════════════ -->
         <!--  미리보기 (파일 이름을 눌렀을 때)                           -->
         <!-- ══════════════════════════════════════════════════════════ -->
-        <Border Grid.Column="1" x:Name="PreviewPane" Width="320"
+        <Border x:Name="PreviewPane" Width="320"
                 Background="{StaticResource Paper2Brush}"
                 BorderBrush="{StaticResource RuleBrush}"
                 BorderThickness="1 0 0 0"
