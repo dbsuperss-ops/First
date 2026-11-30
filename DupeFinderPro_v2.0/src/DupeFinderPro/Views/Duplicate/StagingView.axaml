@@ -1,46 +1,152 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DupeFinderPro.ViewModels.Duplicate"
+             xmlns:controls="using:DupeFinderPro.Controls"
              x:Class="DupeFinderPro.Views.Duplicate.StagingView"
              x:DataType="vm:StagingViewModel">
 
-    <ScrollViewer Padding="32 28">
-        <StackPanel Spacing="20">
-            <StackPanel Spacing="4">
-                <TextBlock Classes="page-title" Text="보관함"/>
-                <TextBlock Classes="muted" TextWrapping="Wrap"
-                           Text="&quot;삭제&quot;한 파일은 같은 드라이브의 .DupeFinderPro-Staging 폴더에 원래 폴더 구조 그대로 보관됩니다. 되돌리거나, 직접 비울 때만 휴지통으로 보냅니다. 30일이 지난 작업은 표시만 하고 자동으로 비우지 않습니다."/>
+    <UserControl.Styles>
+        <!-- 머리 줄과 몸 줄이 같은 열 폭을 쓴다: 작업 시각 · 파일 · 용량 · 보관 폴더 · 동작 -->
+        <Style Selector="Grid.cols">
+            <Setter Property="ColumnSpacing" Value="12"/>
+        </Style>
+        <Style Selector="TextBlock.right">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="TextAlignment"       Value="Right"/>
+        </Style>
+        <Style Selector="TextBlock.expired">
+            <Setter Property="FontSize"     Value="{StaticResource TextXs}"/>
+            <Setter Property="Foreground"   Value="{DynamicResource WarnBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.status">
+            <Setter Property="FontSize"     Value="{StaticResource TextSm}"/>
+            <Setter Property="FontWeight"   Value="SemiBold"/>
+            <Setter Property="Foreground"   Value="{DynamicResource InkBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Border.well TextBlock.empty-title">
+            <Setter Property="FontSize"     Value="{StaticResource TextH3}"/>
+            <Setter Property="FontWeight"   Value="SemiBold"/>
+            <Setter Property="Foreground"   Value="{DynamicResource InkBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <!-- 동작 버튼: 넓으면 한 줄, 좁으면(창 최소 폭 부근) 위아래로 -->
+        <Style Selector="StackPanel.acts">
+            <Setter Property="Orientation" Value="Horizontal"/>
+            <Setter Property="Spacing"     Value="8"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment"   Value="Center"/>
+        </Style>
+        <Style Selector="UserControl.narrow StackPanel.acts">
+            <Setter Property="Orientation" Value="Vertical"/>
+            <Setter Property="Spacing"     Value="6"/>
+        </Style>
+        <Style Selector="UserControl.narrow StackPanel.acts > Button">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer>
+        <StackPanel Classes="page" Spacing="20">
+
+            <!-- ── 헤더 ──────────────────────────────────────── -->
+            <TextBlock Classes="page-title" Text="보관함"/>
+
+            <!-- ── [필수] 설명 (문구 그대로) ───────────────────── -->
+            <Border Classes="panel">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <controls:Icon Classes="panel-icon" Data="{StaticResource IconInfo}" Width="18" Height="18"
+                                   VerticalAlignment="Top" Margin="0 1 0 0"/>
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource Ink2Brush}"
+                               Text="&quot;삭제&quot;한 파일은 같은 드라이브의 .DupeFinderPro-Staging 폴더에 원래 폴더 구조 그대로 보관됩니다. 되돌리거나, 직접 비울 때만 휴지통으로 보냅니다. 30일이 지난 작업은 표시만 하고 자동으로 비우지 않습니다."/>
+                </Grid>
+            </Border>
+
+            <!-- ── 결과 문구 ──────────────────────────────────── -->
+            <TextBlock Classes="status" Text="{Binding StatusMessage}"
+                       IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+            <!-- ── 표 ──────────────────────────────────────── -->
+            <StackPanel Grid.IsSharedSizeScope="True" IsVisible="{Binding !IsEmpty}"
+                        Classes.locked="{Binding IsBusy}">
+                <Border Classes="thead">
+                    <Grid Classes="cols">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="132"/>
+                            <ColumnDefinition Width="64"/>
+                            <ColumnDefinition Width="72"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Acts"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Classes="th" Text="작업 시각"/>
+                        <TextBlock Grid.Column="1" Classes="th right" Text="파일"/>
+                        <TextBlock Grid.Column="2" Classes="th right" Text="용량"/>
+                        <TextBlock Grid.Column="3" Classes="th" Text="보관 폴더"/>
+                    </Grid>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Batches}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StagedBatchItem">
+                            <Border Classes="trow">
+                                <Grid Classes="cols">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="132"/>
+                                        <ColumnDefinition Width="64"/>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Acts"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- 작업 시각 (+ 30일 지남) -->
+                                    <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <TextBlock Classes="td num" Text="{Binding StartedText}" Margin="0 0 6 0"/>
+                                        <Border Classes="tag warn" IsVisible="{Binding IsExpired}" Margin="0 2 0 0">
+                                            <TextBlock Text="30일 지남"/>
+                                        </Border>
+                                    </WrapPanel>
+
+                                    <TextBlock Grid.Column="1" Classes="td num right" Text="{Binding FilesText}"/>
+                                    <TextBlock Grid.Column="2" Classes="td num right" Text="{Binding SizeText}"/>
+
+                                    <!-- 보관 폴더 (+ 30일 경과 안내) -->
+                                    <StackPanel Grid.Column="3" Spacing="2" VerticalAlignment="Center">
+                                        <SelectableTextBlock Classes="path" Text="{Binding Folder}"/>
+                                        <TextBlock Classes="expired" IsVisible="{Binding IsExpired}"
+                                                   Text="보관 30일이 지났습니다. 필요 없으면 비우세요."/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="4" Classes="acts">
+                                        <Button Classes="secondary sm"
+                                                IsEnabled="{Binding !$parent[ItemsControl].DataContext.IsBusy}"
+                                                Command="{Binding $parent[ItemsControl].DataContext.RestoreCommand}"
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <controls:Icon Data="{StaticResource IconUndo}" Width="14" Height="14"/>
+                                                <TextBlock Text="되돌리기"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Classes="danger sm" Content="휴지통으로 비우기…"
+                                                IsEnabled="{Binding !$parent[ItemsControl].DataContext.IsBusy}"
+                                                Command="{Binding $parent[ItemsControl].DataContext.PurgeCommand}"
+                                                CommandParameter="{Binding}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
 
-            <TextBlock Classes="muted" Text="{Binding StatusMessage}" TextWrapping="Wrap"
-                       IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-            <TextBlock Classes="muted" Text="보관함이 비어 있습니다." IsVisible="{Binding IsEmpty}"/>
+            <!-- ── 빈 상태 ──────────────────────────────────── -->
+            <Border Classes="well" IsVisible="{Binding IsEmpty}">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="empty-title" Text="보관함이 비어 있습니다."/>
+                    <TextBlock Classes="help" Text="중복 삭제로 옮긴 파일이 작업 단위로 여기에 쌓입니다."/>
+                </StackPanel>
+            </Border>
 
-            <ItemsControl ItemsSource="{Binding Batches}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:StagedBatchItem">
-                        <Border Classes="card" Margin="0 0 0 12">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Spacing="4">
-                                    <TextBlock FontWeight="SemiBold" Text="{Binding Title}"/>
-                                    <TextBlock Classes="muted" FontSize="12" Text="{Binding Folder}"/>
-                                    <TextBlock Foreground="{StaticResource StatusOrangeBrush}" FontSize="12"
-                                               Text="보관 30일이 지났습니다. 필요 없으면 비우세요."
-                                               IsVisible="{Binding IsExpired}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <Button Classes="secondary" Content="되돌리기"
-                                            Command="{Binding $parent[ItemsControl].DataContext.RestoreCommand}"
-                                            CommandParameter="{Binding}"/>
-                                    <Button Classes="secondary" Content="휴지통으로 비우기"
-                                            Command="{Binding $parent[ItemsControl].DataContext.PurgeCommand}"
-                                            CommandParameter="{Binding}"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

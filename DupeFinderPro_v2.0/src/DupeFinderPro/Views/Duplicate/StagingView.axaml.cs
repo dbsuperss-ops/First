@@ -18,7 +18,11 @@ public partial class StagingView : UserControl
             if (DataContext is StagingViewModel vm)
                 vm.ConfirmPurgeAsync = ConfirmPurgeAsync;
         };
+        // 창 최소 폭 부근에서는 동작 버튼을 위아래로 쌓아 보관 폴더 열의 자리를 남긴다.
+        SizeChanged += (_, e) => Classes.Set("narrow", e.NewSize.Width < NarrowWidth);
     }
+
+    private const double NarrowWidth = 900;
 
     private async Task<bool> ConfirmPurgeAsync(StagedBatch batch)
     {

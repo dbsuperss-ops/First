@@ -122,6 +122,13 @@ public sealed class ScanHistoryItemViewModel(ScanJob job)
         ? $"{r.ElapsedTime.TotalSeconds:F1}s"
         : string.Empty;
 
+    /// <summary>표에 보이는 걸린 시간. 기록이 없으면 그렇게 적는다. CSV는 <see cref="Duration"/>을 그대로 쓴다.</summary>
+    public string DurationDisplay => job.Result is { } r
+        ? r.ElapsedTime.TotalMinutes >= 1
+            ? $"{(int)r.ElapsedTime.TotalMinutes}분 {r.ElapsedTime.Seconds:00}초"
+            : $"{r.ElapsedTime.TotalSeconds:F1}초"
+        : "기록 없음";
+
     public bool IsCompleted => job.Status == ScanJobStatus.Completed;
     public bool IsFailed    => job.Status == ScanJobStatus.Failed;
     public bool IsCancelled => job.Status == ScanJobStatus.Cancelled;
