@@ -18,6 +18,14 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
     public ObservableCollection<string> ExcludePaths { get; } = [];
     public ObservableCollection<string> ReferencePaths { get; } = [];
 
+    /// <summary>
+    /// 화면의 폴더 표 한 개. 위 세 목록이 기준이고, 이 목록은 세 목록을 따라 맞춘다(추가한 순서 유지).
+    /// 줄의 종류를 바꾸면 경로를 다른 목록으로 옮긴다.
+    /// </summary>
+    public ObservableCollection<FolderRowViewModel> Folders { get; } = [];
+    public bool HasFolders => Folders.Count > 0;
+    private bool _movingRole;
+
     // ── File Types ────────────────────────────────────────────────────────
     public ObservableCollection<FileTypeCategoryViewModel> FileTypeCategories { get; } =
     [
@@ -71,6 +79,62 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
         _scanJobService = scanJobService;
         _resultsVm      = resultsVm;
         _autoScanName   = _scanName;
+
+        IncludePaths.CollectionChanged   += (_, _) => SyncFolders(FolderRole.Search);
+        ExcludePaths.CollectionChanged   += (_, _) => SyncFolders(FolderRole.Exclude);
+        ReferencePaths.CollectionChanged += (_, _) => SyncFolders(FolderRole.Reference);
+        Folders.CollectionChanged        += (_, _) => OnPropertyChanged(nameof(HasFolders));
+    }
+
+    // ── Folder table ──────────────────────────────────────────────────────
+    private ObservableCollection<string> PathsFor(FolderRole role) => role switch
+    {
+        FolderRole.Exclude   => ExcludePaths,
+        FolderRole.Reference => ReferencePaths,
+        _                    => IncludePaths,
+    };
+
+    /// <summary>한 종류의 줄을 그 목록에 맞춘다: 목록에 없는 줄은 빼고, 줄이 없는 경로는 끝에 붙인다.</summary>
+    private void SyncFolders(FolderRole role)
+    {
+        if (_movingRole) return;
+        var paths = PathsFor(role);
+        for (var i = Folders.Count - 1; i >= 0; i--)
+            if (Folders[i].Role == role && !paths.Contains(Folders[i].Path))
+                Folders.RemoveAt(i);
+        foreach (var path in paths)
+            if (!Folders.Any(f => f.Role == role && f.Path == path))
+                Folders.Add(new FolderRowViewModel(this, path, role));
+    }
+
+    /// <summary>줄의 종류를 바꾼다. 경로를 원래 목록에서 빼고 새 목록에 넣는다(이미 있으면 줄을 합친다).</summary>
+    internal void ChangeRole(FolderRowViewModel row, FolderRole newRole)
+    {
+        if (row.Role == newRole || !Folders.Contains(row)) return;
+        var oldRole = row.Role;
+        _movingRole = true;
+        try
+        {
+            PathsFor(oldRole).Remove(row.Path);
+            if (PathsFor(newRole).Contains(row.Path))
+                Folders.Remove(row);
+            else
+            {
+                PathsFor(newRole).Add(row.Path);
+                row.SetRole(newRole);
+            }
+        }
+        finally { _movingRole = false; }
+    }
+
+    internal void RemoveFolder(FolderRowViewModel row)
+    {
+        switch (row.Role)
+        {
+            case FolderRole.Exclude:   RemoveExcludePath(row.Path);   break;
+            case FolderRole.Reference: RemoveReferencePath(row.Path); break;
+            default:                   RemoveIncludePath(row.Path);   break;
+        }
     }
 
     // ── Path commands ─────────────────────────────────────────────────────
@@ -247,4 +311,51 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
         raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
            .ToList()
            .AsReadOnly();
+}
+
+public enum FolderRole { Search, Exclude, Reference }
+
+/// <summary>폴더 표의 한 줄: 경로와 종류(검색·제외·기준).</summary>
+public sealed partial class FolderRowViewModel : ObservableObject
+{
+    private readonly DuplicateScanViewModel _owner;
+
+    public string Path { get; }
+    public FolderRole Role { get; private set; }
+
+    internal FolderRowViewModel(DuplicateScanViewModel owner, string path, FolderRole role)
+    {
+        _owner = owner;
+        Path   = path;
+        Role   = role;
+    }
+
+    // 알약(RadioButton)과 묶는다. 꺼지는 쪽(false)은 무시하고 켜지는 쪽만 종류를 바꾼다.
+    public bool IsSearch
+    {
+        get => Role == FolderRole.Search;
+        set { if (value) _owner.ChangeRole(this, FolderRole.Search); }
+    }
+    public bool IsExclude
+    {
+        get => Role == FolderRole.Exclude;
+        set { if (value) _owner.ChangeRole(this, FolderRole.Exclude); }
+    }
+    public bool IsReference
+    {
+        get => Role == FolderRole.Reference;
+        set { if (value) _owner.ChangeRole(this, FolderRole.Reference); }
+    }
+
+    internal void SetRole(FolderRole role)
+    {
+        Role = role;
+        OnPropertyChanged(nameof(Role));
+        OnPropertyChanged(nameof(IsSearch));
+        OnPropertyChanged(nameof(IsExclude));
+        OnPropertyChanged(nameof(IsReference));
+    }
+
+    [RelayCommand]
+    private void Remove() => _owner.RemoveFolder(this);
 }
