@@ -7,7 +7,19 @@ namespace DupeFinderPro.Views.Organize;
 
 public partial class ScenarioEditView : UserControl
 {
-    public ScenarioEditView() => InitializeComponent();
+    /// <summary>본문(좌우 여백 40씩을 뺀 폭)이 이보다 좁으면 분류 규칙 칸을 기본 정보 아래로 내린다.</summary>
+    private const double TwoColumnMinContentWidth = 1100;
+    private const double PageSideMargins = 80;
+
+    public ScenarioEditView()
+    {
+        InitializeComponent();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty)
+                Classes.Set("narrow", Bounds.Width - PageSideMargins < TwoColumnMinContentWidth);
+        };
+    }
 
     private async void BrowseSourceFolder_Click(object? sender, RoutedEventArgs e)
     {
