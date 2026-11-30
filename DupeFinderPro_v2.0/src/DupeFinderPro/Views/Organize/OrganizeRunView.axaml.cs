@@ -1,4 +1,5 @@
 #pragma warning disable CS0618 // DragEventArgs.Data / DataFormats.Files obsolete in Avalonia 11 preview
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -13,7 +14,7 @@ public partial class OrganizeRunView : UserControl
     {
         InitializeComponent();
 
-        var zone = this.FindControl<Border>("DropZone");
+        var zone = this.FindControl<Panel>("DropZone");
         if (zone is not null)
         {
             DragDrop.SetAllowDrop(zone, true);
@@ -21,18 +22,49 @@ public partial class OrganizeRunView : UserControl
             zone.AddHandler(DragDrop.DragLeaveEvent, OnDragLeave);
             zone.AddHandler(DragDrop.DropEvent,      OnDrop);
         }
+
+        // 내용 폭이 1000 미만이면 두 칸을 위아래로 쌓는다 (900×600 최소 창 대응).
+        Split.SizeChanged += (_, e) => ApplySplitLayout(e.NewSize.Width);
+    }
+
+    private bool? _stacked;
+
+    private void ApplySplitLayout(double width)
+    {
+        var stacked = width < 1000;
+        if (_stacked == stacked) return;
+        _stacked = stacked;
+
+        if (stacked)
+        {
+            Split.ColumnDefinitions = new ColumnDefinitions("*");
+            Grid.SetColumn(RightPane, 0);
+            Grid.SetRow(RightPane, 1);
+            RightPane.Margin = new Thickness(0, 24, 0, 0);
+        }
+        else
+        {
+            Split.ColumnDefinitions = new ColumnDefinitions("0.9*,1.6*");
+            Grid.SetColumn(RightPane, 1);
+            Grid.SetRow(RightPane, 0);
+            RightPane.Margin = new Thickness(24, 0, 0, 0);
+        }
     }
 
     private void OnDragEnter(object? sender, DragEventArgs e)
     {
         if (e.Data.Contains(DataFormats.Files))
+        {
             e.DragEffects = DragDropEffects.Copy;
+            DropZone.Classes.Set("over", true);
+        }
     }
 
-    private void OnDragLeave(object? sender, DragEventArgs e) { }
+    private void OnDragLeave(object? sender, DragEventArgs e) => DropZone.Classes.Set("over", false);
 
     private void OnDrop(object? sender, DragEventArgs e)
     {
+        DropZone.Classes.Set("over", false);
         if (!e.Data.Contains(DataFormats.Files)) return;
 
         var files = e.Data.GetFiles();
