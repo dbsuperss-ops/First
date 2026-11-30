@@ -100,7 +100,8 @@ public sealed class StagingStore : IStagingStore, IDisposable
         int restored = 0, skipped = 0;
         foreach (var folder in BatchFolders(batchId))
         {
-            foreach (var line in ReadManifest(folder) ?? [])
+            var lines = ReadManifest(folder) ?? [];
+            foreach (var line in lines)
             {
                 ct.ThrowIfCancellationRequested();
                 if (!File.Exists(line.StagedPath))
@@ -113,8 +114,45 @@ public sealed class StagingStore : IStagingStore, IDisposable
                 if (await _fileOp.MoveToPathAsync(line.StagedPath, line.OriginalPath, ct))
                     restored++;
             }
+            if (lines.Count > 0 && lines.All(l => !File.Exists(l.StagedPath)))
+                RemoveEmptyBatchFolder(folder);
         }
         return (restored, skipped);
+    }
+
+    /// <summary>
+    /// 모두 되돌린 배치 폴더를 치운다. 빈 폴더와 manifest만 지우고 파일은 지우지 않는다.
+    /// 다른 파일이 하나라도 남아 있으면 그 폴더(와 배치 폴더)는 그대로 둔다.
+    /// </summary>
+    private void RemoveEmptyBatchFolder(string batchFolder)
+    {
+        CloseManifest(batchFolder);
+        try
+        {
+            var dirs = Directory.EnumerateDirectories(batchFolder, "*", new EnumerationOptions
+                {
+                    RecurseSubdirectories = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint,
+                    IgnoreInaccessible = true,
+                })
+                .OrderByDescending(d => d.Length)
+                .ToList();
+            foreach (var d in dirs)
+            {
+                if (!Directory.EnumerateFileSystemEntries(d).Any())
+                    Directory.Delete(d);
+            }
+            var left = Directory.EnumerateFileSystemEntries(batchFolder).ToList();
+            if (left.Count == 1 && string.Equals(Path.GetFileName(left[0]), ManifestName, StringComparison.OrdinalIgnoreCase))
+            {
+                File.Delete(left[0]);
+                Directory.Delete(batchFolder);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 치우지 못해도 되돌리기는 끝났다. 남은 빈 폴더는 목록에 나오지 않는다.
+        }
     }
 
     public async Task<bool> PurgeBatchAsync(Guid batchId, CancellationToken ct = default)

@@ -270,6 +270,34 @@ try
         Check($"S5-4 restoring a batch puts files back and never overwrites (listed files={listed?.Files}, restored={restored}, skipped={skipped})",
             listed?.Files == 3 && restored == 2 && skipped == 1 && File.Exists(f.FullPath) && File.Exists(g.FullPath) &&
             File.ReadAllText(h.FullPath) == "someone made a new file here");
+        var partialFolder = Path.Combine(dir, "staging-root", batch.ToString("N"));
+        Check($"S5-4b a batch with a file left in it keeps its folder (exists={Directory.Exists(partialFolder)})",
+            Directory.Exists(partialFolder) && staging.ListBatches().Any(b => b.BatchId == batch));
+
+        var whole = Guid.NewGuid();
+        var w1 = Make("stage-w1.bin", 50, 31);
+        var w2 = Make("stage-w2.bin", 50, 32);
+        await staging.StageAsync(w1.FullPath, w1.SizeBytes, HashOf(w1.FullPath), whole);
+        await staging.StageAsync(w2.FullPath, w2.SizeBytes, HashOf(w2.FullPath), whole);
+        var wholeFolder = Path.Combine(dir, "staging-root", whole.ToString("N"));
+        var (wRestored, _) = await staging.RestoreBatchAsync(whole);
+        Check($"S5-4c restoring every file removes the empty batch folder (restored={wRestored}, folder left={Directory.Exists(wholeFolder)})",
+            wRestored == 2 && File.Exists(w1.FullPath) && File.Exists(w2.FullPath) && !Directory.Exists(wholeFolder));
+
+        var stray = Guid.NewGuid();
+        var s1 = Make("stage-s1.bin", 50, 33);
+        await staging.StageAsync(s1.FullPath, s1.SizeBytes, HashOf(s1.FullPath), stray);
+        var strayFolder = Path.Combine(dir, "staging-root", stray.ToString("N"));
+        var strayFile = Path.Combine(strayFolder, "not-in-manifest.txt");
+        File.WriteAllText(strayFile, "keep me");
+        await staging.RestoreBatchAsync(stray);
+        Check($"S5-4d a file the manifest does not list is never removed with the batch folder (kept={File.Exists(strayFile)})",
+            File.Exists(s1.FullPath) && File.Exists(strayFile));
+
+        var stagingVm = new DupeFinderPro.ViewModels.Duplicate.StagingViewModel(staging) { StatusMessage = "2개를 원래 위치로 되돌렸습니다." };
+        stagingVm.Open();
+        Check($"S5-4e reopening the archive page clears the previous result message ('{stagingVm.StatusMessage}')",
+            stagingVm.StatusMessage == string.Empty);
 
         var noRoot = new StagingStore(ops, _ => @"Q:\no-such-drive\.DupeFinderPro-Staging", Path.Combine(dir, "staging-fallback"),
             () => [Path.Combine(dir, "staging-fallback")]);

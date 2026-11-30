@@ -20,6 +20,13 @@ public sealed partial class StagingViewModel : ViewModelBase
 
     public StagingViewModel(IStagingStore store) => _store = store;
 
+    /// <summary>메뉴로 다시 열 때: 이전 작업의 결과 문구를 지우고 목록을 새로 읽는다.</summary>
+    public void Open()
+    {
+        StatusMessage = string.Empty;
+        Refresh();
+    }
+
     public void Refresh()
     {
         Batches.Clear();

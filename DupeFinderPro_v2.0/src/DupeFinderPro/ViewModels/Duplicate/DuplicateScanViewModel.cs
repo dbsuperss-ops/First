@@ -56,7 +56,11 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
     [ObservableProperty] private bool _includeRiskyFolders;
 
     // ── Job meta ─────────────────────────────────────────────────────────
-    [ObservableProperty] private string _scanName = $"스캔 {DateTime.Now:yyyy-MM-dd HH:mm}";
+    [ObservableProperty] private string _scanName = DefaultScanName();
+    // 화면에 미리 넣어 둔 기본 이름. 사용자가 바꾸지 않았으면 스캔을 시작한 시각으로 다시 만든다.
+    private string _autoScanName = string.Empty;
+
+    private static string DefaultScanName() => $"스캔 {DateTime.Now:yyyy-MM-dd HH:mm}";
 
     // ── Validation ────────────────────────────────────────────────────────
     [ObservableProperty] private string _validationError = string.Empty;
@@ -66,6 +70,7 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
     {
         _scanJobService = scanJobService;
         _resultsVm      = resultsVm;
+        _autoScanName   = _scanName;
     }
 
     // ── Path commands ─────────────────────────────────────────────────────
@@ -122,8 +127,8 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
         if (!Validate()) return;
 
         var filter = BuildFilter();
-        var name   = string.IsNullOrWhiteSpace(ScanName)
-            ? $"스캔 {DateTime.Now:yyyy-MM-dd HH:mm}"
+        var name   = string.IsNullOrWhiteSpace(ScanName) || ScanName.Trim() == _autoScanName
+            ? DefaultScanName()
             : ScanName.Trim();
 
         var job = _scanJobService.CreateJob(name, filter);
@@ -183,7 +188,7 @@ public sealed partial class DuplicateScanViewModel : ViewModelBase
 
     private void ResetForm()
     {
-        ScanName = $"스캔 {DateTime.Now:yyyy-MM-dd HH:mm}";
+        ScanName = _autoScanName = DefaultScanName();
         IncludePaths.Clear();
         ExcludePaths.Clear();
         ReferencePaths.Clear();

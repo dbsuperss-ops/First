@@ -177,7 +177,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void NavigateToStaging()
     {
-        _stagingVm.Refresh();
+        _stagingVm.Open();
         NavigateTo(AppPage.Staging);
     }
 
