@@ -96,6 +96,11 @@ public sealed record StagedBatchItem(StagedBatch Batch, bool IsExpired)
     public string Title => $"{Batch.Started:yyyy-MM-dd HH:mm}  ·  파일 {Batch.Files:N0}개  ·  {FormatBytes(Batch.Bytes)}";
     public string Folder => Batch.Folder;
 
+    // 표 열에 따로 보여 줄 값
+    public string StartedText => $"{Batch.Started:yyyy-MM-dd HH:mm}";
+    public string FilesText   => $"{Batch.Files:N0}개";
+    public string SizeText    => FormatBytes(Batch.Bytes);
+
     private static string FormatBytes(long bytes)
     {
         if (bytes >= 1_073_741_824) return $"{bytes / 1_073_741_824.0:F1} GB";
