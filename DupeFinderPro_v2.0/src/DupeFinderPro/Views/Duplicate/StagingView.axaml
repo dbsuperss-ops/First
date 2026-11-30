@@ -30,10 +30,10 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <Button Classes="secondary" Content="되돌리기"
-                                            Command="{Binding $parent[ItemsControl].((vm:StagingViewModel)DataContext).RestoreCommand}"
+                                            Command="{Binding $parent[ItemsControl].DataContext.RestoreCommand}"
                                             CommandParameter="{Binding}"/>
                                     <Button Classes="secondary" Content="휴지통으로 비우기"
-                                            Command="{Binding $parent[ItemsControl].((vm:StagingViewModel)DataContext).PurgeCommand}"
+                                            Command="{Binding $parent[ItemsControl].DataContext.PurgeCommand}"
                                             CommandParameter="{Binding}"/>
                                 </StackPanel>
                             </Grid>
