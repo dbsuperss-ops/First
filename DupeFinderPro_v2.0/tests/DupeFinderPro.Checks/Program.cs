@@ -364,12 +364,28 @@ try
             exported.Count == 3 && exported.Select(e => e.Path).Order().SequenceEqual(groups.Select(g => g.Files[1].FullPath).Order()) &&
             exported.All(e => e.Action == nameof(FileAction.Delete)));
 
+        // 스캔 직후(모두 "유지")에도 [전체 선택] → [삭제]가 바로 동작한다. 그룹마다 남길 파일 1개는 유지로 두고, 디스크는 건드리지 않는다.
+        vm.CheckAllCommand.Execute(null);
+        vm.SetAllDeleteCommand.Execute(null);
+        var perGroup = vm.Groups.Select(g => (keep: g.Files.Count(f => f.IsKeep), del: g.Files.Count(f => f.IsDelete))).ToList();
+        Check($"S6-6 check all + bulk delete right after a scan deletes all but one per group and touches no file (per group keep/delete={string.Join(",", perGroup.Select(x => $"{x.keep}/{x.del}"))}, notice={vm.BulkNotice})",
+            perGroup.Count == 3 && perGroup.All(x => x.keep == 1 && x.del == 1) &&
+            groups.All(g => g.Files.All(f => File.Exists(f.FullPath))));
+
         vm.MaxActionsPerRun = 2;
-        var asked = false;
-        vm.ConfirmPlanAsync = _ => { asked = true; return Task.FromResult(true); };
+        // 한도를 넘는 계획은 거부하지 않고 나눠서 실행한다. 동의는 계획 전체에 한 번, 거절하면 아무것도 지우지 않는다.
+        PlanSummary? bigSeen = null;
+        vm.ConfirmPlanAsync = p => { bigSeen = p; return Task.FromResult(false); };
         await vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-        Check($"S6-3 a plan larger than the per-run limit is not run (asked={asked}, alive={groups.Sum(g => g.Files.Count(f => File.Exists(f.FullPath)))}, message={vm.ErrorMessage})",
-            !asked && groups.All(g => g.Files.All(f => File.Exists(f.FullPath))) && vm.HasScanError);
+        Check($"S6-3 a plan larger than the per-run limit asks once, says it will be split, and declining runs nothing (warnings={string.Join("|", bigSeen?.Warnings ?? [])})",
+            bigSeen is { Files: 3 } && bigSeen.Warnings.Any(w => w.Contains("나눠")) && !vm.HasScanError &&
+            groups.All(g => g.Files.All(f => File.Exists(f.FullPath))));
+
+        var asks = 0;
+        vm.ConfirmPlanAsync = _ => { asks++; return Task.FromResult(true); };
+        await vm.DeleteDuplicatesCommand.ExecuteAsync(null);
+        Check($"S6-3b accepting once runs every chunk (asks={asks}, kept={groups.Count(g => File.Exists(g.Files[0].FullPath))}, deleted={groups.Count(g => !File.Exists(g.Files[1].FullPath))}, finished={vm.IsFinished}, title={vm.FinishTitle})",
+            asks == 1 && groups.All(g => File.Exists(g.Files[0].FullPath) && !File.Exists(g.Files[1].FullPath)) && vm.IsFinished && !vm.HasScanError);
     }
 
     // ── 검색 폴더 겹침 ─────────────────────────────────────────────────
@@ -1010,6 +1026,51 @@ try
             stillAll && !File.Exists(partial) && File.Exists(zip) && File.Exists(notes) && File.Exists(fresh)
             && tvm.Status.Contains("1개를 보관함") && tvm.Status.Contains("바뀌거나"));
 
+        // S13-9..12: 보호 파일만 빼고 모두 Jev로, 확신이 낮으면 agy로, 전체 선택은 보이지 않는 파일까지
+        {
+            var t2 = new DateTime(2026, 12, 2, 12, 0, 0);
+            var o2 = t2.AddDays(-200);
+            DupeFinderPro.Application.TidyFile Mk9(string name, DateTime when, bool program = false) =>
+                new($@"C:\Users\u\Docs\{name}", 1000, when, when, when, false, program);
+            var tfiles = new List<DupeFinderPro.Application.TidyFile>
+            {
+                Mk9("tool.zip", o2), Mk9("notes.zip", o2), Mk9("report.pdf", o2),   // 오래된 파일: 모두 Jev로
+                Mk9("today.pdf", t2.AddDays(-1)),                              // 최근: 보호
+                Mk9("setup.exe", o2, program: true),                           // 프로그램 파일: 보호
+                Mk9("movie.crdownload", o2),                                    // 규칙이 이미 지워도 됨
+            };
+            for (var n = 0; n < 600; n++) tfiles.Add(Mk9($"junk{n}.tmp", o2.AddDays(-n % 5)));
+            var jev = new FakeTidyJudge();
+            var agy = new FakeEscalateJudge();
+            var vm2 = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(jev, TestStaging(new TempDelete(dir)), new OperationGate(), escalate: agy);
+            vm2.Load(new DupeFinderPro.Infrastructure.Tidy.TidyScanResult(tfiles, 0, false), t2);
+            vm2.ConfirmSendAsync = _ => Task.FromResult(true);
+            var judgeable = vm2.JudgeableCount;
+            await vm2.JudgeCommand.ExecuteAsync(null);
+            Check($"S13-9 Jev gets every old unprotected file in one go, with no 500 cap and without protected or rule-deleted ones (judgeable={judgeable}, calls={jev.Calls}, sent={jev.Sent})",
+                judgeable == 603 && jev.Calls == 1 && jev.Sent == 603 && vm2.Summary.Contains("남김 3개"));
+
+            var declined = agy.Calls;
+            vm2.ConfirmEscalateAsync = _ => Task.FromResult(false);
+            await vm2.EscalateCommand.ExecuteAsync(null);
+            var declinedCalls = agy.Calls;
+            vm2.ConfirmEscalateAsync = _ => Task.FromResult(true);
+            await vm2.EscalateCommand.ExecuteAsync(null);
+            Check($"S13-10 files Jev was unsure about go to agy only after consent, rule-kept files stay out, capped at {DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit} (calls={declined}->{declinedCalls}->{agy.Calls}, sent={agy.Sent})",
+                declined == 0 && declinedCalls == 0 && agy.Calls == 1 && agy.Sent == DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit);
+
+            vm2.FilterIndex = 0;
+            vm2.CheckAllShownCommand.Execute(null);
+            Check($"S13-11 select-all picks every file of the filter, not only the visible ones, and says how many are out of sight ({vm2.CheckedCount}/{vm2.Visible.Count}: {vm2.CheckedText})",
+                vm2.CheckedCount == 603 && vm2.Visible.Count == DupeFinderPro.ViewModels.Tidy.TidyViewModel.MaxVisible && vm2.CheckedText.Contains("보이지 않음"));
+
+            vm2.UncheckAllCommand.Execute(null);
+            vm2.FilterIndex = 4;
+            vm2.CheckAllShownCommand.Execute(null);
+            Check($"S13-12 even with the filter on all files, select-all leaves program and recent files alone ({vm2.CheckedCount} of 606)",
+                vm2.CheckedCount == 604);
+        }
+
         var sdir = Directory.CreateDirectory(Path.Combine(dir, "tidy-skip")).FullName;
         Directory.CreateDirectory(Path.Combine(sdir, "repo", ".git"));
         File.WriteAllText(Path.Combine(sdir, "repo", "a.tmp"), "x");
@@ -1136,6 +1197,26 @@ sealed class FakeTidyJudge : DupeFinderPro.Application.ITidyJudge
         IReadOnlyList<DupeFinderPro.Application.TidyJudgement> r = files.Select(f => f.FileName == "tool.zip"
             ? new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("delete", 0.95), "delete", 0.95, null)
             : new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("keep", 0.6), "keep", 0.6, null)).ToList();
+        return Task.FromResult(r);
+    }
+}
+
+/// <summary>agy 대역: 받은 파일을 모두 지워도 됨 95%로 판정한다.</summary>
+sealed class FakeEscalateJudge : DupeFinderPro.Application.ITidyJudge
+{
+    public int Calls;
+    public int Sent;
+    public bool IsConfigured => true;
+    public void SaveKey(string key) { }
+
+    public Task<IReadOnlyList<DupeFinderPro.Application.TidyJudgement>> JudgeAsync(
+        IReadOnlyList<DupeFinderPro.Application.TidyFile> files, IProgress<int>? progress, CancellationToken ct)
+    {
+        Calls++;
+        Sent += files.Count;
+        IReadOnlyList<DupeFinderPro.Application.TidyJudgement> r = files
+            .Select(_ => new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("delete", 0.95), "delete", 0.95, null, "시험용"))
+            .ToList();
         return Task.FromResult(r);
     }
 }

@@ -152,6 +152,7 @@
 
             <!-- 위쪽 영역: 진행·상태 패널·요약·설정. 창이 낮아도 목록 자리가 남도록 따로 스크롤한다. -->
             <ScrollViewer DockPanel.Dock="Top" MaxHeight="{Binding #ListHost.Bounds.Height, Converter={x:Static controls:Fraction.TopArea}}"
+                          IsVisible="{Binding !SummaryCollapsed}"
                           VerticalScrollBarVisibility="Auto" Margin="0 0 -16 0">
             <StackPanel Spacing="8" Margin="0 0 16 0">
 
@@ -389,77 +390,28 @@
                 </Grid>
             </Border>
 
-            <!-- ── 요약 숫자 칸 (3px ink 상자, 칸 사이 2px 선) ─────────── -->
-            <Border Classes="figures" Padding="0" Margin="0 16 0 8"
-                    IsVisible="{Binding HasResults}" Classes.locked="{Binding IsExecuting}">
-                <StackPanel Spacing="0">
-                    <UniformGrid Columns="4" Classes="figcells">
-                        <Border BorderThickness="0"><StackPanel Spacing="2">
-                            <SelectableTextBlock Classes="num" Text="{Binding TotalGroups, StringFormat='{}{0:N0}'}"
-                                                 FontSize="{StaticResource TextH1}" FontWeight="Bold" FontFamily="{DynamicResource DisplayFont}"/>
-                            <TextBlock Classes="figure-label" Text="중복 그룹"/>
-                        </StackPanel></Border>
-                        <Border><StackPanel Spacing="2">
-                            <SelectableTextBlock Classes="num" Text="{Binding TotalFiles, StringFormat='{}{0:N0}'}"
-                                                 FontSize="{StaticResource TextH1}" FontWeight="Bold" FontFamily="{DynamicResource DisplayFont}"/>
-                            <TextBlock Classes="figure-label" Text="검색된 파일"/>
-                        </StackPanel></Border>
-                        <Border><StackPanel Spacing="2">
-                            <SelectableTextBlock Classes="num" Text="{Binding TotalWasted}"
-                                                 FontSize="{StaticResource TextH1}" FontWeight="Bold" FontFamily="{DynamicResource DisplayFont}"/>
-                            <TextBlock Classes="figure-label" Text="낭비 공간"/>
-                        </StackPanel></Border>
-                        <Border><StackPanel Spacing="2">
-                            <SelectableTextBlock Classes="num" Text="{Binding ScanDuration}"
-                                                 FontSize="{StaticResource TextH1}" FontWeight="Bold" FontFamily="{DynamicResource DisplayFont}"/>
-                            <TextBlock Classes="figure-label" Text="소요 시간"/>
-                        </StackPanel></Border>
-                    </UniformGrid>
-                    <WrapPanel ItemSpacing="24" Margin="16 0 16 12">
-                        <WrapPanel.IsVisible>
-                            <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                                <Binding Path="HasFreedSpace"/>
-                                <Binding Path="HasStagedSpace"/>
-                            </MultiBinding>
-                        </WrapPanel.IsVisible>
-                        <TextBlock Classes="figure-label num" IsVisible="{Binding HasFreedSpace}"
-                                   ToolTip.Tip="휴지통으로 보낸 파일 크기의 합. 이동·격리한 파일은 넣지 않습니다">
-                            <Run Text="삭제로 확보"/> <Run Text="{Binding FreedSpace}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
-                        </TextBlock>
-                        <TextBlock Classes="figure-label num" IsVisible="{Binding HasStagedSpace}"
-                                   ToolTip.Tip="보관함으로 옮긴 파일 크기의 합. 보관함을 비울 때 공간이 확보됩니다">
-                            <Run Text="보관함으로 옮김"/> <Run Text="{Binding StagedSpace}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
-                        </TextBlock>
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
+            <!-- ── 요약 한 줄: 제목에 이미 "N GB를 비울 수 있습니다"가 있으므로 큰 숫자 칸 대신 작은 한 줄로 ── -->
+            <WrapPanel Margin="0 0 0 4" ItemSpacing="20" LineSpacing="2"
+                       IsVisible="{Binding HasResults}" Classes.locked="{Binding IsExecuting}">
+                <TextBlock Classes="figure-label num">
+                    <Run Text="중복 그룹"/> <Run Text="{Binding TotalGroups, StringFormat='{}{0:N0}'}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                </TextBlock>
+                <TextBlock Classes="figure-label num">
+                    <Run Text="검색된 파일"/> <Run Text="{Binding TotalFiles, StringFormat='{}{0:N0}'}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                </TextBlock>
+                <TextBlock Classes="figure-label num">
+                    <Run Text="소요 시간"/> <Run Text="{Binding ScanDuration}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                </TextBlock>
+                <TextBlock Classes="figure-label num" IsVisible="{Binding HasFreedSpace}"
+                           ToolTip.Tip="휴지통으로 보낸 파일 크기의 합. 이동·격리한 파일은 넣지 않습니다">
+                    <Run Text="삭제로 확보"/> <Run Text="{Binding FreedSpace}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                </TextBlock>
+                <TextBlock Classes="figure-label num" IsVisible="{Binding HasStagedSpace}"
+                           ToolTip.Tip="보관함으로 옮긴 파일 크기의 합. 보관함을 비울 때 공간이 확보됩니다">
+                    <Run Text="보관함으로 옮김"/> <Run Text="{Binding StagedSpace}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}"/>
+                </TextBlock>
+            </WrapPanel>
 
-
-            <!-- ── 정렬 · 필터 ───────────────────────────────────────── -->
-            <Border BorderBrush="{StaticResource RuleBrush}" BorderThickness="0 0 0 1" Padding="0 16 0 16"
-                    IsVisible="{Binding HasResults}" IsEnabled="{Binding !IsApplying}"
-                    Classes.locked="{Binding IsExecuting}">
-                <Grid ColumnDefinitions="Auto,*">
-                    <WrapPanel ItemSpacing="16" LineSpacing="8">
-                        <StackPanel Spacing="4">
-                            <TextBlock Classes="field" Text="정렬"/>
-                            <ComboBox ItemsSource="{x:Static vm:ResultsViewModel.SortModeLabels}"
-                                      SelectedItem="{Binding SelectedSortMode}" MinWidth="140"/>
-                        </StackPanel>
-                        <StackPanel Spacing="4">
-                            <TextBlock Classes="field" Text="확장자"/>
-                            <TextBox Classes="input" Width="112" Text="{Binding FilterExtension}" Watermark="예: jpg"/>
-                        </StackPanel>
-                        <StackPanel Spacing="4">
-                            <TextBlock Classes="field" Text="최소 낭비(MB)"/>
-                            <NumericUpDown Value="{Binding FilterMinSizeMb}" Minimum="0" Increment="10"
-                                           FormatString="0" Width="120"/>
-                        </StackPanel>
-                    </WrapPanel>
-                    <TextBlock Grid.Column="1" Classes="muted num" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                               Margin="16 0 0 10" Text="{Binding VisibleGroupsLabel}"/>
-                </Grid>
-            </Border>
 
             <!-- ── 폴더째 겹치는 곳: 폴더째 복사한 백업을 한 줄로 묶는다 ─────────── -->
             <Border Classes="panel" Margin="0 16 0 0" IsEnabled="{Binding !IsApplying}"
@@ -599,6 +551,9 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
+                <Button Classes="quiet" Content="{Binding SummaryToggleText}"
+                        Command="{Binding ToggleSummaryCommand}"
+                        ToolTip.Tip="알림·요약·폴더 쌍이 있는 위쪽 영역을 접어 목록을 넓게 봅니다"/>
                 <Button Classes="quiet" Content="전체 선택"
                         Command="{Binding CheckAllCommand}"
                         ToolTip.Tip="모든 파일의 체크박스를 선택합니다"/>
@@ -642,6 +597,32 @@
                     </StackPanel>
                 </Button>
             </WrapPanel>
+
+            <!-- ── 정렬 · 필터: 위쪽 스크롤 영역 밖, 목록 바로 위에 항상 보인다 ─────────── -->
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource RuleBrush}" BorderThickness="0 0 0 1" Padding="0 0 0 12"
+                    Margin="0 0 0 12" IsVisible="{Binding HasResults}" IsEnabled="{Binding !IsApplying}"
+                    Classes.locked="{Binding IsExecuting}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <WrapPanel ItemSpacing="16" LineSpacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Classes="field" Text="정렬" VerticalAlignment="Center"/>
+                            <ComboBox ItemsSource="{x:Static vm:ResultsViewModel.SortModeLabels}"
+                                      SelectedItem="{Binding SelectedSortMode}" MinWidth="140"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Classes="field" Text="확장자" VerticalAlignment="Center"/>
+                            <TextBox Classes="input" Width="112" Text="{Binding FilterExtension}" Watermark="예: jpg"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Classes="field" Text="최소 낭비(MB)" VerticalAlignment="Center"/>
+                            <NumericUpDown Value="{Binding FilterMinSizeMb}" Minimum="0" Increment="10"
+                                           FormatString="0" Width="120"/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Grid.Column="1" Classes="muted num" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               Margin="16 0 0 0" Text="{Binding VisibleGroupsLabel}"/>
+                </Grid>
+            </Border>
 
             <!-- 일괄 설정 결과 한 줄 (바뀐 파일이 없으면 그 이유) -->
             <TextBlock DockPanel.Dock="Top" Classes="small" TextWrapping="Wrap" HorizontalAlignment="Right"

@@ -100,7 +100,7 @@
                                 <Flyout Placement="BottomEdgeAlignedLeft">
                                     <StackPanel Width="380" Spacing="12" Margin="4">
                                         <TextBlock TextWrapping="Wrap" FontSize="{StaticResource TextSm}"
-                                                   Text="Jev는 TypeSafe의 판단 전용 모델입니다. 확인 필요 파일의 경로·이름·크기·날짜만 OpenRouter로 보내고, 지워도 됨/남김 중 하나와 확률을 받습니다. 확률이 85% 미만이면 확인 필요에 그대로 둡니다. 파일 내용은 보내지 않습니다."/>
+                                                   Text="Jev는 TypeSafe의 판단 전용 모델입니다. 프로그램 파일과 최근 30일 안에 쓴 파일을 뺀 모든 파일(규칙이 이미 지워도 된다고 한 것 제외)의 경로·이름·크기·날짜만 OpenRouter로 보내고, 지워도 됨/남김 중 하나와 확률을 받습니다. 확률이 85% 미만이면 확인 필요로 두고, 이 PC의 agy CLI로 다시 물을 수 있습니다. 파일 내용은 보내지 않습니다."/>
                                         <StackPanel Spacing="6" IsVisible="{Binding NeedsJevKey}">
                                             <TextBlock Classes="field" Text="OpenRouter API 키"/>
                                             <TextBox Classes="input" PasswordChar="●" Text="{Binding JevKeyInput}" Watermark="sk-or-…"/>
@@ -112,6 +112,9 @@
                                         <Button Classes="primary" Content="{Binding JudgeButtonText}"
                                                 Command="{Binding JudgeCommand}" IsEnabled="{Binding CanJudge}"
                                                 HorizontalAlignment="Left"/>
+                                        <Button Classes="secondary" Content="{Binding EscalateButtonText}"
+                                                Command="{Binding EscalateCommand}" IsEnabled="{Binding CanEscalate}"
+                                                IsVisible="{Binding EscalateAvailable}" HorizontalAlignment="Left"/>
                                     </StackPanel>
                                 </Flyout>
                             </Button.Flyout>
@@ -119,7 +122,9 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-                        <Button Classes="secondary" Content="지워도 됨 모두 고르기" Command="{Binding CheckAllDeleteCommand}"
+                        <Button Classes="secondary" Content="전체 선택" Command="{Binding CheckAllShownCommand}"
+                                IsEnabled="{Binding !IsBusy}"/>
+                        <Button Classes="secondary" Content="지워도 됨만 고르기" Command="{Binding CheckAllDeleteCommand}"
                                 IsEnabled="{Binding !IsBusy}"/>
                         <Button Classes="quiet" Content="고른 것 해제" Command="{Binding UncheckAllCommand}"
                                 IsEnabled="{Binding !IsBusy}"/>

@@ -81,7 +81,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
     [ObservableProperty] private string _finishHint  = string.Empty;
     [ObservableProperty] private bool   _finishHasStaged;
     [ObservableProperty] private bool   _canUndoAll;
-    private Guid _finishedBatch;
+    private IReadOnlyList<Guid> _finishedBatches = [];
     private List<DuplicateGroupViewModel> _finishedGroups = [];
 
     // ── Result summary ────────────────────────────────────────────────────
@@ -225,6 +225,16 @@ public sealed partial class ResultsViewModel : ViewModelBase
 
     [RelayCommand]
     private void ToggleFolderPairs() => FolderPairsExpanded = !FolderPairsExpanded;
+
+    /// <summary>위쪽 영역(알림·요약·폴더 쌍)을 접어 그룹 목록을 넓게 본다. 새 스캔을 시작하면 다시 펼친다.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SummaryToggleText))]
+    private bool _summaryCollapsed;
+
+    public string SummaryToggleText => SummaryCollapsed ? "위쪽 요약 펼치기" : "위쪽 요약 접기";
+
+    [RelayCommand]
+    private void ToggleSummary() => SummaryCollapsed = !SummaryCollapsed;
 
     /// <summary>"이 쌍만 보기"로 고른 쌍. 있으면 목록에 그 두 폴더에 모두 사본이 있는 그룹만 보인다.</summary>
     private FolderPair? _folderFilter;
@@ -473,6 +483,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         Groups.Clear();
         FolderPairs.Clear();
         HasFolderPairs = false;
+        SummaryCollapsed = false;
         RebuildRows();
         PhaseLabel = "준비 중…";
         StageTitle = "준비 중";
@@ -653,7 +664,18 @@ public sealed partial class ResultsViewModel : ViewModelBase
         _pendingPlans = plans;
         try
         {
-            return await ConfirmPlanAsync(PlanSummary.From(plans, Mode));
+            var summary = PlanSummary.From(plans, Mode);
+            if (summary.Files > MaxActionsPerRun)
+            {
+                var runs = SplitIntoChunks(plans, MaxActionsPerRun).Count;
+                summary = summary with
+                {
+                    Warnings = [$"{summary.Files:N0}개를 {MaxActionsPerRun:N0}개씩 {runs:N0}번에 나눠 이어서 처리합니다. " +
+                                "동의는 이번 한 번이고, 처리 중단을 누르거나 한 묶음에서 처리된 파일이 없으면 거기서 멈춥니다.",
+                                .. summary.Warnings]
+                };
+            }
+            return await ConfirmPlanAsync(summary);
         }
         finally
         {
@@ -761,8 +783,16 @@ public sealed partial class ResultsViewModel : ViewModelBase
     [RelayCommand]
     private void CheckAll()
     {
+        if (IsApplying) return;
+        var files = 0;
         foreach (var g in Groups)
+        {
             g.IsGroupChecked = true;
+            files += g.Files.Count(f => f.IsChecked && !f.IsDone);
+        }
+        BulkNotice = files == 0
+            ? "체크할 파일이 없습니다."
+            : $"그룹 {Groups.Count:N0}개의 파일 {files:N0}개를 모두 체크했습니다. [삭제]·[격리]·[이동]을 누르면 그룹마다 남길 파일 1개만 빼고 바뀝니다.";
     }
 
     /// <summary>각 그룹에서 추천 파일만 남기고 나머지를 지우는 계획을 만들어, 확인을 받은 뒤 실행합니다.</summary>
@@ -786,34 +816,34 @@ public sealed partial class ResultsViewModel : ViewModelBase
     [ObservableProperty] private string _bulkNotice = string.Empty;
 
     /// <summary>
-    /// 체크된 파일의 선택값을 바꾼다. "유지"인 파일(남길 파일)과 프로그램 파일은 바꾸지 않는다.
-    /// 스캔 직후에는 모든 파일이 유지이므로, 먼저 묶음의 "자동 선택"으로 남길 파일을 정해야 한다.
+    /// 체크된 파일의 선택값을 바꾼다. "유지"인 파일도 바뀌므로 스캔 직후에도 바로 쓸 수 있다
+    /// (전에는 "유지"를 건너뛰어서 [자동 선택]을 먼저 눌러야 했고, 아무것도 바뀌지 않는 것처럼 보였다).
+    /// 그룹마다 남길 파일 1개는 유지로 둔다. 기준 폴더·프로그램 파일은 바꾸지 않는다.
     /// </summary>
     private void SetAll(FileAction action, string label)
     {
-        int changed = 0, already = 0, keep = 0, program = 0;
+        if (IsApplying) return;
+        int changed = 0, already = 0, program = 0, groupsChanged = 0, spared = 0;
         foreach (var g in Groups)
-            foreach (var f in g.Files)
-            {
-                if (f.IsDone || !f.IsChecked || f.IsReference)
-                    continue;
-                if (f.IsProgramFile) { program++; continue; }
-                if (f.SelectedAction == FileAction.Keep) { keep++; continue; }
-                if (f.SelectedAction == action) { already++; continue; }
-                f.SelectedAction = action;
-                changed++;
-            }
+        {
+            var r = g.SetChecked(action);
+            changed += r.Changed;
+            already += r.Already;
+            program += r.Program;
+            spared += r.Spared;
+            if (r.Changed > 0) groupsChanged++;
+        }
 
         var parts = new List<string>();
-        if (changed > 0) parts.Add($"{label}로 바꾼 파일 {changed:N0}개");
+        if (changed > 0) parts.Add($"그룹 {groupsChanged:N0}개에서 파일 {changed:N0}개를 {label}로 바꿈");
         if (already > 0) parts.Add($"이미 {label}인 파일 {already:N0}개");
+        if (spared > 0) parts.Add($"그룹 {spared:N0}개는 체크한 파일이 전부라 추천 파일 1개를 유지로 둠");
         if (program > 0) parts.Add($"프로그램 파일 {program:N0}개는 건너뜀");
         BulkNotice = changed == 0 && already == 0
-            ? keep > 0
-                ? $"바뀐 파일이 없습니다. 체크한 파일이 모두 \"유지\"입니다. 묶음 머리의 [자동 선택]으로 남길 파일을 먼저 정하세요." +
-                  (program > 0 ? $" (프로그램 파일 {program:N0}개는 건너뜀)" : string.Empty)
-                : program > 0
-                    ? $"바뀐 파일이 없습니다. 체크한 파일이 모두 프로그램 파일({program:N0}개)이라 건너뛰었습니다. 처리하려면 줄마다 직접 고르세요."
+            ? program > 0
+                ? $"바뀐 파일이 없습니다. 체크한 파일이 모두 프로그램 파일({program:N0}개)이라 건너뛰었습니다. 처리하려면 줄마다 직접 고르세요."
+                : spared > 0
+                    ? "바뀐 파일이 없습니다. 그룹마다 남길 파일이 하나는 있어야 해서, 체크한 파일이 그룹의 전부이면 하나를 유지로 둡니다."
                     : "바뀐 파일이 없습니다. 체크한 파일이 없습니다."
             : string.Join(", ", parts) + ". 바로 처리하지 않습니다. [전체 적용]을 눌러야 처리합니다.";
     }
@@ -849,49 +879,77 @@ public sealed partial class ResultsViewModel : ViewModelBase
             if (planned.Count == 0)
                 return;
             var actionCount = planned.Sum(x => x.Plan.Actions.Count);
-            if (actionCount > MaxActionsPerRun)
-            {
-                ShowError("처리하지 않았습니다", string.Empty,
-                          $"한 번에 {MaxActionsPerRun:N0}개까지만 처리합니다(이번 계획 {actionCount:N0}개). " +
-                          "확장자·크기 필터로 그룹을 나누거나 일부만 체크해서 나눠 실행하세요.");
-                return;
-            }
             var withMode = planned.Select(x => x.Plan with { Mode = Mode }).ToList();
-            if (withMode.Any(p => p.Actions.Any(a => a.Action == FileAction.Delete)) && !await ConfirmPlansAsync(withMode))
+            // 한 번에 실행하는 양(MaxActionsPerRun)을 넘는 계획은 그 크기의 묶음으로 나눠 이어서 실행한다.
+            // 나눠도 동의는 계획 전체에 대해 한 번(파일 수 입력)이다. 묶음마다 계획을 저장하고 실행한다.
+            var chunked = actionCount > MaxActionsPerRun;
+            if ((chunked || withMode.Any(p => p.Actions.Any(a => a.Action == FileAction.Delete))) && !await ConfirmPlansAsync(withMode))
                 return;
-
-            // 동의한 계획을 실행 전에 저장한다. 저장하지 못하면 실행하지 않는다.
-            IReadOnlyList<GroupPlan> stamped;
-            try
-            {
-                stamped = _cleanup.BeginBatch(withMode);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                ShowError("처리하지 않았습니다", string.Empty, $"작업 계획을 저장하지 못해 실행하지 않았습니다: {ex.Message}");
-                return;
-            }
-            var plans = planned.Select((x, i) => (x.Group, Plan: stamped[i])).ToList();
-
-            // 화면 갱신은 화면 스레드에서 조금씩 나눠 한다. 한 번에 수천 그룹을 바꾸면 창이 멈춘다.
-            var sinceYield = 0;
-            foreach (var (group, plan) in plans)
-            {
-                if (showPlan)
-                    group.ShowPlan(plan);
-                group.MarkProcessing(plan);
-                if (++sinceYield % 200 == 0)
-                    await Task.Yield();
-            }
+            var chunks = SplitIntoChunks(withMode, MaxActionsPerRun);
 
             using var cts = new CancellationTokenSource();
             _applyCts = cts;
-            BeginProgress(plans.Select(p => p.Plan).ToList());
+            BeginProgress(withMode);
             IsExecuting = true;
             // 파일 분류·폴더 감시가 돌고 있으면 끝날 때까지 기다린다. 그동안 감시는 대기열처럼 기다린다.
             using var turn = await _cleanup.Gate.EnterAsync();
-            await RunInBackgroundAsync(plans, cts.Token);
-            Finish(plans, cts.IsCancellationRequested);
+
+            var ran = new List<(DuplicateGroupViewModel Group, GroupPlan Plan)>();
+            var next = 0; // planned에서 아직 시작하지 않은 첫 그룹의 위치
+            string? stopReason = null;
+            for (var c = 0; c < chunks.Count; c++)
+            {
+                // 동의한 계획을 실행 전에 저장한다. 저장하지 못하면 이 묶음부터 실행하지 않는다.
+                IReadOnlyList<GroupPlan> stamped;
+                try
+                {
+                    stamped = _cleanup.BeginBatch(chunks[c]);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    stopReason = $"작업 계획을 저장하지 못해 멈췄습니다: {ex.Message}";
+                    break;
+                }
+                var plans = chunks[c].Select((_, i) => (planned[next + i].Group, Plan: stamped[i])).ToList();
+                next += chunks[c].Count;
+
+                // 화면 갱신은 화면 스레드에서 조금씩 나눠 한다. 한 번에 수천 그룹을 바꾸면 창이 멈춘다.
+                var sinceYield = 0;
+                foreach (var (group, plan) in plans)
+                {
+                    if (showPlan)
+                        group.ShowPlan(plan);
+                    group.MarkProcessing(plan);
+                    if (++sinceYield % 200 == 0)
+                        await Task.Yield();
+                }
+
+                _chunkNote = chunks.Count > 1 ? $"묶음 {c + 1}/{chunks.Count} · " : string.Empty;
+                var succeededBefore = _stagedN + _recycledN + _movedN + _quarantinedN;
+                await RunInBackgroundAsync(plans, cts.Token);
+                ran.AddRange(plans);
+
+                if (cts.IsCancellationRequested)
+                    break;
+                // 한 묶음에서 하나도 처리하지 못했으면(잠금·권한·보관함 문제 등) 같은 문제가 이어질 수 있어 멈춘다.
+                if (c < chunks.Count - 1 && _stagedN + _recycledN + _movedN + _quarantinedN == succeededBefore)
+                {
+                    stopReason = $"묶음 {c + 1}에서 처리된 파일이 없어 멈췄습니다. 파일 줄의 문구를 확인하세요.";
+                    break;
+                }
+            }
+
+            if (ran.Count == 0)
+            {
+                IsExecuting = false;
+                ShowError("처리하지 않았습니다", string.Empty, stopReason ?? "처리할 계획이 없습니다.");
+                return;
+            }
+
+            // 시작하지 못한 묶음의 파일은 그대로 두고, 완료 화면에 "처리하지 않음"으로 알린다.
+            _cancelledN += planned.Skip(next).Sum(x => x.Plan.Actions.Count(a => a.Action != FileAction.Keep));
+            _chunkNote = string.Empty;
+            Finish(ran, cts.IsCancellationRequested, stopReason);
         }
         finally
         {
@@ -900,6 +958,35 @@ public sealed partial class ResultsViewModel : ViewModelBase
             IsApplying = false;
         }
     }
+
+    /// <summary>
+    /// 계획을 한 묶음에 작업 <paramref name="max"/>개 이하가 되게 그룹 단위로 나눈다. 그룹은 쪼개지 않는다
+    /// (남길 사본이 있는지는 그룹 안에서 확인하기 때문). 한 그룹이 혼자 max를 넘으면 그 그룹이 한 묶음이다.
+    /// </summary>
+    internal static List<List<GroupPlan>> SplitIntoChunks(IReadOnlyList<GroupPlan> plans, int max)
+    {
+        var chunks = new List<List<GroupPlan>>();
+        var current = new List<GroupPlan>();
+        var size = 0;
+        foreach (var p in plans)
+        {
+            var n = p.Actions.Count;
+            if (current.Count > 0 && size + n > max)
+            {
+                chunks.Add(current);
+                current = [];
+                size = 0;
+            }
+            current.Add(p);
+            size += n;
+        }
+        if (current.Count > 0)
+            chunks.Add(current);
+        return chunks;
+    }
+
+    /// <summary>묶음으로 나눠 실행하는 중이면 진행 줄 앞에 붙는 "묶음 2/12 · ".</summary>
+    private string _chunkNote = string.Empty;
 
     /// <summary>
     /// 그룹 실행(파일 열기·내용 확인·옮기기·기록)은 화면 밖 스레드에서 하고, 결과는 0.2초마다 모아 화면에 반영한다.
@@ -980,12 +1067,12 @@ public sealed partial class ResultsViewModel : ViewModelBase
         }
         ApplyDone += results.Count;
         ApplyFraction = ApplyTotal > 0 ? (double)ApplyDone / ApplyTotal : 0;
-        ApplyLine = $"{ApplyTotal:N0}개 중 {ApplyDone:N0}개 처리";
+        ApplyLine = $"{_chunkNote}{ApplyTotal:N0}개 중 {ApplyDone:N0}개 처리";
         if (results.Count > 0)
             ApplyCurrentFile = results[^1].File.FullPath;
     }
 
-    private void Finish(List<(DuplicateGroupViewModel Group, GroupPlan Plan)> plans, bool cancelled)
+    private void Finish(List<(DuplicateGroupViewModel Group, GroupPlan Plan)> plans, bool cancelled, string? stopReason = null)
     {
         var succeeded = _stagedN + _recycledN + _movedN + _quarantinedN;
         FinishedComplete = !cancelled && succeeded > 0 && _failedN == 0 && _skippedN == 0;
@@ -1012,12 +1099,13 @@ public sealed partial class ResultsViewModel : ViewModelBase
         if (_failedN > 0)    hints.Add($"{_failedN:N0}개는 처리하지 못했습니다. 파일 줄의 문구를 확인하세요.");
         if (_skippedN > 0)   hints.Add($"{_skippedN:N0}개는 건너뛰었습니다.");
         if (_cancelledN > 0) hints.Add($"남은 {_cancelledN:N0}개는 처리하지 않았습니다.");
+        if (stopReason is not null) hints.Add(stopReason);
         FinishHint = string.Join(" ", hints);
 
-        _finishedBatch = plans.Count > 0 ? plans[0].Plan.BatchId : Guid.Empty;
+        _finishedBatches = plans.Select(p => p.Plan.BatchId).Where(id => id != Guid.Empty).Distinct().ToList();
         _finishedGroups = plans.Select(p => p.Group).Distinct().ToList();
         FinishHasStaged = _stagedN > 0;
-        CanUndoAll = _stagedN > 0 && _staging is not null && _finishedBatch != Guid.Empty;
+        CanUndoAll = _stagedN > 0 && _staging is not null && _finishedBatches.Count > 0;
         IsFinished = true;
     }
 
@@ -1041,7 +1129,13 @@ public sealed partial class ResultsViewModel : ViewModelBase
         try
         {
             using var turn = await _cleanup.Gate.EnterAsync();
-            var (restored, skipped) = await _staging.RestoreBatchAsync(_finishedBatch);
+            int restored = 0, skipped = 0;
+            foreach (var batch in _finishedBatches)
+            {
+                var (r, s) = await _staging.RestoreBatchAsync(batch);
+                restored += r;
+                skipped += s;
+            }
             foreach (var group in _finishedGroups)
             {
                 foreach (var f in group.Files.Where(f => f.IsStaged && File.Exists(f.Entry.FullPath) && !File.Exists(f.CurrentPath)))

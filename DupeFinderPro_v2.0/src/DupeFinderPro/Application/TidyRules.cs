@@ -25,15 +25,17 @@ public sealed record TidyFile(
 }
 
 /// <param name="ByRule">규칙이 정했는지. false면 규칙으로 정하지 못해 "확인 필요"에 둔 것이다.</param>
-public sealed record TidyRuling(TidyVerdict Verdict, string Reason, bool ByRule);
+/// <param name="Protected">프로그램 파일·최근에 쓴 파일처럼 판정에 보내지도, 전체 선택에 넣지도 않는 파일.</param>
+public sealed record TidyRuling(TidyVerdict Verdict, string Reason, bool ByRule, bool Protected = false);
 
 /// <param name="Verdict">Jev 판정을 확신도로 거른 결과. 실패하면 null.</param>
 /// <param name="Choice">Jev가 고른 답("delete" 또는 "keep").</param>
 /// <param name="Probability">고른 답의 확률(0~1).</param>
-public sealed record TidyJudgement(TidyVerdict? Verdict, string? Choice, double Probability, string? Error);
+/// <param name="Note">판정한 쪽이 붙인 이유(있으면).</param>
+public sealed record TidyJudgement(TidyVerdict? Verdict, string? Choice, double Probability, string? Error, string? Note = null);
 
 /// <summary>
-/// 사용자가 누를 때만 부르는 외부 판정기(Jev). 규칙이 "확인 필요"로 남긴 파일만 받는다.
+/// 사용자가 누를 때만 부르는 외부 판정기(Jev, 확신이 낮으면 agy). 보호 파일(프로그램·최근)과 규칙이 이미 지워도 된다고 한 파일은 받지 않는다.
 /// 판정은 의견이다: 파일을 옮기거나 지우지 않고, 사용자가 고른 파일만 보관함으로 옮긴다.
 /// </summary>
 public interface ITidyJudge
@@ -82,12 +84,12 @@ public static class TidyRules
     public static TidyRuling Judge(TidyFile f, DateTime now)
     {
         if (f.IsProgramFile)
-            return new(TidyVerdict.Keep, "프로그램이 쓰는 파일", true);
+            return new(TidyVerdict.Keep, "프로그램이 쓰는 파일", true, true);
 
         // 복사·이동은 수정 시각을 원본 값으로 남기므로, 방금 받은 오래된 파일을 놓치지 않게 만든 시각도 본다.
         var lastUsed = new[] { f.LastModified, f.LastAccessed, f.CreatedAt }.Max();
         if (now - lastUsed < RecentWindow)
-            return new(TidyVerdict.Keep, "최근 30일 안에 쓴 파일", true);
+            return new(TidyVerdict.Keep, "최근 30일 안에 쓴 파일", true, true);
 
         // Office가 문서를 여는 동안 만드는 잠금 파일(~$보고서.docx). 오래 남은 것은 비정상 종료의 흔적이다.
         if (f.FileName.StartsWith("~$", StringComparison.Ordinal) && f.SizeBytes <= 4096)

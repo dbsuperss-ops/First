@@ -83,6 +83,45 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
         return present.FirstOrDefault(f => first is not null && SamePath(first, f));
     }
 
+    /// <summary>일괄 설정 결과: 바뀐 파일, 이미 그 선택이던 파일, 남길 파일로 지킨 수(0 또는 1), 건너뛴 프로그램 파일.</summary>
+    public readonly record struct BulkResult(int Changed, int Already, int Spared, int Program);
+
+    /// <summary>
+    /// 체크한 파일의 선택값을 <paramref name="action"/>으로 바꾼다. "유지"인 파일도 바뀐다(전에는 건너뛰어서
+    /// 스캔 직후에는 아무것도 바뀌지 않았다). 기준 폴더·프로그램 파일은 건드리지 않는다.
+    /// 이 그룹에 남길 파일이 하나도 없게 되면 추천 파일(없으면 순위가 가장 높은 파일) 하나를 유지로 둔다.
+    /// 바로 처리하지 않는다. 실제 처리는 [전체 적용]의 확인을 거친다.
+    /// </summary>
+    public BulkResult SetChecked(FileAction action)
+    {
+        var program = Files.Count(f => f.IsChecked && !f.IsDone && !f.IsReference && f.IsProgramFile);
+        var targets = Files.Where(f => f.IsChecked && !f.IsDone && !f.IsProcessing && !f.IsReference && !f.IsProgramFile).ToList();
+        if (targets.Count == 0)
+            return new BulkResult(0, 0, 0, program);
+
+        // 바꾸지 않는 파일 중에 남을 파일(유지·기준 폴더·프로그램 파일)이 있으면 그 파일이 남는 사본이다.
+        var staying = Files.Any(f => !targets.Contains(f) && (!f.IsDone || f.IsMoved) && !f.IsProcessing
+                                     && (f.IsReference || f.IsProgramFile || f.IsKeep));
+        var spared = 0;
+        if (!staying && action != FileAction.Keep)
+        {
+            var keeper = FindKeeper();
+            var spare = keeper is not null && targets.Contains(keeper) ? keeper : targets[0];
+            spare.SelectedAction = FileAction.Keep;
+            targets.Remove(spare);
+            spared = 1;
+        }
+
+        int changed = 0, already = 0;
+        foreach (var f in targets)
+        {
+            if (f.SelectedAction == action) { already++; continue; }
+            f.SelectedAction = action;
+            changed++;
+        }
+        return new BulkResult(changed, already, spared, program);
+    }
+
     // ── 계획 ─────────────────────────────────────────────────────────────
     /// <summary>"전체 적용": 체크된, 아직 처리하지 않은 파일의 선택값. 실행할 작업이 없으면 null.</summary>
     public GroupPlan? PlanChecked(string quarantinePath, string moveToPath) =>

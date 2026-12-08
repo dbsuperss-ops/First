@@ -19,6 +19,15 @@ public sealed partial class TidyItemViewModel : ObservableObject
     /// <summary>Jev에 이미 물었는지(성공한 경우만). 같은 파일을 다시 보내지 않는다.</summary>
     public bool Judged { get; private set; }
 
+    /// <summary>Jev가 확신하지 못해 한 단계 위 모델(agy)에 물을 수 있는지.</summary>
+    public bool JevUnsure { get; private set; }
+
+    /// <summary>agy에 이미 물었는지(성공한 경우만).</summary>
+    public bool Escalated { get; private set; }
+
+    /// <summary>Jev에 보낼 수 있는지: 보호 파일과 규칙이 이미 지워도 된다고 한 파일은 보내지 않는다.</summary>
+    public bool IsJudgeable => !Rule.Protected && !(Rule.ByRule && Rule.Verdict == TidyVerdict.Delete) && !Judged;
+
     public TidyItemViewModel(TidyFile file, TidyRuling rule)
     {
         File = file;
@@ -55,23 +64,30 @@ public sealed partial class TidyItemViewModel : ObservableObject
 
     partial void OnSourceChanged(string value) => OnPropertyChanged(nameof(HasSource));
 
-    /// <summary>Jev 판정을 반영한다. 규칙이 정한 줄에는 부르지 않는다. 판정이 바뀌어도 체크는 건드리지 않는다.</summary>
-    public void ApplyJudgement(TidyJudgement j)
+    /// <summary>
+    /// 판정을 반영한다. 판정이 바뀌어도 체크는 건드리지 않는다.
+    /// 규칙이 "남김"으로 정한 파일은 확신이 낮을 때 "확인 필요"로 끌어내리지 않고 남김으로 둔다.
+    /// </summary>
+    public void ApplyJudgement(TidyJudgement j, string who = "Jev")
     {
         if (j.Verdict is not { } v)
         {
-            Source = "Jev 실패";
+            Source = $"{who} 실패";
             Reason = j.Error ?? "판정을 받지 못했습니다.";
             return;
         }
-        Judged = true;
-        Verdict = v;
+        var escalated = who != "Jev";
+        if (escalated) Escalated = true; else Judged = true;
         var pct = (int)Math.Round(j.Probability * 100);
         var said = j.Choice == "delete" ? "지워도 됨" : "남김";
-        Source = $"Jev {pct}%";
-        Reason = v == TidyVerdict.Review
-            ? $"Jev는 \"{said}\" 쪽이지만 확신이 낮음 ({pct}%)"
-            : $"Jev 판정: {said} ({pct}%)";
+        var unsure = v == TidyVerdict.Review;
+        if (!escalated) JevUnsure = unsure;
+        Verdict = unsure && Rule.Verdict == TidyVerdict.Keep ? TidyVerdict.Keep : v;
+        Source = $"{who} {pct}%";
+        var note = string.IsNullOrWhiteSpace(j.Note) ? string.Empty : $" — {j.Note.Trim()}";
+        Reason = unsure
+            ? $"{who}는 \"{said}\" 쪽이지만 확신이 낮음 ({pct}%){note}"
+            : $"{who} 판정: {said} ({pct}%){note}";
     }
 
     internal static string FormatBytes(long bytes)

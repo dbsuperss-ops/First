@@ -17,7 +17,7 @@ public sealed class AgyKeeperAdvisor : IKeeperAdvisor
 {
     /// <summary>한 번 부르는 시간 한도. 넘으면 프로세스를 끝내고 실패로 알린다.</summary>
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(4);
-    private const int MaxPromptChars = 24_000;
+    private const int MaxPromptChars = AgyRunner.MaxPromptChars;
 
     private const string Schema =
         """
@@ -33,23 +33,7 @@ public sealed class AgyKeeperAdvisor : IKeeperAdvisor
 
     public void SaveKey(string key) { }
 
-    public static string? FindExe()
-    {
-        var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "agy", "bin", "agy.exe");
-        if (File.Exists(local))
-            return local;
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
-        {
-            try
-            {
-                var p = Path.Combine(dir.Trim(), "agy.exe");
-                if (dir.Length > 0 && File.Exists(p))
-                    return p;
-            }
-            catch (ArgumentException) { }
-        }
-        return null;
-    }
+    public static string? FindExe() => AgyRunner.FindExe();
 
     public async Task<KeeperAdvice> AdviseAsync(IReadOnlyList<FileEntry> files, CancellationToken ct)
     {
@@ -95,67 +79,8 @@ public sealed class AgyKeeperAdvisor : IKeeperAdvisor
             return first.Concat(second).ToList();
         }
 
-        // 빈 임시 폴더에서 띄운다: agy의 작업 폴더에 사용자의 파일이 없게 한다.
-        string? work = null;
-        try
-        {
-            work = Directory.CreateTempSubdirectory("filewitch-agy-").FullName;
-            var schemaFile = Path.Combine(work, "schema.json");
-            await File.WriteAllTextAsync(schemaFile, Schema, new UTF8Encoding(false), ct);
-
-            var psi = new ProcessStartInfo(_exe)
-            {
-                WorkingDirectory = work,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                RedirectStandardInput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-            foreach (var a in new[] { "--output-format", "json", "--json-schema", schemaFile, "--mode", "plan", "--sandbox",
-                                      "--effort", "low", "--disable-slash-commands",
-                                      "--print-timeout", $"{(int)Timeout.TotalSeconds}s", $"-p={prompt}" })
-                psi.ArgumentList.Add(a);
-
-            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("agy를 시작하지 못했습니다.");
-            proc.StandardInput.Close();
-            var stdout = proc.StandardOutput.ReadToEndAsync(ct);
-            var stderr = proc.StandardError.ReadToEndAsync(ct);
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(Timeout + TimeSpan.FromSeconds(30));
-            try
-            {
-                await proc.WaitForExitAsync(limit.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                // 읽기 태스크가 취소·실패 상태로 남지 않게 마무리한다.
-                try { await Task.WhenAll(stdout, stderr); } catch (Exception) { }
-                return Fail(groups, ct.IsCancellationRequested ? "취소했습니다." : "agy가 제때 답하지 않았습니다.");
-            }
-
-            var output = await stdout;
-            if (proc.ExitCode != 0)
-            {
-                var err = (await stderr).Trim();
-                return Fail(groups, $"agy 실행 실패: {FirstLine(err.Length > 0 ? err : output)}");
-            }
-            return Parse(output, groups);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return Fail(groups, $"agy를 실행하지 못했습니다: {ex.Message}");
-        }
-        finally
-        {
-            if (work is not null)
-            {
-                try { Directory.Delete(work, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            }
-        }
+        var run = await AgyRunner.RunAsync(_exe, prompt, Schema, Timeout, ct);
+        return run.Ok ? Parse(run.Output, groups) : Fail(groups, run.Error);
     }
 
     /// <summary>agy --output-format json 의 structured_output.items 를 그룹 순서대로 맞춘다. 빠지거나 범위 밖이면 그 그룹만 실패.</summary>
@@ -197,10 +122,4 @@ public sealed class AgyKeeperAdvisor : IKeeperAdvisor
 
     private static List<KeeperAdviceResult> Fail(IReadOnlyList<IReadOnlyList<FileEntry>> groups, string message) =>
         groups.Select(_ => new KeeperAdviceResult(null, message)).ToList();
-
-    private static string FirstLine(string s)
-    {
-        var line = s.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? string.Empty;
-        return line.Length > 160 ? line[..160] + "…" : line;
-    }
 }

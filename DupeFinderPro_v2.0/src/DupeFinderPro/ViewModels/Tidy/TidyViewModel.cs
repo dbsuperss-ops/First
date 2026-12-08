@@ -14,23 +14,43 @@ namespace DupeFinderPro.ViewModels.Tidy;
 /// </summary>
 public sealed partial class TidyViewModel : ViewModelBase
 {
-    /// <summary>한 번에 Jev로 보내는 파일 수.</summary>
-    public const int JudgeBatchSize = 500;
+    /// <summary>Jev가 확신하지 못한 파일 중 agy에 다시 묻는 최대 수. agy는 한 번 부르는 데 시간이 걸려 큰 파일부터 이만큼만 묻는다.</summary>
+    public const int EscalateLimit = 150;
     /// <summary>목록에 보이는 줄 수. 큰 파일부터 보인다.</summary>
     public const int MaxVisible = 500;
 
     private readonly ITidyJudge _judge;
+    private readonly ITidyJudge? _escalate;
     private readonly IStagingStore _staging;
     private readonly OperationGate _gate;
     private readonly Func<string, CancellationToken, TidyScanResult> _scan;
     private readonly List<TidyItemViewModel> _all = [];
     private CancellationTokenSource? _cts;
     private bool _consented;
+    private bool _escalateConsented;
+    /// <summary>한꺼번에 체크하는 동안은 줄마다 합계를 다시 세지 않는다(수만 개를 고르면 멈춘다). 끝나고 한 번만 센다.</summary>
+    private bool _bulkChecking;
+
+    private void SetChecked(IEnumerable<TidyItemViewModel> items, bool value)
+    {
+        _bulkChecking = true;
+        try
+        {
+            foreach (var item in items.ToList())
+                item.IsChecked = value;
+        }
+        finally
+        {
+            _bulkChecking = false;
+            RefreshChecked();
+        }
+    }
 
     public TidyViewModel(ITidyJudge judge, IStagingStore staging, OperationGate gate,
-        Func<string, CancellationToken, TidyScanResult>? scan = null)
+        Func<string, CancellationToken, TidyScanResult>? scan = null, ITidyJudge? escalate = null)
     {
         _judge = judge;
+        _escalate = escalate;
         _staging = staging;
         _gate = gate;
         _scan = scan ?? TidyScanner.Scan;
@@ -54,14 +74,34 @@ public sealed partial class TidyViewModel : ViewModelBase
     public bool IsBusy => IsScanning || IsJudging || IsMoving;
     public bool JevReady => _judge.IsConfigured;
     public bool NeedsJevKey => !_judge.IsConfigured;
-    public int ReviewCount => _all.Count(i => i.IsReview && !i.Judged);
-    public bool CanJudge => JevReady && ReviewCount > 0 && !IsBusy;
+    /// <summary>Jev에 보낼 수 있는 파일 수. 보호 파일(프로그램·최근)과 규칙이 이미 지워도 된다고 한 파일은 뺀다.</summary>
+    public int JudgeableCount => _all.Count(i => i.IsJudgeable);
+    /// <summary>Jev가 확신하지 못해 agy에 다시 물을 수 있는 파일 수.</summary>
+    public int EscalateCount => _all.Count(EscalateCandidate);
+    public bool CanJudge => JevReady && JudgeableCount > 0 && !IsBusy;
+    public bool CanEscalate => _escalate is { IsConfigured: true } && EscalateCount > 0 && !IsBusy;
+    public bool EscalateAvailable => _escalate is { IsConfigured: true };
     public int CheckedCount => _all.Count(i => i.IsChecked);
-    public string CheckedText => CheckedCount == 0
-        ? "고른 파일이 없습니다."
-        : $"{CheckedCount:N0}개 고름 ({TidyItemViewModel.FormatBytes(_all.Where(i => i.IsChecked).Sum(i => i.File.SizeBytes))})";
+    public string CheckedText
+    {
+        get
+        {
+            if (CheckedCount == 0) return "고른 파일이 없습니다.";
+            var shown = Visible.ToHashSet();
+            var hidden = _all.Count(i => i.IsChecked && !shown.Contains(i));
+            return $"{CheckedCount:N0}개 고름 ({TidyItemViewModel.FormatBytes(_all.Where(i => i.IsChecked).Sum(i => i.File.SizeBytes))})" +
+                   (hidden > 0 ? $" · 그중 {hidden:N0}개는 목록에 보이지 않음" : string.Empty);
+        }
+    }
     public bool CanMove => CheckedCount > 0 && !IsBusy;
-    public string JudgeButtonText => $"확인 필요 {Math.Min(ReviewCount, JudgeBatchSize):N0}개 Jev 판정 받기";
+    public string JudgeButtonText => $"{JudgeableCount:N0}개 Jev 판정 받기";
+    public string EscalateButtonText => $"확신 낮은 {Math.Min(EscalateCount, EscalateLimit):N0}개 agy로 다시 판정";
+
+    private static bool EscalateCandidate(TidyItemViewModel i) =>
+        i.Judged && i.JevUnsure && !i.Escalated && i.Rule.Verdict != TidyVerdict.Keep;
+
+    /// <summary>View가 설정한다. agy로 처음 보낼 때 동의를 묻는다(Jev와 다른 서비스다). 없으면 보내지 않는다.</summary>
+    public Func<int, Task<bool>>? ConfirmEscalateAsync { get; set; }
 
     /// <summary>View가 설정한다. 처음 보낼 때 동의를 묻는다. 없으면 보내지 않는다.</summary>
     public Func<int, Task<bool>>? ConfirmSendAsync { get; set; }
@@ -81,9 +121,13 @@ public sealed partial class TidyViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsBusy));
         OnPropertyChanged(nameof(JevReady));
         OnPropertyChanged(nameof(NeedsJevKey));
-        OnPropertyChanged(nameof(ReviewCount));
+        OnPropertyChanged(nameof(JudgeableCount));
+        OnPropertyChanged(nameof(EscalateCount));
         OnPropertyChanged(nameof(CanJudge));
+        OnPropertyChanged(nameof(CanEscalate));
+        OnPropertyChanged(nameof(EscalateAvailable));
         OnPropertyChanged(nameof(JudgeButtonText));
+        OnPropertyChanged(nameof(EscalateButtonText));
         RefreshChecked();
     }
 
@@ -172,43 +216,52 @@ public sealed partial class TidyViewModel : ViewModelBase
 
     private void RebuildVisible()
     {
-        IEnumerable<TidyItemViewModel> q = FilterIndex switch
-        {
-            1 => _all.Where(i => i.IsDelete),
-            2 => _all.Where(i => i.IsReview),
-            3 => _all.Where(i => i.IsKeep),
-            4 => _all,
-            _ => _all.Where(i => !i.IsKeep)
-        };
-        var list = q.OrderBy(i => i.Verdict).ThenByDescending(i => i.File.SizeBytes).ToList();
+        var list = Matching().OrderBy(i => i.Verdict).ThenByDescending(i => i.File.SizeBytes).ToList();
         Visible.Clear();
         foreach (var item in list.Take(MaxVisible))
             Visible.Add(item);
-        VisibleNote = list.Count > MaxVisible ? $"{list.Count:N0}개 중 큰 파일 {MaxVisible:N0}개만 보입니다." : string.Empty;
+        VisibleNote = list.Count > MaxVisible ? $"{list.Count:N0}개 중 큰 파일 {MaxVisible:N0}개만 보입니다. [전체 선택]은 보이지 않는 것까지 고릅니다." : string.Empty;
     }
 
     private void OnItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TidyItemViewModel.IsChecked))
+        if (e.PropertyName == nameof(TidyItemViewModel.IsChecked) && !_bulkChecking)
             RefreshChecked();
     }
 
     [RelayCommand]
     private void Cancel() => _cts?.Cancel();
 
+    /// <summary>"지워도 됨"인 파일을 모두 고른다(목록에 다 안 보여도). 고른 수와 안 보이는 수는 아래에 표시된다.</summary>
     [RelayCommand]
     private void CheckAllDelete()
     {
-        // 화면에 보이는 줄만 체크한다. 보이지 않는 파일을 사용자가 못 본 채 옮기지 않게 한다.
-        foreach (var item in Visible.Where(i => i.IsDelete))
-            item.IsChecked = true;
+        SetChecked(_all.Where(i => i.IsDelete && !i.Rule.Protected), true);
     }
+
+    /// <summary>
+    /// 지금 필터에 해당하는 파일을 모두 고른다(목록에 다 안 보여도). 프로그램 파일과 최근 30일 안에 쓴 파일은 고르지 않는다.
+    /// 고른 수와 크기, 목록에 안 보이는 수는 아래에 표시되고, 옮기기 전에 한 번 더 묻는다.
+    /// </summary>
+    [RelayCommand]
+    private void CheckAllShown()
+    {
+        SetChecked(Matching().Where(i => !i.Rule.Protected), true);
+    }
+
+    private IEnumerable<TidyItemViewModel> Matching() => FilterIndex switch
+    {
+        1 => _all.Where(i => i.IsDelete),
+        2 => _all.Where(i => i.IsReview),
+        3 => _all.Where(i => i.IsKeep),
+        4 => _all,
+        _ => _all.Where(i => !i.IsKeep)
+    };
 
     [RelayCommand]
     private void UncheckAll()
     {
-        foreach (var item in _all.Where(i => i.IsChecked))
-            item.IsChecked = false;
+        SetChecked(_all.Where(i => i.IsChecked), false);
     }
 
     [RelayCommand]
@@ -247,10 +300,8 @@ public sealed partial class TidyViewModel : ViewModelBase
     private async Task JudgeAsync()
     {
         if (IsBusy || !_judge.IsConfigured) return;
-        var batch = _all.Where(i => i.IsReview && !i.Judged)
-            .OrderByDescending(i => i.File.SizeBytes)
-            .Take(JudgeBatchSize)
-            .ToList();
+        // 보호 파일(프로그램·최근)과 규칙이 이미 지워도 된다고 한 파일을 뺀 나머지를 모두 보낸다. 큰 파일부터.
+        var batch = _all.Where(i => i.IsJudgeable).OrderByDescending(i => i.File.SizeBytes).ToList();
         if (batch.Count == 0) return;
 
         if (!_consented)
@@ -263,18 +314,69 @@ public sealed partial class TidyViewModel : ViewModelBase
         foreach (var item in batch) item.IsJudging = true;
         JudgeProgress = $"Jev 판정 받는 중… 0/{batch.Count:N0}";
         _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
         try
         {
             var progress = new Progress<int>(n => JudgeProgress = $"Jev 판정 받는 중… {n:N0}/{batch.Count:N0}");
-            var results = await _judge.JudgeAsync(batch.Select(i => i.File).ToList(), progress, _cts.Token);
+            var results = await _judge.JudgeAsync(batch.Select(i => i.File).ToList(), progress, ct);
             for (var i = 0; i < batch.Count; i++)
                 batch[i].ApplyJudgement(results[i]);
 
             var failed = results.Count(r => r.Verdict is null);
-            var moved = results.Count(r => r.Verdict is TidyVerdict.Delete or TidyVerdict.Keep);
+            var sure = results.Count(r => r.Verdict is TidyVerdict.Delete or TidyVerdict.Keep);
             Status = failed == batch.Count
                 ? $"판정을 받지 못했습니다: {results.First().Error}"
-                : $"{batch.Count:N0}개 중 {moved:N0}개를 Jev가 확신 있게 판정했습니다. 나머지는 확인 필요에 남겼습니다." +
+                : $"{batch.Count:N0}개 중 {sure:N0}개를 Jev가 확신 있게 판정했습니다." +
+                  (failed > 0 ? $" {failed:N0}개는 실패했습니다." : string.Empty) +
+                  " 판정만 바뀌었고, 고른 파일은 없습니다.";
+        }
+        finally
+        {
+            foreach (var item in batch) item.IsJudging = false;
+            _cts.Dispose();
+            _cts = null;
+            JudgeProgress = string.Empty;
+            IsJudging = false;
+            RebuildSummary();
+            RebuildVisible();
+            RefreshState();
+        }
+
+        // Jev가 확신하지 못한 파일은 한 단계 위 모델에 이어서 묻는다. 동의하지 않으면 버튼으로 나중에 할 수 있다.
+        if (!ct.IsCancellationRequested && CanEscalate)
+            await EscalateAsync();
+    }
+
+    /// <summary>Jev가 확신하지 못한 파일을 agy(한 단계 위 모델)에 다시 묻는다. 큰 파일부터 <see cref="EscalateLimit"/>개까지.</summary>
+    [RelayCommand]
+    private async Task EscalateAsync()
+    {
+        if (IsBusy || _escalate is not { IsConfigured: true } judge) return;
+        var batch = _all.Where(EscalateCandidate).OrderByDescending(i => i.File.SizeBytes).Take(EscalateLimit).ToList();
+        if (batch.Count == 0) return;
+
+        if (!_escalateConsented)
+        {
+            if (ConfirmEscalateAsync is null || !await ConfirmEscalateAsync(batch.Count)) return;
+            _escalateConsented = true;
+        }
+
+        IsJudging = true;
+        foreach (var item in batch) item.IsJudging = true;
+        JudgeProgress = $"agy로 다시 판정 받는 중… 0/{batch.Count:N0}";
+        _cts = new CancellationTokenSource();
+        try
+        {
+            var progress = new Progress<int>(n => JudgeProgress = $"agy로 다시 판정 받는 중… {n:N0}/{batch.Count:N0}");
+            var results = await judge.JudgeAsync(batch.Select(i => i.File).ToList(), progress, _cts.Token);
+            for (var i = 0; i < batch.Count; i++)
+                batch[i].ApplyJudgement(results[i], "agy");
+
+            var failed = results.Count(r => r.Verdict is null);
+            var sure = results.Count(r => r.Verdict is TidyVerdict.Delete or TidyVerdict.Keep);
+            Status = failed == batch.Count
+                ? $"agy 판정을 받지 못했습니다: {results.First().Error}"
+                : $"Jev가 확신하지 못한 {batch.Count:N0}개 중 {sure:N0}개를 agy가 확신 있게 판정했습니다." +
                   (failed > 0 ? $" {failed:N0}개는 실패했습니다." : string.Empty) +
                   " 판정만 바뀌었고, 고른 파일은 없습니다.";
         }

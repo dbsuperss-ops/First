@@ -117,7 +117,8 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<OrganizeLogViewModel>();
         sc.AddSingleton<OrganizeStatisticsViewModel>();
         sc.AddSingleton(sp => new DupeFinderPro.ViewModels.Tidy.TidyViewModel(
-            sp.GetRequiredService<ITidyJudge>(), sp.GetRequiredService<IStagingStore>(), sp.GetRequiredService<OperationGate>()));
+            sp.GetRequiredService<ITidyJudge>(), sp.GetRequiredService<IStagingStore>(), sp.GetRequiredService<OperationGate>(),
+            escalate: new DupeFinderPro.Infrastructure.Tidy.AgyTidyJudge()));
 
         // ── ViewModels: duplicate detection (secondary) ──────────────────
         sc.AddSingleton<ResultsViewModel>();
