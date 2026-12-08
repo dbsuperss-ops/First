@@ -63,20 +63,20 @@
             <Setter Property="Background" Value="{DynamicResource Paper3Brush}"/>
         </Style>
         <Style Selector="Border.roles RadioButton.pill:checked">
-            <Setter Property="Background" Value="{DynamicResource InkBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource PaperBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}"/>
         </Style>
         <Style Selector="Border.roles RadioButton.pill.ex:checked">
-            <Setter Property="Background" Value="{DynamicResource Accent3Brush}"/>
+            <Setter Property="Background" Value="{DynamicResource YellowBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
         </Style>
         <Style Selector="Border.roles RadioButton.pill.ref:checked">
-            <Setter Property="Background" Value="{DynamicResource MintBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}"/>
         </Style>
         <Style Selector="Border.roles RadioButton.pill:focus-visible /template/ Border#PART_Pill">
             <Setter Property="BorderBrush"     Value="{DynamicResource FocusBrush}"/>
-            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderThickness" Value="1"/>
         </Style>
 
         <!-- 폴더 종류 설명 (검색 / 제외 / 기준) -->

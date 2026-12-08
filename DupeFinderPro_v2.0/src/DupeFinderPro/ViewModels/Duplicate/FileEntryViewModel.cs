@@ -47,6 +47,8 @@ public sealed partial class FileEntryViewModel : ObservableObject
 
     /// <summary>기준 폴더의 파일. 작업 버튼을 보이지 않고, 계획에도 넣지 않는다.</summary>
     public bool IsReference => Entry.Class == PathClass.Reference;
+    /// <summary>프로그램이 쓰는 파일로 보임. 자동 선택·중복 삭제·일괄 설정이 건너뛴다. 줄에서 직접 고르면 처리한다.</summary>
+    public bool IsProgramFile => Entry.IsProgramFile;
     public bool CanAct      => !IsDone && !IsReference;
 
     public string FileName      => Entry.FileName;

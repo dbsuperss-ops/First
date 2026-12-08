@@ -95,7 +95,7 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
         var keeper = FindKeeper();
         return keeper is null || keeper.Entry.Class == PathClass.Disposable
             ? null
-            : Plan(Files.Where(f => f != keeper && !f.IsDone && !f.IsProcessing && !f.IsReference)
+            : Plan(Files.Where(f => f != keeper && !f.IsDone && !f.IsProcessing && !f.IsReference && !f.IsProgramFile)
                         .Select(f => (f, FileAction.Delete)), quarantinePath, moveToPath);
     }
 
@@ -251,12 +251,84 @@ public sealed partial class DuplicateGroupViewModel : ObservableObject
         string.Equals(entry.FullPath, file.CurrentPath, StringComparison.OrdinalIgnoreCase);
 
     [RelayCommand]
-    private void AutoSelect()
-    {
-        var keeper = FindKeeper();
+    private void AutoSelect() => SelectKeeper(FindKeeper());
 
+    /// <summary>keeper 하나만 유지하고 나머지를 삭제로 둔다. 기준 폴더·프로그램 파일은 언제나 유지. 바로 처리하지 않는다.</summary>
+    private void SelectKeeper(FileEntryViewModel? keeper)
+    {
         foreach (var file in Files.Where(f => !f.IsDone))
-            file.SelectedAction = file == keeper || file.IsReference ? FileAction.Keep : FileAction.Delete;
+            file.SelectedAction = file == keeper || file.IsReference || file.IsProgramFile ? FileAction.Keep : FileAction.Delete;
+    }
+
+    // ── 폴더 쌍 ──────────────────────────────────────────────────────────
+    /// <summary>
+    /// 폴더 쌍에서 keep 쪽 사본을 유지하고 반대쪽 사본을 삭제로 둔다. 쌍 밖의 사본은 건드리지 않는다.
+    /// keep 쪽에 남아 있는 사본이 없으면 아무것도 바꾸지 않는다(남는 사본이 없어지지 않게). 바뀐 파일 수를 돌려준다.
+    /// </summary>
+    public int KeepSide(FolderPair pair, char keep)
+    {
+        if (!Files.Any(f => !f.IsDone && !f.IsProcessing && pair.SideOf(f.FullPath) == keep))
+            return 0;
+        var changed = 0;
+        foreach (var f in Files.Where(f => !f.IsDone && !f.IsProcessing && !f.IsReference && !f.IsProgramFile))
+        {
+            var side = pair.SideOf(f.FullPath);
+            if (side == keep)
+                f.SelectedAction = FileAction.Keep;
+            else if (side is not null)
+            {
+                if (f.SelectedAction != FileAction.Delete)
+                    changed++;
+                f.SelectedAction = FileAction.Delete;
+                f.IsChecked = true;
+            }
+        }
+        return changed;
+    }
+
+    // ── LLM 추천 ─────────────────────────────────────────────────────────
+    /// <summary>결과 화면이 넣는다. 추천을 받아 이 그룹에 ShowAdvice/ShowAdviceError를 부른다.</summary>
+    public Func<DuplicateGroupViewModel, Task>? RequestAdvice { get; set; }
+
+    [ObservableProperty] private bool _isAdvising;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAdvice), nameof(HasAdviceLine))]
+    private string _adviceKeep = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAdviceLine))]
+    private string _adviceText = string.Empty;
+    public bool HasAdvice => AdviceKeep.Length > 0;
+    public bool HasAdviceLine => AdviceText.Length > 0;
+    private string? _advicePath;
+
+    [RelayCommand]
+    private Task AskAdvice() => RequestAdvice?.Invoke(this) ?? Task.CompletedTask;
+
+    public void ShowAdvice(KeeperAdvice advice)
+    {
+        _advicePath = advice.KeepPath;
+        AdviceKeep = advice.KeepPath;
+        AdviceText = advice.Reason;
+    }
+
+    public void ShowAdviceError(string message)
+    {
+        _advicePath = null;
+        AdviceKeep = string.Empty;
+        AdviceText = message;
+    }
+
+    /// <summary>추천한 사본을 남기고 나머지를 삭제로 둔다. 그 사본이 이미 처리됐으면 바꾸지 않고 알린다.</summary>
+    [RelayCommand]
+    private void ApplyAdvice()
+    {
+        var keeper = Files.FirstOrDefault(f => !f.IsDone && string.Equals(f.FullPath, _advicePath, StringComparison.OrdinalIgnoreCase));
+        if (keeper is null)
+        {
+            ShowAdviceError("추천한 사본이 이미 처리되어 적용하지 않았습니다.");
+            return;
+        }
+        SelectKeeper(keeper);
     }
 
     [RelayCommand]

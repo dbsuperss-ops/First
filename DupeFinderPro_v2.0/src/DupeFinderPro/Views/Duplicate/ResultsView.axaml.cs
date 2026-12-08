@@ -28,7 +28,16 @@ public partial class ResultsView : UserControl
         DataContextChanged += (_, _) =>
         {
             if (DataContext is ResultsViewModel vm)
+            {
                 vm.ConfirmPlanAsync = ConfirmPlanAsync;
+                // 경로를 외부로 보내기 전에 한 번 묻는다(앱을 켤 때마다 한 번). 기본 버튼은 취소다.
+                vm.ConfirmAdvisorSendAsync = () => DialogChrome.ConfirmAsync(this,
+                    "파일 경로를 LLM으로 보낼까요?",
+                    "추천을 받으려면 그룹의 파일 경로, 크기, 수정·만든 날짜를 고른 방식(agy CLI 또는 Anthropic API)으로 보냅니다. " +
+                    "경로에는 폴더 이름과 파일 이름이 그대로 들어 있습니다. 파일 내용은 보내지 않습니다. " +
+                    "사용량은 그 계정(agy 로그인 계정 또는 API 키의 계정)에 잡힙니다.",
+                    "보내고 추천 받기");
+            }
         };
         // 창 폭에 따라 배치를 바꾼다: 좁으면 미리보기는 덮개, 목록이 좁으면 처리 방식 칸을 아래 줄로.
         PropertyChanged += (_, e) =>

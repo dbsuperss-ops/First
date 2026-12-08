@@ -20,7 +20,9 @@ public sealed partial class ResultsViewModel : ViewModelBase
 
     // ── Scan progress ─────────────────────────────────────────────────────
     [ObservableProperty] private bool _isScanning;
-    [ObservableProperty] private bool _hasResults;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResultsHeadline))]
+    private bool _hasResults;
     [ObservableProperty] private bool _isEmpty;
     [ObservableProperty] private string _phaseLabel    = string.Empty;
     [ObservableProperty] private string _currentFile   = string.Empty;
@@ -85,7 +87,13 @@ public sealed partial class ResultsViewModel : ViewModelBase
     // ── Result summary ────────────────────────────────────────────────────
     [ObservableProperty] private int    _totalGroups;
     [ObservableProperty] private int    _totalFiles;
-    [ObservableProperty] private string _totalWasted   = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResultsHeadline))]
+    private string _totalWasted   = string.Empty;
+
+    /// <summary>결과 화면 제목: 결과가 있으면 비울 수 있는 용량을 문장으로, 없으면 "결과".</summary>
+    public string ResultsHeadline =>
+        HasResults && !string.IsNullOrEmpty(TotalWasted) ? $"{TotalWasted}를 비울 수 있습니다" : "결과";
     [ObservableProperty] private string _freedSpace    = string.Empty;
     [ObservableProperty] private bool   _hasFreedSpace;
     [ObservableProperty] private string _stagedSpace   = string.Empty;
@@ -197,11 +205,243 @@ public sealed partial class ResultsViewModel : ViewModelBase
     }
 
     /// <param name="staging">처리 완료 화면의 "모두 되돌리기"가 쓴다. 없으면 그 버튼을 보이지 않는다.</param>
-    public ResultsViewModel(ScanJobService scanJobService, CleanupOrchestrator cleanup, IStagingStore? staging = null)
+    /// <param name="advisor">LLM 추천. 없으면 추천 칸을 보이지 않는다.</param>
+    public ResultsViewModel(ScanJobService scanJobService, CleanupOrchestrator cleanup, IStagingStore? staging = null, IKeeperAdvisor? advisor = null)
     {
         _scanJobService = scanJobService;
         _cleanup = cleanup;
         _staging = staging;
+        _advisor = advisor;
+        AdvisorReady = advisor?.IsConfigured == true;
+    }
+
+    // ── 폴더째 겹치는 곳 ──────────────────────────────────────────────────
+    /// <summary>같은 파일을 여러 개 나눠 가진 폴더 쌍. 폴더째 복사한 백업을 한 줄로 보여 준다.</summary>
+    public ObservableCollection<FolderPairViewModel> FolderPairs { get; } = [];
+    [ObservableProperty] private bool _hasFolderPairs;
+    /// <summary>접힌 줄에 보이는 한 줄: "폴더 쌍 N개 · 가장 큰 쌍 …". 펼치면 목록이 보인다(기본은 접힘).</summary>
+    [ObservableProperty] private string _folderPairsHeadline = string.Empty;
+    [ObservableProperty] private bool _folderPairsExpanded;
+
+    [RelayCommand]
+    private void ToggleFolderPairs() => FolderPairsExpanded = !FolderPairsExpanded;
+
+    /// <summary>"이 쌍만 보기"로 고른 쌍. 있으면 목록에 그 두 폴더에 모두 사본이 있는 그룹만 보인다.</summary>
+    private FolderPair? _folderFilter;
+    [ObservableProperty] private string _folderFilterLabel = string.Empty;
+    [ObservableProperty] private bool _hasFolderFilter;
+
+    private void BuildFolderPairs()
+    {
+        FolderPairs.Clear();
+        foreach (var p in FolderOverlap.Find(_allGroups.Select(g => g.Group)))
+            FolderPairs.Add(new FolderPairViewModel(p, ShowFolderPair, KeepFolderSide));
+        HasFolderPairs = FolderPairs.Count > 0;
+        FolderPairsExpanded = false;
+        FolderPairsHeadline = FolderPairs.FirstOrDefault() is { } top
+            ? $"폴더째 겹치는 곳 {FolderPairs.Count}쌍. 가장 큰 쌍은 {top.NameA}와 {top.NameB} ({top.Size})"
+            : string.Empty;
+    }
+
+    private void ShowFolderPair(FolderPair pair)
+    {
+        _folderFilter = pair;
+        FolderFilterLabel = $"두 폴더({pair.FolderA}, {pair.FolderB})에 모두 사본이 있는 그룹만 보는 중";
+        HasFolderFilter = true;
+        ApplySortFilter();
+    }
+
+    [RelayCommand]
+    private void ClearFolderFilter()
+    {
+        _folderFilter = null;
+        HasFolderFilter = false;
+        FolderFilterLabel = string.Empty;
+        ApplySortFilter();
+    }
+
+    /// <summary>쌍의 한쪽 사본을 유지하고 다른 쪽을 삭제로 둔다. 목록을 그 쌍으로 좁혀 무엇이 바뀌었는지 보이게 한다. 처리는 [전체 적용]에서.</summary>
+    private void KeepFolderSide(FolderPair pair, char keep)
+    {
+        if (IsApplying) return;
+        var changed = 0;
+        var groups = 0;
+        foreach (var g in _allGroups.Where(g => pair.Covers(g.Group)))
+        {
+            var n = g.KeepSide(pair, keep);
+            changed += n;
+            if (n > 0) groups++;
+        }
+        ShowFolderPair(pair);
+        var (kept, cleared) = keep == 'A' ? (pair.FolderA, pair.FolderB) : (pair.FolderB, pair.FolderA);
+        BulkNotice = changed == 0
+            ? "바뀐 파일이 없습니다. 이미 그렇게 골라져 있거나, 남길 쪽 사본이 처리된 그룹입니다."
+            : $"{kept} 쪽을 남기고 {cleared} 쪽 파일 {changed:N0}개(그룹 {groups:N0}개)를 삭제로 정했습니다. 바로 처리하지 않습니다. [전체 적용]을 눌러야 처리합니다.";
+    }
+
+    // ── LLM 추천 ─────────────────────────────────────────────────────────
+    private readonly IKeeperAdvisor? _advisor;
+    public bool HasAdvisor => _advisor is not null;
+    /// <summary>키가 있어 추천을 받을 수 있다.</summary>
+    [ObservableProperty] private bool _advisorReady;
+    /// <summary>키 입력 칸. 저장하면 바로 비운다.</summary>
+    [ObservableProperty] private string _advisorKeyInput = string.Empty;
+    [ObservableProperty] private string _advisorNotice = string.Empty;
+    [ObservableProperty] private bool _isAdvisingBatch;
+    /// <summary>경로를 외부로 보내기 전에 한 번 묻는다. View가 설정하며, 없으면 보내지 않는다.</summary>
+    public Func<Task<bool>>? ConfirmAdvisorSendAsync { get; set; }
+    private bool _advisorConsented;
+    /// <summary>"보이는 그룹 추천 받기" 한 번에 보내는 그룹 수.</summary>
+    public const int AdviseBatchSize = 20;
+
+    [RelayCommand]
+    private void SaveAdvisorKey()
+    {
+        if (_advisor is null || string.IsNullOrWhiteSpace(AdvisorKeyInput)) return;
+        try
+        {
+            _advisor.SaveKey(AdvisorKeyInput);
+            AdvisorNotice = "키를 이 PC 사용자 계정으로 암호화해 저장했습니다.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            AdvisorNotice = $"키를 저장하지 못했습니다: {ex.Message}";
+        }
+        AdvisorKeyInput = string.Empty;
+        RefreshAdvisorState();
+    }
+
+    [RelayCommand]
+    private void ClearAdvisorKey()
+    {
+        if (_advisor is null) return;
+        try
+        {
+            _advisor.SaveKey(string.Empty);
+            AdvisorNotice = "저장한 키를 지웠습니다.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AdvisorNotice = $"키를 지우지 못했습니다: {ex.Message}";
+        }
+        RefreshAdvisorState();
+    }
+
+    private async Task<bool> EnsureAdvisorConsentAsync()
+    {
+        if (_advisorConsented) return true;
+        if (ConfirmAdvisorSendAsync is null || !await ConfirmAdvisorSendAsync()) return false;
+        _advisorConsented = true;
+        return true;
+    }
+
+    private async Task RequestAdviceAsync(DuplicateGroupViewModel group)
+    {
+        if (_advisor is null || !AdvisorReady || group.IsAdvising || !await EnsureAdvisorConsentAsync())
+            return;
+        await AdviseOneAsync(group, CancellationToken.None);
+    }
+
+    private async Task AdviseOneAsync(DuplicateGroupViewModel group, CancellationToken ct)
+    {
+        var present = group.Files.Where(f => !f.IsDone).Select(f => f.Current).ToList();
+        if (present.Count < 2)
+        {
+            group.ShowAdviceError("남은 사본이 하나뿐이라 추천할 것이 없습니다.");
+            return;
+        }
+        group.IsAdvising = true;
+        try
+        {
+            group.ShowAdvice(await _advisor!.AdviseAsync(present, ct));
+        }
+        catch (KeeperAdviceException ex)
+        {
+            group.ShowAdviceError(ex.Message);
+        }
+        finally
+        {
+            group.IsAdvising = false;
+        }
+    }
+
+    // ── 추천 방식: agy CLI(로그인한 계정) 또는 Anthropic API 키 ─────────────
+    /// <summary>agy CLI로 추천받는다. false면 Anthropic API 키를 쓴다.</summary>
+    public bool UseAgy
+    {
+        get => _advisor?.Provider == AdvisorProvider.AgyCli;
+        set
+        {
+            if (_advisor is null || value == UseAgy) return;
+            _advisor.SetProvider(value ? AdvisorProvider.AgyCli : AdvisorProvider.AnthropicApi);
+            RefreshAdvisorState();
+        }
+    }
+    public bool UseApi
+    {
+        get => !UseAgy;
+        set => UseAgy = !value;
+    }
+    public bool AgyInstalled => _advisor?.AgyInstalled == true;
+    /// <summary>API 방식인데 키가 없다: 키 입력 칸을 보인다.</summary>
+    public bool NeedsApiKey => _advisor is not null && !UseAgy && !_advisor.ApiKeyReady;
+    public bool CanClearApiKey => _advisor is not null && !UseAgy && _advisor.ApiKeyReady;
+    /// <summary>도구 모음 버튼 옆의 짧은 상태: "agy" / "API" / "설정 필요".</summary>
+    public string AdvisorStatus => !AdvisorReady ? "설정 필요" : UseAgy ? "agy CLI" : "Anthropic API";
+
+    private void RefreshAdvisorState()
+    {
+        AdvisorReady = _advisor?.IsConfigured == true;
+        OnPropertyChanged(nameof(UseAgy));
+        OnPropertyChanged(nameof(UseApi));
+        OnPropertyChanged(nameof(NeedsApiKey));
+        OnPropertyChanged(nameof(CanClearApiKey));
+        OnPropertyChanged(nameof(AdvisorStatus));
+        if (UseAgy && !AgyInstalled)
+            AdvisorNotice = "agy CLI를 찾지 못했습니다. 설치한 뒤 앱을 다시 켜거나 API 키 방식을 고르세요.";
+    }
+
+    /// <summary>
+    /// 지금 보이는 그룹 중 추천이 없는 것부터 최대 20개를 한 번에 보낸다. agy는 한 번 부르는 데 시간이 걸려 한 묶음으로 보낸다.
+    /// 선택값은 바꾸지 않는다.
+    /// </summary>
+    [RelayCommand]
+    private async Task AdviseVisibleAsync()
+    {
+        if (_advisor is null || !AdvisorReady || IsAdvisingBatch || !await EnsureAdvisorConsentAsync())
+            return;
+        var targets = Groups.Where(g => !g.HasAdvice && !g.IsAdvising && g.Files.Count(f => !f.IsDone) > 1)
+                            .Take(AdviseBatchSize).ToList();
+        if (targets.Count == 0)
+        {
+            AdvisorNotice = "추천을 받을 그룹이 없습니다. 보이는 그룹은 모두 추천을 받았습니다.";
+            return;
+        }
+        IsAdvisingBatch = true;
+        AdvisorNotice = UseAgy
+            ? $"그룹 {targets.Count}개를 agy에 보냈습니다. 1~2분 걸릴 수 있습니다…"
+            : $"그룹 {targets.Count}개 추천을 받는 중…";
+        foreach (var g in targets) g.IsAdvising = true;
+        try
+        {
+            var inputs = targets.Select(g => (IReadOnlyList<FileEntry>)g.Files.Where(f => !f.IsDone).Select(f => f.Current).ToList()).ToList();
+            var results = await _advisor.AdviseManyAsync(inputs, CancellationToken.None);
+            for (var i = 0; i < targets.Count; i++)
+            {
+                var r = i < results.Count ? results[i] : new KeeperAdviceResult(null, "추천을 받지 못했습니다.");
+                if (r.Advice is { } a) targets[i].ShowAdvice(a);
+                else targets[i].ShowAdviceError(r.Error ?? "추천을 받지 못했습니다.");
+            }
+            var ok = targets.Count(g => g.HasAdvice);
+            AdvisorNotice = ok == targets.Count
+                ? $"그룹 {ok}개에 추천을 붙였습니다. 그룹마다 [추천대로]를 눌러야 선택값이 바뀝니다."
+                : $"그룹 {targets.Count}개 중 {ok}개에 추천을 붙였습니다. 못 받은 그룹은 그룹 머리에 이유가 있습니다.";
+        }
+        finally
+        {
+            foreach (var g in targets) g.IsAdvising = false;
+            IsAdvisingBatch = false;
+        }
     }
 
     public void StartScan(ScanJob job)
@@ -220,6 +460,8 @@ public sealed partial class ResultsViewModel : ViewModelBase
         HasMergedAliases = false;
         HasExcludedByRule = false;
         Groups.Clear();
+        FolderPairs.Clear();
+        HasFolderPairs = false;
         RebuildRows();
         PhaseLabel = "준비 중…";
         StageTitle = "준비 중";
@@ -317,7 +559,11 @@ public sealed partial class ResultsViewModel : ViewModelBase
         var index = 1;
         foreach (var g in result.DuplicateGroups.OrderByDescending(g => g.WastedBytes))
         {
-            var groupVm = new DuplicateGroupViewModel(g, _cleanup, ConfirmPlansAsync, () => Mode) { GroupNumber = index++ };
+            var groupVm = new DuplicateGroupViewModel(g, _cleanup, ConfirmPlansAsync, () => Mode)
+            {
+                GroupNumber = index++,
+                RequestAdvice = _advisor is null ? null : RequestAdviceAsync
+            };
             groupVm.Processed += () => UpdateSummary(groupVm);
             SyncPathsToGroup(groupVm);
             groupVm.PropertyChanged += (_, e) =>
@@ -328,6 +574,10 @@ public sealed partial class ResultsViewModel : ViewModelBase
             _allGroups.Add(groupVm);
         }
 
+        _folderFilter = null;
+        HasFolderFilter = false;
+        FolderFilterLabel = string.Empty;
+        BuildFolderPairs();
         ApplySortFilter();
         HasResults = TotalGroups > 0;
         IsEmpty    = TotalGroups == 0;
@@ -433,6 +683,9 @@ public sealed partial class ResultsViewModel : ViewModelBase
     {
         var filtered = _allGroups.AsEnumerable();
 
+        if (_folderFilter is { } pair)
+            filtered = filtered.Where(g => pair.Covers(g.Group));
+
         if (!string.IsNullOrWhiteSpace(FilterExtension))
         {
             var ext = FilterExtension.Trim().TrimStart('.');
@@ -508,32 +761,50 @@ public sealed partial class ResultsViewModel : ViewModelBase
 
     /// <summary>체크된 파일(Keep 제외)을 삭제로 설정합니다.</summary>
     [RelayCommand]
-    private void SetAllDelete()
-    {
-        foreach (var g in Groups)
-            foreach (var f in g.Files)
-                if (!f.IsDone && f.IsChecked && f.SelectedAction != FileAction.Keep)
-                    f.SelectedAction = FileAction.Delete;
-    }
+    private void SetAllDelete() => SetAll(FileAction.Delete, "삭제");
 
     /// <summary>체크된 파일(Keep 제외)을 격리로 설정합니다.</summary>
     [RelayCommand]
-    private void SetAllQuarantine()
-    {
-        foreach (var g in Groups)
-            foreach (var f in g.Files)
-                if (!f.IsDone && f.IsChecked && f.SelectedAction != FileAction.Keep)
-                    f.SelectedAction = FileAction.Quarantine;
-    }
+    private void SetAllQuarantine() => SetAll(FileAction.Quarantine, "격리");
 
     /// <summary>체크된 파일(Keep 제외)을 이동으로 설정합니다.</summary>
     [RelayCommand]
-    private void SetAllMove()
+    private void SetAllMove() => SetAll(FileAction.MoveToFolder, "이동");
+
+    /// <summary>일괄 설정의 결과 한 줄. 바뀐 파일이 없으면 왜 없는지 알린다(2026-12-01: 눌러도 변화가 없다는 문의).</summary>
+    [ObservableProperty] private string _bulkNotice = string.Empty;
+
+    /// <summary>
+    /// 체크된 파일의 선택값을 바꾼다. "유지"인 파일(남길 파일)과 프로그램 파일은 바꾸지 않는다.
+    /// 스캔 직후에는 모든 파일이 유지이므로, 먼저 묶음의 "자동 선택"으로 남길 파일을 정해야 한다.
+    /// </summary>
+    private void SetAll(FileAction action, string label)
     {
+        int changed = 0, already = 0, keep = 0, program = 0;
         foreach (var g in Groups)
             foreach (var f in g.Files)
-                if (!f.IsDone && f.IsChecked && f.SelectedAction != FileAction.Keep)
-                    f.SelectedAction = FileAction.MoveToFolder;
+            {
+                if (f.IsDone || !f.IsChecked || f.IsReference)
+                    continue;
+                if (f.IsProgramFile) { program++; continue; }
+                if (f.SelectedAction == FileAction.Keep) { keep++; continue; }
+                if (f.SelectedAction == action) { already++; continue; }
+                f.SelectedAction = action;
+                changed++;
+            }
+
+        var parts = new List<string>();
+        if (changed > 0) parts.Add($"{label}로 바꾼 파일 {changed:N0}개");
+        if (already > 0) parts.Add($"이미 {label}인 파일 {already:N0}개");
+        if (program > 0) parts.Add($"프로그램 파일 {program:N0}개는 건너뜀");
+        BulkNotice = changed == 0 && already == 0
+            ? keep > 0
+                ? $"바뀐 파일이 없습니다. 체크한 파일이 모두 \"유지\"입니다. 묶음 머리의 [자동 선택]으로 남길 파일을 먼저 정하세요." +
+                  (program > 0 ? $" (프로그램 파일 {program:N0}개는 건너뜀)" : string.Empty)
+                : program > 0
+                    ? $"바뀐 파일이 없습니다. 체크한 파일이 모두 프로그램 파일({program:N0}개)이라 건너뛰었습니다. 처리하려면 줄마다 직접 고르세요."
+                    : "바뀐 파일이 없습니다. 체크한 파일이 없습니다."
+            : string.Join(", ", parts) + ". 바로 처리하지 않습니다. [전체 적용]을 눌러야 처리합니다.";
     }
 
     [RelayCommand]

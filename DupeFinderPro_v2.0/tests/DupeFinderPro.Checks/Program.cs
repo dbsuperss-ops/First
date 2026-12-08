@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using DupeFinderPro.Application;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models;
@@ -803,6 +803,211 @@ try
             localKind is DeviceKind.Ssd or DeviceKind.Hdd && uncKind == DeviceKind.Network);
     }
 
+    // ── 폴더째 겹치는 곳(S12-1~4) ─────────────────────────────────────
+    {
+        var (ra, rb) = FolderOverlap.RollUp(@"D:\사진\2020\여름", @"D:\사진 - 복사본\2020\여름");
+        var (da, db) = FolderOverlap.RollUp(@"D:\a\x", @"E:\a\x");
+        Check($"S12-1 matching sub-folders roll up to the copied folder, keeping one level under the drive ({ra} | {rb}; {da} | {db})",
+            ra == @"D:\사진" && rb == @"D:\사진 - 복사본" && da == @"D:\a" && db == @"E:\a");
+
+        // 원본 폴더 A와 그 복사본 B(하위 폴더 포함)에 같은 파일 4개, 우연히 겹친 C 하나.
+        foreach (var ovSub in new[] { @"ov\A\2020", @"ov\B\2020", @"ov\A\2021", @"ov\B\2021", @"ov\C" })
+            Directory.CreateDirectory(Path.Combine(dir, ovSub));
+        var groups = new List<DuplicateGroup>();
+        var pairs = new (string A, string B)[] { (@"ov\A\2020\p1.bin", @"ov\B\2020\p1.bin"), (@"ov\A\2020\p2.bin", @"ov\B\2020\p2.bin"),
+                                                 (@"ov\A\2021\p3.bin", @"ov\B\2021\p3.bin"), (@"ov\A\p4.bin", @"ov\B\p4.bin") };
+        byte fill = 40;
+        foreach (var (a, b) in pairs)
+        {
+            fill++;
+            var fa = Make(a, 70, fill);
+            var fb = Make(b, 70, fill);
+            groups.Add(new DuplicateGroup(HashOf(fa.FullPath), [fa, fb]));
+        }
+        var c1 = Make(@"ov\C\q.bin", 70, 99);
+        var c2 = Make(@"ov\A\q.bin", 70, 99);
+        groups.Add(new DuplicateGroup(HashOf(c1.FullPath), [c1, c2]));
+
+        var found = FolderOverlap.Find(groups);
+        var top = found.FirstOrDefault();
+        Check($"S12-2 a copied folder shows as one pair, a one-file coincidence does not ({found.Count} pairs, top={top?.Groups} groups)",
+            found.Count == 1 && top is not null && top.Groups == 4
+            && top.FolderA.EndsWith(@"ov\A", StringComparison.OrdinalIgnoreCase) && top.FolderB.EndsWith(@"ov\B", StringComparison.OrdinalIgnoreCase));
+
+        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), log, TestStaging(new TempDelete(dir))));
+        vm.LoadJob(new ScanJob("ov", null!) { Result = new ScanResult(groups, 10, 100, TimeSpan.Zero, []) });
+        vm.FolderPairs[0].KeepACommand.Execute(null);
+        var inPair = vm.Groups.SelectMany(g => g.Files).ToList();
+        var bDelete = inPair.Where(f => f.FullPath.Contains(@"\ov\B\")).All(f => f.SelectedAction == FileAction.Delete);
+        var aKeep = inPair.Where(f => f.FullPath.Contains(@"\ov\A\")).All(f => f.SelectedAction == FileAction.Keep);
+        var allThere = groups.SelectMany(g => g.Files).All(f => File.Exists(f.FullPath));
+        Check($"S12-3 keeping folder A marks B's copies for deletion only, narrows the list to the pair, and touches no file (shown={vm.Groups.Count}, B delete={bDelete}, A keep={aKeep}, files intact={allThere})",
+            vm.Groups.Count == 4 && bDelete && aKeep && allThere);
+
+        // 남길 쪽 사본이 이미 없으면(처리됨) 그 그룹은 바꾸지 않는다: 남는 사본이 사라지지 않게.
+        var g0 = vm.Groups[0];
+        foreach (var f in g0.Files) f.SelectedAction = FileAction.Keep;
+        var aFile = g0.Files.First(f => f.FullPath.Contains(@"\ov\A\"));
+        aFile.ShowResult(new ActionResult(aFile.Entry, ActionOutcome.Succeeded, "test"));
+        var changed = g0.KeepSide(vm.FolderPairs[0].Pair, 'A');
+        Check($"S12-4 when the kept side's copy is already gone, the other side is not marked (changed={changed}, other={g0.Files.First(f => f != aFile).SelectedAction})",
+            changed == 0 && g0.Files.First(f => f != aFile).SelectedAction == FileAction.Keep);
+    }
+
+    // ── LLM 추천(S12-5~7): 동의 없이는 보내지 않고, 추천은 [추천대로] 전에는 선택값을 바꾸지 않는다 ──
+    {
+        var adv = Setup("adv", 3, consent: true, keep: 0);
+        var fake = new FakeAdvisor(adv.Copies[2].FullPath);
+        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(adv.Ops, new FileVerifier(), log, TestStaging(adv.Ops)), null, fake);
+        vm.LoadJob(new ScanJob("adv", null!) { Result = new ScanResult([new DuplicateGroup(HashOf(adv.Copies[0].FullPath), adv.Copies)], 3, 100, TimeSpan.Zero, []) });
+        var g = vm.Groups[0];
+
+        vm.ConfirmAdvisorSendAsync = () => Task.FromResult(false);
+        await g.AskAdviceCommand.ExecuteAsync(null);
+        Check($"S12-5 declining the send dialog sends nothing (calls={fake.Calls}, advice shown={g.HasAdvice})", fake.Calls == 0 && !g.HasAdvice);
+
+        vm.ConfirmAdvisorSendAsync = () => Task.FromResult(true);
+        await g.AskAdviceCommand.ExecuteAsync(null);
+        var untouched = g.Files.All(f => f.SelectedAction == FileAction.Keep);
+        Check($"S12-6 advice is shown but changes no choice by itself (calls={fake.Calls}, advice={Path.GetFileName(g.AdviceKeep)}, all keep={untouched})",
+            fake.Calls == 1 && g.HasAdvice && untouched);
+
+        g.ApplyAdviceCommand.Execute(null);
+        var keepIdx = g.Files.Select((f, i) => (f, i)).Where(x => x.f.SelectedAction == FileAction.Keep).Select(x => x.i).ToArray();
+        var alive = Alive(adv.Copies);
+        Check($"S12-7 applying the advice keeps exactly the advised copy and runs nothing (keep={string.Join(",", keepIdx)}, files left={alive})",
+            keepIdx.SequenceEqual([2]) && alive == 3);
+    }
+
+    // ── agy 답 읽기(S12-8): 그룹 번호로 맞추고, 빠지거나 범위 밖이면 그 그룹만 실패한다 ──
+    {
+        FileEntry E(string p) => new(p, Path.GetFileName(p), 1, DateTime.Now, DateTime.Now, 0);
+        IReadOnlyList<IReadOnlyList<FileEntry>> gs =
+        [
+            [E(@"D:\a\x.bin"), E(@"D:\b\x.bin")],
+            [E(@"D:\a\y.bin"), E(@"D:\b\y.bin")],
+            [E(@"D:\a\z.bin"), E(@"D:\b\z.bin")],
+        ];
+        const string output = """
+            {"status":"SUCCESS","structured_output":{"items":[
+              {"group":1,"keep_index":1,"reason":"b 폴더","confident":true},
+              {"group":0,"keep_index":0,"reason":"a 폴더","confident":false},
+              {"group":2,"keep_index":5,"reason":"없는 번호","confident":true},
+              {"group":9,"keep_index":0,"reason":"없는 그룹","confident":true}]}}
+            """;
+        var parsed = DupeFinderPro.Infrastructure.Advice.AgyKeeperAdvisor.Parse(output, gs);
+        var broken = DupeFinderPro.Infrastructure.Advice.AgyKeeperAdvisor.Parse("not json", gs);
+        Check($"S12-8 agy answers are matched by group number; a bad index fails only that group ({string.Join(" | ", parsed.Select(r => r.Advice?.KeepPath ?? r.Error))})",
+            parsed.Count == 3
+            && parsed[0].Advice?.KeepPath == @"D:\a\x.bin" && parsed[0].Advice!.Reason.StartsWith("확신 낮음")
+            && parsed[1].Advice?.KeepPath == @"D:\b\y.bin"
+            && parsed[2].Advice is null
+            && broken.All(r => r.Advice is null && r.Error is not null));
+    }
+
+    // ── 정리 후보(S13): 규칙 → Jev(누를 때만) → 고른 파일만 보관함 ──────────
+    {
+        var now = new DateTime(2026, 12, 2, 12, 0, 0);
+        var old = now.AddDays(-200);
+        DupeFinderPro.Application.TidyFile T(string path, bool disposable = false, bool program = false, DateTime? when = null, long size = 1000) =>
+            new(path, size, when ?? old, when ?? old, when ?? old, disposable, program);
+        string V(DupeFinderPro.Application.TidyFile f) => TidyRules.Judge(f, now).Verdict.ToString();
+
+        var rules = new[]
+        {
+            V(T(@"C:\Users\u\Downloads\setup.exe", disposable: true, program: true)),   // 프로그램 파일 → Keep
+            V(T(@"C:\Users\u\Downloads\movie.crdownload", disposable: true, when: now.AddDays(-2))), // 최근 → Keep
+            V(T(@"C:\Users\u\Downloads\movie.crdownload", disposable: true)),          // 오래된 받다 만 파일 → Delete
+            V(T(@"C:\Users\u\Pictures\Thumbs.db")),                                    // 썸네일 캐시 → Delete
+            V(T(@"C:\Users\u\Documents\~$report.docx", size: 162)),                    // Office 잠금 → Delete
+            V(T(@"C:\Users\u\Documents\report.docx")),                                 // 문서 → Keep
+            V(T(@"C:\Users\u\Downloads\report.docx", disposable: true)),               // 다운로드의 문서 → Review
+            V(T(@"C:\Users\u\Downloads\tool.zip", disposable: true)),                  // → Review
+        };
+        Check($"S13-1 rules keep program/recent/personal files and mark only leftovers as deletable ({string.Join(",", rules)})",
+            rules.SequenceEqual(["Keep", "Keep", "Delete", "Delete", "Delete", "Keep", "Review", "Review"]));
+
+        Check("S13-2 a Jev answer below 85% stays in review",
+            TidyRules.FromJev("delete", 0.9) == TidyVerdict.Delete && TidyRules.FromJev("delete", 0.7) == TidyVerdict.Review
+            && TidyRules.FromJev("keep", 0.95) == TidyVerdict.Keep && TidyRules.FromJev("other", 0.99) == TidyVerdict.Review);
+
+        var jevOk = DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.Parse("""
+            {"id":"x","answers":{"verdict":{"type":"choice","choice":"delete","confidence":0.8,"probabilities":{"delete":0.93,"keep":0.07}}},"usage":{"input_tokens":300}}
+            """);
+        var jevLow = DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.Parse("""
+            {"answers":{"verdict":{"type":"choice","choice":"keep","probabilities":{"delete":0.4,"keep":0.6}}}}
+            """);
+        var jevBad = DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.Parse("not json");
+        var jevOdd = DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.Parse("""{"answers":{"verdict":{"choice":"maybe","probabilities":{"maybe":1}}}}""");
+        Check($"S13-3 Jev replies are read with their probability; broken or unknown answers fail ({jevOk.Verdict}/{jevOk.Probability}, {jevLow.Verdict}, {jevBad.Error}, {jevOdd.Error})",
+            jevOk.Verdict == TidyVerdict.Delete && Math.Abs(jevOk.Probability - 0.93) < 1e-9
+            && jevLow.Verdict == TidyVerdict.Review && jevBad.Verdict is null && jevBad.Error is not null && jevOdd.Verdict is null);
+
+        using (var req = System.Text.Json.JsonDocument.Parse(DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.BuildRequest(T(@"C:\Users\u\Downloads\한글 파일.zip", disposable: true), now)))
+        {
+            var jr = req.RootElement;
+            var jq = jr.GetProperty("questions").GetProperty("verdict");
+            Check("S13-4 the Jev request sends only path, name, size and dates, with one delete/keep choice",
+                jr.GetProperty("model").GetString() == "typesafe/jev-1.13"
+                && jr.GetProperty("state").GetProperty("path").GetString() == @"C:\Users\u\Downloads\한글 파일.zip"
+                && jr.GetProperty("state").EnumerateObject().All(p => p.Name is "path" or "file_name" or "extension" or "size" or "modified" or "last_opened" or "days_since_modified" or "folder_kind")
+                && jq.GetProperty("type").GetString() == "choice"
+                && jq.GetProperty("criteria").EnumerateObject().Select(p => p.Name).Order().SequenceEqual(["delete", "keep"]));
+        }
+
+        // 화면 흐름: 실제 파일로
+        var tdir = Directory.CreateDirectory(Path.Combine(dir, "tidy", "Downloads")).FullName;
+        string Mk(string name, int days)
+        {
+            var p = Path.Combine(tdir, name);
+            File.WriteAllText(p, name);
+            File.SetLastWriteTime(p, DateTime.Now.AddDays(-days));
+            File.SetLastAccessTime(p, DateTime.Now.AddDays(-days));
+            return p;
+        }
+        var partial = Mk("big.crdownload", 100);
+        var zip = Mk("tool.zip", 100);
+        var notes = Mk("notes.zip", 100);
+        var fresh = Mk("today.crdownload", 0);
+
+        var judge = new FakeTidyJudge();
+        var tops = new TempDelete(dir);
+        var tvm = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(judge, TestStaging(tops), new OperationGate(),
+            (folder, ct) => DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(folder, ct)) { FolderPath = tdir };
+        await tvm.ScanCommand.ExecuteAsync(null);
+        string VerdictOf(string p) => tvm.Visible.FirstOrDefault(i => i.File.FullPath == p)?.Verdict.ToString() ?? "hidden";
+        Check($"S13-5 after a scan nothing is checked and leftovers are deletable (partial={VerdictOf(partial)}, zip={VerdictOf(zip)}, fresh={VerdictOf(fresh)})",
+            tvm.CheckedCount == 0 && VerdictOf(partial) == "Delete" && VerdictOf(zip) == "Review" && VerdictOf(fresh) == "hidden");
+
+        await tvm.JudgeCommand.ExecuteAsync(null);
+        var askedWithoutConsent = judge.Calls;
+        tvm.ConfirmSendAsync = _ => Task.FromResult(true);
+        await tvm.JudgeCommand.ExecuteAsync(null);
+        Check($"S13-6 Jev is asked only after consent, only about review files, and its verdict checks nothing (calls={askedWithoutConsent}->{judge.Calls}, sent={judge.Sent}, zip={VerdictOf(zip)}, notes={VerdictOf(notes)}, checked={tvm.CheckedCount})",
+            askedWithoutConsent == 0 && judge.Calls == 1 && judge.Sent == 2
+            && VerdictOf(zip) == "Delete" && VerdictOf(notes) == "Review" && tvm.CheckedCount == 0);
+
+        tvm.CheckAllDeleteCommand.Execute(null);
+        await tvm.MoveCheckedCommand.ExecuteAsync(null);
+        var stillAll = File.Exists(partial) && File.Exists(zip);
+        tvm.ConfirmMoveAsync = (_, _) => Task.FromResult(true);
+        File.AppendAllText(zip, "changed after scan");
+        await tvm.MoveCheckedCommand.ExecuteAsync(null);
+        Check($"S13-7 moving needs confirmation, goes to staging, and skips files changed after the scan (unconfirmed kept={stillAll}, partial gone={!File.Exists(partial)}, zip kept={File.Exists(zip)}, notes kept={File.Exists(notes)})",
+            stillAll && !File.Exists(partial) && File.Exists(zip) && File.Exists(notes) && File.Exists(fresh)
+            && tvm.Status.Contains("1개를 보관함") && tvm.Status.Contains("바뀌거나"));
+
+        var sdir = Directory.CreateDirectory(Path.Combine(dir, "tidy-skip")).FullName;
+        Directory.CreateDirectory(Path.Combine(sdir, "repo", ".git"));
+        File.WriteAllText(Path.Combine(sdir, "repo", "a.tmp"), "x");
+        Directory.CreateDirectory(Path.Combine(sdir, "bin"));
+        File.WriteAllText(Path.Combine(sdir, "bin", "b.tmp"), "x");
+        File.WriteAllText(Path.Combine(sdir, "c.tmp"), "x");
+        var scanned = DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(sdir, CancellationToken.None);
+        Check($"S13-8 the scan skips repositories and build folders ({string.Join(",", scanned.Files.Select(f => f.FileName))}, excluded={scanned.ExcludedFolders})",
+            scanned.Files.Select(f => f.FileName).SequenceEqual(["c.tmp"]) && scanned.ExcludedFolders == 2);
+    }
+
     await OrganizeChecks.RunAsync(dir, Check);
 }
 finally
@@ -887,4 +1092,37 @@ sealed class TempDelete(string root) : IFileOperationService
     public Task<bool> MoveToPathAsync(string currentPath, string destinationPath, CancellationToken ct = default) =>
         _real.MoveToPathAsync(currentPath, destinationPath, ct);
 
+}
+
+/// <summary>LLM 추천 대역: 정해 둔 경로를 추천하고 몇 번 불렸는지 센다. 네트워크를 쓰지 않는다.</summary>
+sealed class FakeAdvisor(string keepPath) : IKeeperAdvisor
+{
+    public int Calls;
+    public bool IsConfigured => true;
+    public void SaveKey(string key) { }
+    public Task<KeeperAdvice> AdviseAsync(IReadOnlyList<FileEntry> files, CancellationToken ct)
+    {
+        Calls++;
+        return Task.FromResult(new KeeperAdvice(keepPath, "시험용 추천"));
+    }
+}
+
+/// <summary>Jev 대역: tool.zip은 지워도 됨 95%, 나머지는 남김 60%(확신 낮음).</summary>
+sealed class FakeTidyJudge : DupeFinderPro.Application.ITidyJudge
+{
+    public int Calls;
+    public int Sent;
+    public bool IsConfigured => true;
+    public void SaveKey(string key) { }
+
+    public Task<IReadOnlyList<DupeFinderPro.Application.TidyJudgement>> JudgeAsync(
+        IReadOnlyList<DupeFinderPro.Application.TidyFile> files, IProgress<int>? progress, CancellationToken ct)
+    {
+        Calls++;
+        Sent += files.Count;
+        IReadOnlyList<DupeFinderPro.Application.TidyJudgement> r = files.Select(f => f.FileName == "tool.zip"
+            ? new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("delete", 0.95), "delete", 0.95, null)
+            : new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("keep", 0.6), "keep", 0.6, null)).ToList();
+        return Task.FromResult(r);
+    }
 }

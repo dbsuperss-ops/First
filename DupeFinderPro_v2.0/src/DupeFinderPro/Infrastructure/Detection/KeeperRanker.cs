@@ -11,10 +11,14 @@ public sealed class KeeperRanker : IAutoSelectStrategy
 {
     public FileEntry SelectKeeper(IReadOnlyList<FileEntry> duplicates) => Order(duplicates).First();
 
-    /// <summary>남길 순서. 1 경로 등급, 2 검색 폴더 순서, 3 얕은 경로, 4 오래된 수정 시각, 5 경로 이름.</summary>
+    /// <summary>
+    /// 남길 순서. 1 경로 등급, 2 프로그램 파일 먼저(프로그램이 쓰는 사본을 남기고 받은 사본을 지운다),
+    /// 3 검색 폴더 순서, 4 얕은 경로, 5 오래된 수정 시각, 6 경로 이름.
+    /// </summary>
     public static IEnumerable<FileEntry> Order(IEnumerable<FileEntry> files) =>
         files
             .OrderBy(f => ClassRank(f.Class))
+            .ThenBy(f => f.IsProgramFile ? 0 : 1)
             .ThenBy(f => f.SourcePriority)
             .ThenBy(f => f.FullPath.Count(c => c == Path.DirectorySeparatorChar))
             .ThenBy(f => f.LastModified)

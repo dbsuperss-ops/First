@@ -1,12 +1,24 @@
-# 내장 글꼴
+# Fonts (Filewitch · Terminal 테마)
 
-이 폴더의 글꼴은 앱을 시작할 때 `App.axaml.cs`(`BuildBodyFont`)가 찾아 씁니다. 파일이 없으면 그 글꼴은 빼고 Windows 기본 글꼴(Malgun Gothic)로 이어 갑니다.
+모든 글자는 고정폭이다. 라틴은 Martian Mono, 한글은 D2Coding.
 
-| 역할 | 파일 이름 (앞부분만 맞으면 됨) | 받는 곳 | 라이선스 |
+| 파일 | 가족 이름 | 굵기 | 원본 |
 |---|---|---|---|
-| 라틴 | `Chillax-Medium.otf`, `Chillax-Semibold.otf` | Fontshare (fontshare.com/fonts/chillax) | ITF Free Font License: 앱 내장 허용, **파일 수정(서브셋·형식 변환) 금지**. 받은 파일을 그대로 넣는다. |
-| 라틴 (Chillax가 없을 때) | `Fredoka-*.ttf` | Google Fonts | OFL |
-| 한글 | `Pretendard-Regular.otf`, `-Medium`, `-SemiBold` | github.com/orioncactus/pretendard | OFL |
+| FWMonoText-Regular.ttf | FW Mono Text | 400 | Martian Mono 1.1.0 `NrRg` (좁은 폭) |
+| FWMonoText-SemiBold.ttf | FW Mono Text | 600 | Martian Mono 1.1.0 `NrMd` |
+| FWMonoDisplay-Regular.ttf | FW Mono Display | 400 | Martian Mono 1.1.0 `sWdRg` (넓은 폭) |
+| FWMonoDisplay-Bold.ttf | FW Mono Display | 700 | Martian Mono 1.1.0 `sWdMd` |
+| D2Coding-Regular.ttf | D2Coding | 400 | D2Coding 1.3.2, 수정 없음 |
+| D2Coding-Bold.ttf | D2Coding | 700 | D2Coding 1.3.2, 수정 없음 |
 
-- Chillax가 있으면 Fredoka는 쓰지 않습니다.
-- Malgun Gothic은 경로의 `\`를 `₩`로 그립니다. Pretendard를 넣으면 `\`로 보입니다.
+## 왜 이름을 바꿨나
+
+Avalonia는 굵기마다 가족 이름이 다르면 굵은 글자를 못 찾는다. Martian Mono 정적 파일은 폭·굵기마다 가족 이름이 달라서
+(`Martian Mono Nr Rg` 등) 이름표(name 1·2·4·6·16·17)와 OS/2 굵기 값만 고쳐 두 가족으로 묶었다. 글자 모양은 그대로다.
+Martian Mono 라이선스에는 Reserved Font Name이 없지만, 원본과 구분하려고 `FW Mono`라는 이름을 붙였다.
+D2Coding은 Reserved Font Name이 있으므로 손대지 않았다.
+
+## 라이선스
+
+- Martian Mono: SIL OFL 1.1 — `MartianMono-LICENSE.txt` (https://github.com/evilmartians/mono)
+- D2Coding: SIL OFL 1.1 — `D2Coding-LICENSE.txt` (https://github.com/naver/d2codingfont)

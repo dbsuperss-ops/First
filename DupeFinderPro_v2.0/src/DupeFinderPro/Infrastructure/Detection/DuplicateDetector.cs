@@ -112,7 +112,8 @@ public sealed class DuplicateDetector : IDuplicateDetector
             .Where(g => g.Count() > 1)
             .Select(g =>
             {
-                var fileList = g.ToList();
+                // 그룹에 든 파일만 프로그램 파일인지 본다(실행 파일만 스트림을 한 번 더 연다).
+                var fileList = g.Select(f => f with { IsProgramFile = ProgramFileProbe.IsProgramFile(f.FullPath) }).ToList();
                 var keeper = _autoSelect.SelectKeeper(fileList);
                 return new DuplicateGroup(g.Key, fileList) { SuggestedKeep = keeper };
             })

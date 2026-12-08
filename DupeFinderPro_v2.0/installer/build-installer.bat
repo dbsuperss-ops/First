@@ -2,7 +2,7 @@
 setlocal
 
 echo ================================================
-echo  Filewitch v1.1.3 Installer Builder
+echo  Filewitch v1.2 Installer Builder
 echo ================================================
 echo.
 

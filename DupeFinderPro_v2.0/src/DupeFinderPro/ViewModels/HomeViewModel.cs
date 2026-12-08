@@ -99,7 +99,32 @@ public sealed partial class HomeViewModel : ViewModelBase
         TotalWastedBytes     = FormatBytes(s.TotalWastedBytes);
         TotalScansRun        = s.TotalScansRun;
         LastScanTime         = s.LastScanTime;
+
+        // ── 홈 문장: 숫자 칸 대신 한 문장으로 말한다 ──
+        var scanned  = s.TotalScansRun > 0;
+        var organized = s.TotalFilesOrganized > 0;
+        Headline = scanned
+            ? $"중복 {TotalWastedBytes}를 찾았습니다"
+            : "중복 파일을 찾아 비웁니다";
+        SubLine = scanned
+            ? $"마지막 스캔 {LastScanTime}. 다시 스캔하면 새로 생긴 중복까지 찾습니다."
+            : "폴더를 고르면 같은 내용의 파일을 묶어 보여 줍니다. 지우기 전에 늘 확인을 받습니다.";
+        HasScans = scanned;
+        ScanLine = scanned
+            ? $"{s.TotalScansRun}번 스캔해 중복 {TotalDuplicatesFound}묶음을 찾았습니다."
+            : "아직 스캔한 적이 없습니다.";
+        OrganizeLine = organized
+            ? $"파일 {TotalFilesOrganized}개({TotalBytesOrganized})를 옮겼습니다. 마지막 정리 {LastOrganizeTime}."
+            : s.ActiveScenarioCount > 0
+                ? $"시나리오 {s.ActiveScenarioCount}개가 켜져 있습니다. 아직 정리한 적은 없습니다."
+                : "켜진 시나리오가 없습니다.";
     }
+
+    [ObservableProperty] private string _headline     = string.Empty;
+    [ObservableProperty] private string _subLine      = string.Empty;
+    [ObservableProperty] private string _scanLine     = string.Empty;
+    [ObservableProperty] private string _organizeLine = string.Empty;
+    [ObservableProperty] private bool   _hasScans;
 
     // ── Commands ─────────────────────────────────────────────────────────
     [RelayCommand] private void GoToScenarios()        => NavigateToScenarios?.Invoke();

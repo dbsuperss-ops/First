@@ -1,9 +1,10 @@
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.ViewModels.Duplicate;
 using DupeFinderPro.ViewModels.Organize;
+using DupeFinderPro.ViewModels.Tidy;
 
 namespace DupeFinderPro.ViewModels;
 
@@ -18,6 +19,7 @@ public enum AppPage
     OrganizeRun,
     OrganizeLog,
     OrganizeStats,
+    Tidy,
 
     // 중복 탐지 (보조)
     DuplicateScan,
@@ -38,6 +40,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly ResultsViewModel           _resultsVm;
     private readonly ScanHistoryViewModel       _historyVm;
     private readonly StagingViewModel           _stagingVm;
+    private readonly TidyViewModel              _tidyVm;
 
     [ObservableProperty] private AppPage      _activePage = AppPage.Home;
     [ObservableProperty] private ViewModelBase _currentView;
@@ -61,7 +64,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         ScanHistoryViewModel       historyVm,
         StagingViewModel           stagingVm,
         IWatcherService            watcher,
-        IScenarioRepository        scenarios)
+        IScenarioRepository        scenarios,
+        TidyViewModel              tidyVm)
     {
         _homeVm          = homeVm;
         _scenarioListVm  = scenarioListVm;
@@ -73,6 +77,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _resultsVm       = resultsVm;
         _historyVm       = historyVm;
         _stagingVm       = stagingVm;
+        _tidyVm          = tidyVm;
         _currentView     = homeVm;
 
         // 폴더 감시 실패는 백그라운드에서 온다. 화면 스레드로 넘겨 창 위쪽에 보인다.
@@ -130,6 +135,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             NavigateTo(AppPage.Staging);
         };
 
+        _tidyVm.OpenStagingRequested += () => { _stagingVm.Open(); NavigateTo(AppPage.Staging); };
+
         _resultsVm.NewScanRequested += () => NavigateTo(AppPage.DuplicateScan);
         _resultsVm.HistoryRequested += () => { _historyVm.Refresh(); NavigateTo(AppPage.DuplicateHistory); };
 
@@ -148,6 +155,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public bool IsOrganizeRunActive  => ActivePage == AppPage.OrganizeRun;
     public bool IsOrganizeLogActive  => ActivePage == AppPage.OrganizeLog;
     public bool IsOrganizeStatsActive => ActivePage == AppPage.OrganizeStats;
+    public bool IsTidyActive         => ActivePage == AppPage.Tidy;
 
     // ── 중복 탐지 활성 상태 ─────────────────────────────────────────────
     public bool IsDuplicateScanActive    => ActivePage == AppPage.DuplicateScan;
@@ -182,6 +190,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         NavigateTo(AppPage.OrganizeStats);
     }
 
+    [RelayCommand] private void NavigateToTidy() => NavigateTo(AppPage.Tidy);
+
     // ── 중복 탐지 네비게이션 ────────────────────────────────────────────
     [RelayCommand] private void NavigateToDuplicateScan()    => NavigateTo(AppPage.DuplicateScan);
     [RelayCommand] private void NavigateToDuplicateResults() => NavigateTo(AppPage.DuplicateResults);
@@ -211,6 +221,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             AppPage.OrganizeRun    => _organizeRunVm,
             AppPage.OrganizeLog    => _organizeLogVm,
             AppPage.OrganizeStats  => _organizeStatsVm,
+            AppPage.Tidy           => _tidyVm,
             AppPage.DuplicateScan  => _duplicateScanVm,
             AppPage.DuplicateResults => _resultsVm,
             AppPage.DuplicateHistory => _historyVm,
@@ -224,6 +235,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsOrganizeRunActive));
         OnPropertyChanged(nameof(IsOrganizeLogActive));
         OnPropertyChanged(nameof(IsOrganizeStatsActive));
+        OnPropertyChanged(nameof(IsTidyActive));
         OnPropertyChanged(nameof(IsDuplicateScanActive));
         OnPropertyChanged(nameof(IsDuplicateResultsActive));
         OnPropertyChanged(nameof(IsDuplicateHistoryActive));

@@ -49,7 +49,7 @@ public sealed class FateSelector : Control
         "확인 창을 거쳐 보관함(또는 휴지통)으로 보냅니다"
     ];
 
-    private const double Pad = 4, Gap = 2, OuterRadius = 16, InnerRadius = 12;
+    private const double Pad = 2, Gap = 2, OuterRadius = 0, InnerRadius = 0;
 
     private int _hover = -1, _pressed = -1, _focus = -1;
     private bool _keyboardFocus;
@@ -204,12 +204,21 @@ public sealed class FateSelector : Control
             return;
 
         var outer = new RoundedRect(new Rect(Bounds.Size).Deflate(0.5), OuterRadius);
-        context.DrawRectangle(Brush("Paper2Brush"), new Pen(Brush("RuleBrush"), 1), outer);
+        context.DrawRectangle(Brush("Paper3Brush"), new Pen(Brush("Rule2Brush"), 1), outer);
 
         var selected = IndexOf(Selected);
         var ink = Brush("InkBrush");
         var ink2 = Brush("Ink2Brush");
         var paper = Brush("PaperBrush");
+
+        // 칸 사이 1px rule 선
+        var rule = new Pen(Brush("RuleBrush"), 1);
+        for (var k = 1; k < 4; k++)
+        {
+            var a = SegmentRect(k);
+            var xLine = Math.Round(a.X - Gap / 2) + 0.5;
+            context.DrawLine(rule, new Point(xLine, Pad), new Point(xLine, Bounds.Height - Pad));
+        }
 
         for (var i = 0; i < 4; i++)
         {
@@ -223,14 +232,15 @@ public sealed class FateSelector : Control
                 weight = FontWeight.SemiBold;
                 (fill, text) = i switch
                 {
-                    0 => (Brush("MintDeepBrush"), paper),
-                    3 => (Brush("Accent3Brush"), ink),
-                    _ => (ink, paper)
+                    0 => (Brush("AccentBrush"), Brush("AccentInkBrush")),
+                    1 => (Brush("Accent2Brush"), Brush("OnPrimaryBrush")),
+                    2 => (Brush("YellowBrush"), ink),
+                    _ => (Brush("Accent3Brush"), Brush("AccentInkBrush"))
                 };
             }
             else if (IsEnabled && (i == _hover || i == _pressed))
             {
-                fill = Brush("Paper3Brush");
+                fill = paper;
                 text = ink;
             }
 
@@ -238,7 +248,7 @@ public sealed class FateSelector : Control
                 context.DrawRectangle(fill, null, new RoundedRect(r, InnerRadius));
 
             if (_keyboardFocus && i == _focus)
-                context.DrawRectangle(null, new Pen(Brush("FocusBrush"), 2), new RoundedRect(r.Deflate(1), InnerRadius - 1));
+                context.DrawRectangle(null, new Pen(Brush("FocusBrush"), 2), new RoundedRect(r.Deflate(1), 0));
 
             DrawLabel(context, r, i, text, weight);
         }

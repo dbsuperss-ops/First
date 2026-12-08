@@ -26,16 +26,17 @@ public sealed partial class App : AvaloniaApp
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        Resources["BodyFont"] = BuildBodyFont();
+        Resources["BodyFont"] = BuildFont("FW Mono Text", "FWMonoText");
+        Resources["DisplayFont"] = BuildFont("FW Mono Display", "FWMonoDisplay");
     }
 
     private const string FontFolder = "avares://DupeFinderPro/Assets/Fonts";
 
     /// <summary>
-    /// 라틴은 Chillax(없으면 Fredoka), 한글은 Pretendard가 맡는다. 글꼴 파일이 Assets/Fonts에 없으면
-    /// 그 글꼴은 빼고 Windows 기본 글꼴로 이어 간다. 파일이 빠져도 앱은 그대로 뜬다.
+    /// Terminal 글꼴: 모든 글자가 고정폭이다. 라틴은 Martian Mono(본문 좁은 폭 "FW Mono Text", 제목 넓은 폭 "FW Mono Display"),
+    /// 한글은 D2Coding이 맡는다. 글꼴 파일이 Assets/Fonts에 없으면 빼고 Windows 기본 고정폭으로 이어 간다.
     /// </summary>
-    private static FontFamily BuildBodyFont()
+    private static FontFamily BuildFont(string family, string filePrefix)
     {
         var files = new List<string>();
         try
@@ -47,15 +48,14 @@ public sealed partial class App : AvaloniaApp
             // 내장 글꼴 없음
         }
 
-        bool Has(string family) => files.Any(f => f.StartsWith(family, StringComparison.OrdinalIgnoreCase)
+        bool Has(string prefix) => files.Any(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                                                   && (f.EndsWith(".otf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)));
 
         var chain = new List<string>();
-        if (Has("Chillax"))      chain.Add($"{FontFolder}#Chillax");
-        else if (Has("Fredoka")) chain.Add($"{FontFolder}#Fredoka");
-        if (Has("Pretendard"))   chain.Add($"{FontFolder}#Pretendard");
+        if (Has(filePrefix)) chain.Add($"{FontFolder}#{family}");
+        if (Has("D2Coding")) chain.Add($"{FontFolder}#D2Coding");
+        chain.Add("Consolas");
         chain.Add("Malgun Gothic");
-        chain.Add("Segoe UI");
         return new FontFamily(string.Join(", ", chain));
     }
 
@@ -91,6 +91,8 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<IStagingStore>(sp => new StagingStore(sp.GetRequiredService<IFileOperationService>()));
         sc.AddSingleton<IAutoSelectStrategy,   KeeperRanker>();
         sc.AddSingleton<IScanJobRepository,    InMemoryScanJobRepository>();
+        sc.AddSingleton<IKeeperAdvisor,        DupeFinderPro.Infrastructure.Advice.KeeperAdvisorHub>();
+        sc.AddSingleton<ITidyJudge,            DupeFinderPro.Infrastructure.Tidy.JevTidyJudge>();
 
         // ── Infrastructure: organize ─────────────────────────────────────
         sc.AddSingleton<IScenarioRepository,       JsonScenarioRepository>();
@@ -114,6 +116,8 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<OrganizeRunViewModel>();
         sc.AddSingleton<OrganizeLogViewModel>();
         sc.AddSingleton<OrganizeStatisticsViewModel>();
+        sc.AddSingleton(sp => new DupeFinderPro.ViewModels.Tidy.TidyViewModel(
+            sp.GetRequiredService<ITidyJudge>(), sp.GetRequiredService<IStagingStore>(), sp.GetRequiredService<OperationGate>()));
 
         // ── ViewModels: duplicate detection (secondary) ──────────────────
         sc.AddSingleton<ResultsViewModel>();
