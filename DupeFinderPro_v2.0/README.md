@@ -1,10 +1,29 @@
-# DupeFinderPro v1.6
+# Filewitch v1.2
 
 > Windows용 중복 파일 탐지 및 정리 도구 — Avalonia UI 기반 데스크탑 앱
+>
+> 제품 이름은 Filewitch이고, 코드·프로젝트·실행 파일 이름은 이전 이름인 `DupeFinderPro`를 그대로 쓴다(`DupeFinderPro.exe`, `%AppData%\DupeFinderPro`).
 
 ---
 
 ## 버전 히스토리
+
+### Filewitch 릴리스 (설치 파일)
+
+설치 파일은 `dist/Filewitch_v{버전}_Setup.exe`로 만든다(`installer/build-installer.bat`).
+
+| 버전 | 날짜 | 내용 |
+|------|------|------|
+| v1.2 | 2026-12-01 | **파일 분류 화면(Tidy)**: 폴더를 훑어 정리 후보를 "지워도 됨 / 확인 필요 / 남김"으로 나눔(`TidyRules`). 규칙이 정하지 못한 파일만, 사용자가 누를 때 외부 판정기 Jev가 판단(`JevTidyJudge`, 경로·이름·크기·날짜만 보내고 내용은 보내지 않음, 확률이 낮으면 "확인 필요"로 둠). **남길 사본 추천**: 애매한 중복 그룹에서 agy CLI 또는 Anthropic API가 남길 사본과 이유를 제안(`KeeperAdvisorHub`, 보내기 전 동의 필요, 추천은 [추천대로]를 눌러야 반영). **폴더 겹침 묶기**(`FolderOverlap`): 폴더째 복사한 백업이 결과를 수백 줄로 늘리는 경우를 폴더 쌍 한 줄로 묶음. **프로그램 파일 보호**(`ProgramFileProbe`): "인터넷에서 받음" 표시가 없는 실행 파일·해시 이름 파일은 자동 선택·일괄 설정이 건드리지 않음(2026-12-01 C:\ 검사에서 `claude.exe`와 업데이트 사본이 한 그룹이 된 사례). Werkstatt 테마(퍼티색 종이, 직각, 세 원색)와 Jost·Karla·D2Coding 글꼴, 마녀 진행 표시를 전 화면에 적용. 안전 검사 항목 추가 |
+| v1.1.3 | 2026-11-30 | 카드지 버튼 두께 띠를 그림자 대신 테두리로 |
+| v1.1.2 | 2026-11-30 | 한글 글꼴 Pretendard 내장 |
+| v1.1.1 | 2026-11-30 | 지우는 동작에 확인 창, 점선 끌어 놓기 칸, 마녀 아이콘 |
+| v1.1 | 2026-11-30 | 홈 알림 이동 버튼 |
+| v1.0 | 2026-11-30 | Filewitch 재디자인 1차(토큰·공통 컴포넌트·스캔 결과 흐름), 설치 파일 이름과 버전을 Filewitch로 |
+
+### 내부 개발 이력 (DupeFinderPro v1.x, 2026-11-28 이전)
+
+Filewitch로 이름을 바꾸기 전의 안전성·성능 작업 기록이다. 위 설치 파일 버전과는 번호가 별개다.
 
 | 버전 | 날짜 | 내용 |
 |------|------|------|
@@ -37,10 +56,11 @@
 
 ## 개요
 
-DupeFinderPro는 파일 해시 기반의 중복 탐지와 규칙 기반 파일 분류(Organize) 두 가지 핵심 기능을 제공합니다.
+Filewitch는 파일 해시 기반의 중복 탐지, 규칙 기반 파일 분류(Organize), 정리 후보 판정(Tidy) 세 가지 핵심 기능을 제공합니다.
 
 - **중복 탐지**: 크기 → 부분 해시 → 전체 해시 3단계 필터링으로 빠르고 정확하게 중복 파일을 찾습니다.
 - **파일 분류**: 사용자 정의 시나리오(규칙)에 따라 파일을 자동으로 이동·정리합니다.
+- **정리 후보 판정(Tidy)**: 폴더를 훑어 지워도 되는 파일, 확인이 필요한 파일, 남길 파일로 나눕니다. 규칙이 먼저 정하고, 애매한 파일만 사용자가 누를 때 외부 판정기(Jev)에 물어봅니다.
 
 ---
 
@@ -49,6 +69,8 @@ DupeFinderPro는 파일 해시 기반의 중복 탐지와 규칙 기반 파일 �
 | 항목 | 내용 |
 |------|------|
 | 프레임워크 | .NET 10, Avalonia 11.3.12 |
+| 글꼴 | Jost·Karla(라틴), Pretendard(한글), D2Coding·JetBrains Mono(해시·오류 원문), 모두 앱에 내장 |
+| 외부 서비스(선택) | 남길 사본 추천: agy CLI 또는 Anthropic API(`Anthropic` 13.15.0). 정리 후보 판정: Jev(OpenRouter). 둘 다 사용자가 동의하고 누를 때만 호출 |
 | UI 패턴 | MVVM (CommunityToolkit.Mvvm 8.2.1) |
 | DI | Microsoft.Extensions.DependencyInjection 10.0 |
 | 빌드 타깃 | Windows x64, 단일 파일 자체 포함(Self-contained) |
@@ -67,16 +89,22 @@ src/DupeFinderPro/
 │   ├── ScanJobService.cs         # 스캔 작업 생성 및 실행 관리
 │   ├── CleanupOrchestrator.cs    # 삭제/이동/격리 계획 실행, 마지막 사본 보존 규칙
 │   ├── OrganizeOrchestrator.cs   # 파일 분류 실행
+│   ├── TidyRules.cs              # 정리 후보 판정 규칙 (지워도 됨 / 확인 필요 / 남김)
+│   ├── KeeperAdvice.cs           # 남길 사본 추천 계약 (IKeeperAdvisor)
+│   ├── FolderOverlap.cs          # 폴더째 복사된 중복을 폴더 쌍으로 묶기
 │   └── HomeStatsService.cs       # 홈 화면 통계
 ├── Infrastructure/
-│   ├── Detection/        # DuplicateDetector (3단계 해시), PriorityAutoSelectStrategy
+│   ├── Detection/        # DuplicateDetector (3단계 해시), PriorityAutoSelectStrategy, KeeperRanker, ProgramFileProbe
+│   ├── Advice/           # 남길 사본 추천 (AgyKeeperAdvisor, ClaudeKeeperAdvisor, KeeperAdvisorHub, AdvicePrompt)
+│   ├── Tidy/             # TidyScanner, JevTidyJudge
 │   ├── FileSystem/       # FileScanner, FileOperationService, ShellRecycleBin(IFileOperation), FileVerifier(잠금·내용 확인), FileIdentityReader
 │   ├── Hashing/          # HashingService (부분/전체 SHA-256)
 │   ├── Organize/         # ClassifyService, WatcherService, WindowsSchedulerService
 │   └── Storage/          # InMemoryScanJobRepository, JSON 기반 Repository들
 └── ViewModels / Views/
     ├── HomeViewModel / HomeView
-    ├── Duplicate/        # DuplicateScan, Results, ScanHistory
+    ├── Duplicate/        # DuplicateScan, Results, ScanHistory, Staging(보관함)
+    ├── Tidy/             # TidyView, TidyViewModel
     └── Organize/         # ScenarioList, ScenarioEdit, OrganizeRun, OrganizeLog, OrganizeStats
 
 tests/DupeFinderPro.Checks/   # "마지막 사본 보존" 검사 프로그램 (실패 수를 종료 코드로 반환)
@@ -122,7 +150,7 @@ tests/DupeFinderPro.Checks/   # "마지막 사본 보존" 검사 프로그램 (�
 | 액션 | 동작 |
 |------|------|
 | 유지(Keep) | 해당 파일 변경 없이 보존 |
-| 삭제(Delete) | 휴지통으로 이동. 확인 창을 거치며, 확인된 남는 사본이 있을 때만. 휴지통에 넣을 수 없는 위치(네트워크 경로 등)면 지우지 않고 보류하며, 그런 파일은 격리를 쓴다 |
+| 삭제(Delete) | 기본은 같은 드라이브의 `.DupeFinderPro-Staging` 보관함으로 옮김(v1.12부터). "휴지통으로 보내기"를 켠 때만 휴지통으로 이동. 확인 창을 거치며, 확인된 남는 사본이 있을 때만. 휴지통에 넣을 수 없는 위치(네트워크 경로 등)면 지우지 않고 보류하며, 그런 파일은 격리를 쓴다 |
 | 격리(Quarantine) | 지정된 격리 폴더로 이동하고 폴더에 격리 표식을 남김. 삭제와 같이 격리 밖에 확인된 남는 사본이 있을 때만 |
 | 이동(Move) | 사용자 지정 폴더로 이동. 원래 위치에 사본을 남기지 않아도 되며, 옮긴 파일은 그 위치에서 다시 확인될 때 같은 그룹의 남는 사본이 됨. 다른 볼륨이면 복사 → 내용 확인 → 원본 삭제. 원본과 같은 폴더·격리 폴더로는 옮기지 않음 |
 
@@ -136,6 +164,16 @@ tests/DupeFinderPro.Checks/   # "마지막 사본 보존" 검사 프로그램 (�
 | 통계 | 분류 결과 통계 화면 |
 | 파일 감시 | `WatcherService`로 폴더 변경 감지 자동 분류 |
 | 스케줄러 | `WindowsSchedulerService`로 예약 실행 |
+
+### 정리 후보 판정 (Tidy)
+
+| 기능 | 설명 |
+|------|------|
+| 규칙 판정 | 파일 내용을 읽지 않고 경로·이름·크기·날짜와 폴더 성격(다운로드·임시·scratch 등)으로 "지워도 됨 / 확인 필요 / 남김"을 정하고 이유를 보여 줌 |
+| Jev 판정(선택) | 규칙이 "확인 필요"로 남긴 파일만, 사용자가 누를 때 Jev에 보냄. 답은 delete/keep과 확률이며, 확률이 기준보다 낮으면 "확인 필요"로 둠. 키는 `%AppData%\DupeFinderPro\jev-key.bin`에 현재 사용자 DPAPI로 암호화해 저장(없으면 `OPENROUTER_API_KEY`) |
+| 남길 사본 추천(선택) | 애매한 중복 그룹에서 agy CLI(로그인한 계정, 파일을 고치지 못하게 plan 모드·sandbox로 실행) 또는 Anthropic API로 남길 사본과 이유를 받음. 경로·크기·날짜를 외부로 보내므로 한 번 동의해야 쓰고, [추천대로]를 눌러야 선택이 바뀜. 해시·그룹 판정·삭제는 앱이 함 |
+| 폴더 겹침 묶기 | 두 폴더가 같은 파일을 여러 개 나눠 가진 경우(폴더째 복사한 백업)를 폴더 쌍 한 줄로 묶어 보여 줌 |
+| 프로그램 파일 보호 | "인터넷에서 받음" 표시(Zone.Identifier)가 없는 실행 파일·해시 이름 파일은 프로그램이 쓰는 파일로 보고 자동 선택·중복 삭제·일괄 설정에서 뺌. 줄마다 직접 고를 때만 처리 |
 
 ---
 
@@ -166,7 +204,7 @@ dotnet run -c Release --project tests/DupeFinderPro.Checks -- --perf
 
 실제 환경 검사는 이 세션에만 쓰는 `subst` 드라이브와 `net use /persistent:no` 연결(`\\localhost\X$` 관리 공유)을 만들었다가 지우고, 1GiB 파일 2개를 임시 폴더에, 1개를 다른 볼륨(D: 또는 C:) 루트의 임시 폴더에 만들었다가 지운다. 관리 공유에 접근할 수 없거나 빈 드라이브 문자·다른 볼륨이 없으면 해당 항목을 건너뛴다.
 
-빌드 결과물: `src/DupeFinderPro/publish/DupeFinderPro.exe`
+빌드 결과물: `publish/DupeFinderPro.exe`, 설치 파일은 `dist/Filewitch_v{버전}_Setup.exe` (둘 다 git에는 올리지 않음)
 
 ---
 
