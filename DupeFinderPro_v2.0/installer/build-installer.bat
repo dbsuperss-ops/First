@@ -58,7 +58,7 @@ if %ERRORLEVEL% neq 0 (
 
 echo.
 echo ================================================
-echo  Done! Installer: dist\Filewitch_v1.1.3_Setup.exe
+echo  Done! Installer: dist\Filewitch_v1.2_Setup.exe
 echo ================================================
 echo.
 pause
