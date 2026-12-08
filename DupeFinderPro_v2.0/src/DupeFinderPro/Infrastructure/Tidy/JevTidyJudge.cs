@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DupeFinderPro.Application;
+using DupeFinderPro.Infrastructure.Storage;
 
 namespace DupeFinderPro.Infrastructure.Tidy;
 
@@ -21,8 +22,7 @@ public sealed class JevTidyJudge : ITidyJudge
     /// <summary>동시에 보내는 요청 수. Jev 한도(분당 1,200건) 안에 머문다.</summary>
     private const int Parallel = 4;
 
-    private static readonly string KeyFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro", "jev-key.bin");
+    private const string KeyFileName = "jev-key.bin";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
@@ -37,31 +37,11 @@ public sealed class JevTidyJudge : ITidyJudge
     public void SaveKey(string key)
     {
         key = key.Trim();
-        if (key.Length == 0)
-        {
-            if (File.Exists(KeyFile))
-                File.Delete(KeyFile);
-            _key = null;
-            return;
-        }
-        Directory.CreateDirectory(Path.GetDirectoryName(KeyFile)!);
-        File.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(key), null, DataProtectionScope.CurrentUser));
-        _key = key;
+        SecretStore.Save(KeyFileName, key);
+        _key = key.Length == 0 ? null : key;
     }
 
-    private static string? LoadKey()
-    {
-        try
-        {
-            return File.Exists(KeyFile)
-                ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyFile), null, DataProtectionScope.CurrentUser))
-                : null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
-        {
-            return null;
-        }
-    }
+    private static string? LoadKey() => SecretStore.Load(KeyFileName);
 
     public async Task<IReadOnlyList<TidyJudgement>> JudgeAsync(IReadOnlyList<TidyFile> files, IProgress<int>? progress, CancellationToken ct)
     {
@@ -185,7 +165,8 @@ public sealed class JevTidyJudge : ITidyJudge
                     {
                         ["delete"] = "Leftover or easy to get again: an installer or setup package that was already used, " +
                                      "a failed or partial download, an old log, cache, dump or temporary file, " +
-                                     "a numbered extra copy such as 'name (1)', or an archive whose contents were likely extracted.",
+                                     "or an archive whose contents were likely extracted. " +
+                                     "A name like 'name (1)' alone is not enough: the original may not exist, so choose keep.",
                         ["keep"] = "Something the user made, collected or would miss: personal documents, photos, videos, music, " +
                                    "project or source files, game saves, licenses, keys, receipts, or anything unique or hard to get again.",
                     }
@@ -218,8 +199,9 @@ public sealed class JevTidyJudge : ITidyJudge
                 return Failed($"Jev가 모르는 답을 냈습니다({choice}).");
             return new TidyJudgement(TidyRules.FromJev(choice, p, threshold), choice, p, null);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
+            // 객체가 아닌 요소(null·배열)에 TryGetProperty, 문자열이 아닌 값에 GetString 하면 InvalidOperationException이다.
             return Failed("Jev 답을 읽지 못했습니다.");
         }
     }

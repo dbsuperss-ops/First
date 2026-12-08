@@ -199,7 +199,8 @@ public sealed partial class TidyViewModel : ViewModelBase
     [RelayCommand]
     private void CheckAllDelete()
     {
-        foreach (var item in _all.Where(i => i.IsDelete))
+        // 화면에 보이는 줄만 체크한다. 보이지 않는 파일을 사용자가 못 본 채 옮기지 않게 한다.
+        foreach (var item in Visible.Where(i => i.IsDelete))
             item.IsChecked = true;
     }
 

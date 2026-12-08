@@ -6,6 +6,7 @@ using Anthropic;
 using Anthropic.Exceptions;
 using Anthropic.Models.Messages;
 using DupeFinderPro.Application;
+using DupeFinderPro.Infrastructure.Storage;
 using DupeFinderPro.Domain.Models;
 
 namespace DupeFinderPro.Infrastructure.Advice;
@@ -18,8 +19,7 @@ public sealed class ClaudeKeeperAdvisor : IKeeperAdvisor
 {
     private const string Model = "claude-opus-5-5";
 
-    private static readonly string KeyFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro", "advisor-key.bin");
+    private const string KeyFileName = "advisor-key.bin";
 
 
     private static readonly OutputConfig Output = new()
@@ -52,31 +52,11 @@ public sealed class ClaudeKeeperAdvisor : IKeeperAdvisor
     public void SaveKey(string key)
     {
         key = key.Trim();
-        if (key.Length == 0)
-        {
-            if (File.Exists(KeyFile))
-                File.Delete(KeyFile);
-            _key = null;
-            return;
-        }
-        Directory.CreateDirectory(Path.GetDirectoryName(KeyFile)!);
-        File.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(key), null, DataProtectionScope.CurrentUser));
-        _key = key;
+        SecretStore.Save(KeyFileName, key);
+        _key = key.Length == 0 ? null : key;
     }
 
-    private static string? LoadKey()
-    {
-        try
-        {
-            return File.Exists(KeyFile)
-                ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyFile), null, DataProtectionScope.CurrentUser))
-                : null;
-        }
-        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
-        {
-            return null; // 다른 사용자·다른 PC에서 만든 파일이면 풀 수 없다. 키를 다시 넣게 한다.
-        }
-    }
+    private static string? LoadKey() => SecretStore.Load(KeyFileName);
 
     public async Task<KeeperAdvice> AdviseAsync(IReadOnlyList<FileEntry> files, CancellationToken ct)
     {
@@ -130,6 +110,10 @@ public sealed class ClaudeKeeperAdvisor : IKeeperAdvisor
         catch (HttpRequestException ex)
         {
             throw new KeeperAdviceException("인터넷에 연결하지 못했습니다.", ex);
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new KeeperAdviceException("추천이 제때 오지 않았습니다. 다시 눌러 보세요.", ex);
         }
 
         if (response.StopReason == "refusal")

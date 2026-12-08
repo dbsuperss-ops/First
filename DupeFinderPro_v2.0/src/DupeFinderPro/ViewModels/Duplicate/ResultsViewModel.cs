@@ -359,6 +359,11 @@ public sealed partial class ResultsViewModel : ViewModelBase
         {
             group.ShowAdviceError(ex.Message);
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // 외부 호출에서 예상 밖의 예외가 나도 앱이 꺼지지 않게 한다.
+            group.ShowAdviceError($"추천을 받지 못했습니다: {ex.Message}");
+        }
         finally
         {
             group.IsAdvising = false;
@@ -436,6 +441,12 @@ public sealed partial class ResultsViewModel : ViewModelBase
             AdvisorNotice = ok == targets.Count
                 ? $"그룹 {ok}개에 추천을 붙였습니다. 그룹마다 [추천대로]를 눌러야 선택값이 바뀝니다."
                 : $"그룹 {targets.Count}개 중 {ok}개에 추천을 붙였습니다. 못 받은 그룹은 그룹 머리에 이유가 있습니다.";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            foreach (var g in targets.Where(g => !g.HasAdvice))
+                g.ShowAdviceError($"추천을 받지 못했습니다: {ex.Message}");
+            AdvisorNotice = $"추천을 받지 못했습니다: {ex.Message}";
         }
         finally
         {

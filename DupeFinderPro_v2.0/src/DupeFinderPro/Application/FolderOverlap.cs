@@ -7,7 +7,7 @@ namespace DupeFinderPro.Application;
 /// </summary>
 /// <param name="FolderA">먼저 오는 쪽(경로 순). 하위 폴더는 맨 위 갈래로 올려 묶는다.</param>
 /// <param name="Groups">두 폴더에 모두 사본이 있는 중복 그룹 수.</param>
-/// <param name="WastedBytes">그 그룹들에서 한쪽을 비우면 확보되는 크기(그룹마다 파일 한 개 크기).</param>
+/// <param name="WastedBytes">그 그룹들에서 한쪽을 비우면 확보되는 크기의 최소값(그룹마다 파일 한 개 크기). 한쪽에 사본이 여러 개면 실제로는 더 크다.</param>
 public sealed record FolderPair(string FolderA, string FolderB, int Groups, long WastedBytes)
 {
     /// <summary>파일이 이 쌍의 어느 쪽에 있는지. A면 'A', B면 'B', 어느 쪽도 아니면 null. 한쪽이 다른 쪽 안에 있으면 더 깊은 쪽으로 친다.</summary>

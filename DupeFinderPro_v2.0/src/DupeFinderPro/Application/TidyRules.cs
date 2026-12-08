@@ -84,7 +84,8 @@ public static class TidyRules
         if (f.IsProgramFile)
             return new(TidyVerdict.Keep, "프로그램이 쓰는 파일", true);
 
-        var lastUsed = f.LastModified > f.LastAccessed ? f.LastModified : f.LastAccessed;
+        // 복사·이동은 수정 시각을 원본 값으로 남기므로, 방금 받은 오래된 파일을 놓치지 않게 만든 시각도 본다.
+        var lastUsed = new[] { f.LastModified, f.LastAccessed, f.CreatedAt }.Max();
         if (now - lastUsed < RecentWindow)
             return new(TidyVerdict.Keep, "최근 30일 안에 쓴 파일", true);
 

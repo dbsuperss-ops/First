@@ -927,6 +927,11 @@ try
         Check($"S13-1 rules keep program/recent/personal files and mark only leftovers as deletable ({string.Join(",", rules)})",
             rules.SequenceEqual(["Keep", "Keep", "Delete", "Delete", "Delete", "Keep", "Review", "Review"]));
 
+        // 복사하면 수정 시각은 원본 그대로이고 만든 시각만 새로 생긴다. 방금 받은 오래된 파일은 최근 파일이다.
+        var copied = new DupeFinderPro.Application.TidyFile(@"C:\Users\u\Downloads\old.crdownload", 1000, old, old, now.AddDays(-1), true, false);
+        Check("S13-1b a just-copied old file counts as recent (created yesterday, modified 200 days ago)",
+            TidyRules.Judge(copied, now).Verdict == TidyVerdict.Keep);
+
         Check("S13-2 a Jev answer below 85% stays in review",
             TidyRules.FromJev("delete", 0.9) == TidyVerdict.Delete && TidyRules.FromJev("delete", 0.7) == TidyVerdict.Review
             && TidyRules.FromJev("keep", 0.95) == TidyVerdict.Keep && TidyRules.FromJev("other", 0.99) == TidyVerdict.Review);
@@ -942,6 +947,13 @@ try
         Check($"S13-3 Jev replies are read with their probability; broken or unknown answers fail ({jevOk.Verdict}/{jevOk.Probability}, {jevLow.Verdict}, {jevBad.Error}, {jevOdd.Error})",
             jevOk.Verdict == TidyVerdict.Delete && Math.Abs(jevOk.Probability - 0.93) < 1e-9
             && jevLow.Verdict == TidyVerdict.Review && jevBad.Verdict is null && jevBad.Error is not null && jevOdd.Verdict is null);
+
+        // 모양이 어긋난 200 응답: 예외로 새지 않고 실패로 돌려줘야 한다(앱이 꺼지지 않게).
+        var jevShapes = new[] { "null", "[]", "\"text\"", """{"answers":null}""", """{"answers":{"verdict":null}}""",
+                                """{"answers":{"verdict":{"choice":5}}}""" }
+            .Select(s => DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.Parse(s)).ToList();
+        Check($"S13-3b Jev replies of the wrong shape fail instead of throwing ({jevShapes.Count(j => j.Verdict is null && j.Error is not null)}/{jevShapes.Count})",
+            jevShapes.All(j => j.Verdict is null && j.Error is not null));
 
         using (var req = System.Text.Json.JsonDocument.Parse(DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.BuildRequest(T(@"C:\Users\u\Downloads\한글 파일.zip", disposable: true), now)))
         {
@@ -963,6 +975,7 @@ try
             File.WriteAllText(p, name);
             File.SetLastWriteTime(p, DateTime.Now.AddDays(-days));
             File.SetLastAccessTime(p, DateTime.Now.AddDays(-days));
+            File.SetCreationTime(p, DateTime.Now.AddDays(-days));
             return p;
         }
         var partial = Mk("big.crdownload", 100);

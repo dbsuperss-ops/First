@@ -12,7 +12,7 @@ public sealed partial class FolderPairViewModel(FolderPair pair, Action<FolderPa
     public string NameA => ShortName(Pair.FolderA);
     public string NameB => ShortName(Pair.FolderB);
     public string Size => FormatBytes(Pair.WastedBytes);
-    public string Summary => $"같은 파일 {Pair.Groups:N0}묶음, 한쪽을 비우면 {Size}";
+    public string Summary => $"같은 파일 {Pair.Groups:N0}묶음, 한쪽을 비우면 최소 {Size}";
 
     [RelayCommand] private void ShowOnly() => showOnly(Pair);
     [RelayCommand] private void KeepA() => keepSide(Pair, 'A');

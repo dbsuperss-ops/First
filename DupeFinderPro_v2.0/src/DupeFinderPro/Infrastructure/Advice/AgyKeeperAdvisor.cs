@@ -96,9 +96,10 @@ public sealed class AgyKeeperAdvisor : IKeeperAdvisor
         }
 
         // 빈 임시 폴더에서 띄운다: agy의 작업 폴더에 사용자의 파일이 없게 한다.
-        var work = Directory.CreateTempSubdirectory("filewitch-agy-").FullName;
+        string? work = null;
         try
         {
+            work = Directory.CreateTempSubdirectory("filewitch-agy-").FullName;
             var schemaFile = Path.Combine(work, "schema.json");
             await File.WriteAllTextAsync(schemaFile, Schema, new UTF8Encoding(false), ct);
 
@@ -131,6 +132,8 @@ public sealed class AgyKeeperAdvisor : IKeeperAdvisor
             catch (OperationCanceledException)
             {
                 try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                // 읽기 태스크가 취소·실패 상태로 남지 않게 마무리한다.
+                try { await Task.WhenAll(stdout, stderr); } catch (Exception) { }
                 return Fail(groups, ct.IsCancellationRequested ? "취소했습니다." : "agy가 제때 답하지 않았습니다.");
             }
 
@@ -142,13 +145,16 @@ public sealed class AgyKeeperAdvisor : IKeeperAdvisor
             }
             return Parse(output, groups);
         }
-        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             return Fail(groups, $"agy를 실행하지 못했습니다: {ex.Message}");
         }
         finally
         {
-            try { Directory.Delete(work, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (work is not null)
+            {
+                try { Directory.Delete(work, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
         }
     }
 
