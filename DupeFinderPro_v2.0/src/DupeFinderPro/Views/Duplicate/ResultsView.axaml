@@ -516,6 +516,13 @@
                                            Text="파일 경로·크기·날짜만 보내고 파일 내용은 보내지 않습니다. 추천은 선택값을 바꾸지 않으며, 그룹마다 [추천대로]를 눌러야 바뀝니다. 해시·중복 판정·처리는 앱이 합니다."/>
                                 <StackPanel Spacing="6">
                                     <TextBlock Classes="field" Text="추천 방식"/>
+                                    <RadioButton GroupName="advisor" IsChecked="{Binding UseJev}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Jev (OpenRouter 키)"/>
+                                            <TextBlock Classes="small" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                                                       Text="TypeSafe의 판단 전용 모델이 사본마다 남길 확률을 냅니다. 85% 미만이면 agy가 있을 때 agy로 다시 묻습니다. 파일 분류 화면과 같은 키를 씁니다."/>
+                                        </StackPanel>
+                                    </RadioButton>
                                     <RadioButton GroupName="advisor" IsChecked="{Binding UseAgy}" IsEnabled="{Binding AgyInstalled}">
                                         <StackPanel Spacing="2">
                                             <TextBlock Text="agy CLI (이 PC에 로그인한 계정)"/>
@@ -533,7 +540,7 @@
                                 </StackPanel>
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding NeedsApiKey}">
                                     <TextBox Classes="input" PasswordChar="●" Text="{Binding AdvisorKeyInput}"
-                                             Watermark="sk-ant-…" AutomationProperties.Name="Anthropic API 키"/>
+                                             Watermark="{Binding AdvisorKeyWatermark}" AutomationProperties.Name="API 키"/>
                                     <Button Grid.Column="1" Classes="quiet sm" Content="키 저장" Command="{Binding SaveAdvisorKeyCommand}"/>
                                 </Grid>
                                 <Button Classes="quiet sm" Content="저장한 키 지우기" HorizontalAlignment="Left"

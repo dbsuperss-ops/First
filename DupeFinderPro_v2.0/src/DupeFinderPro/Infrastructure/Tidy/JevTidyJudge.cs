@@ -43,25 +43,31 @@ public sealed class JevTidyJudge : ITidyJudge
 
     private static string? LoadKey() => SecretStore.Load(KeyFileName);
 
-    public async Task<IReadOnlyList<TidyJudgement>> JudgeAsync(IReadOnlyList<TidyFile> files, IProgress<int>? progress, CancellationToken ct)
+    public Task<IReadOnlyList<TidyJudgement>> JudgeAsync(IReadOnlyList<TidyFile> files, IProgress<int>? progress, CancellationToken ct)
+    {
+        var now = DateTime.Now;
+        return SendAllAsync(files.Select(f => BuildRequest(f, now)).ToList(), progress, ct);
+    }
+
+    /// <summary>요청 본문마다 Decisions API를 한 번씩 부른다(동시에 <see cref="Parallel"/>개). 결과는 같은 순서다.</summary>
+    internal async Task<IReadOnlyList<TidyJudgement>> SendAllAsync(IReadOnlyList<string> bodies, IProgress<int>? progress, CancellationToken ct)
     {
         var key = Key;
         if (string.IsNullOrWhiteSpace(key))
-            return files.Select(_ => Failed("OpenRouter 키가 없습니다.")).ToList();
+            return bodies.Select(_ => Failed("OpenRouter 키가 없습니다.")).ToList();
 
-        var results = new TidyJudgement?[files.Count];
+        var results = new TidyJudgement?[bodies.Count];
         var done = 0;
         string? fatal = null;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var gate = new SemaphoreSlim(Parallel);
-        var now = DateTime.Now;
 
-        var tasks = files.Select(async (file, i) =>
+        var tasks = bodies.Select(async (body, i) =>
         {
             await gate.WaitAsync(stop.Token).ConfigureAwait(false);
             try
             {
-                results[i] = await JudgeOneAsync(key, file, now, stop.Token).ConfigureAwait(false);
+                results[i] = await JudgeOneAsync(key, body, stop.Token).ConfigureAwait(false);
             }
             catch (JevFatalException ex)
             {
@@ -89,9 +95,8 @@ public sealed class JevTidyJudge : ITidyJudge
         return results.Select(r => r ?? Failed(leftover)).ToList();
     }
 
-    private static async Task<TidyJudgement> JudgeOneAsync(string key, TidyFile file, DateTime now, CancellationToken ct)
+    private static async Task<TidyJudgement> JudgeOneAsync(string key, string body, CancellationToken ct)
     {
-        var body = BuildRequest(file, now);
         for (var attempt = 0; ; attempt++)
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, Endpoint)
@@ -169,6 +174,52 @@ public sealed class JevTidyJudge : ITidyJudge
                                      "A name like 'name (1)' alone is not enough: the original may not exist, so choose keep.",
                         ["keep"] = "Something the user made, collected or would miss: personal documents, photos, videos, music, " +
                                    "project or source files, game saves, licenses, keys, receipts, or anything unique or hard to get again.",
+                    }
+                }
+            }
+        };
+        return JsonSerializer.Serialize(request, new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+    }
+
+    /// <summary>
+    /// 중복 사본 하나에 대한 요청 본문: "이 사본을 남길까?" keep / delete 중 고르기.
+    /// 같은 내용의 사본이 여러 곳에 있고 하나만 남는다는 사실과, 이 사본의 위치·이름·날짜만 보낸다(내용은 보내지 않는다).
+    /// </summary>
+    internal static string BuildKeeperRequest(Domain.Models.FileEntry f, int copies)
+    {
+        var request = new
+        {
+            model = Model,
+            state = new
+            {
+                path = f.FullPath,
+                file_name = f.FileName,
+                extension = Path.GetExtension(f.FullPath).ToLowerInvariant(),
+                size = SizeText(f.SizeBytes),
+                modified = f.LastModified.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                created = f.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                identical_copies = copies,
+                folder_kind = f.Class.ToString().ToLowerInvariant(),
+                used_by_a_program = f.IsProgramFile,
+            },
+            questions = new Dictionary<string, object>
+            {
+                ["verdict"] = new
+                {
+                    type = "choice",
+                    instructions =
+                        "This Windows file has identical copies in other places. Exactly one copy will be kept and the others go to an archive. " +
+                        "Should THIS copy be the one that is kept? Judge only from the path, name and dates.",
+                    criteria = new Dictionary<string, string>
+                    {
+                        ["keep"] = "The copy the person thinks of as the original or expects to find later: an organized, long-lived location " +
+                                   "(Documents, Pictures, a named project or archive folder), a name without copy markers, " +
+                                   "a location a program uses, or a folder marked reference.",
+                        ["delete"] = "A redundant copy: Downloads, Desktop clutter, temp or cache, a folder that is itself a copy or backup " +
+                                     "('복사본', '- Copy', 'backup', 'old'), or a name with copy markers like '(1)'.",
                     }
                 }
             }

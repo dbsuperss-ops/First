@@ -1071,6 +1071,26 @@ try
                 vm2.CheckedCount == 604);
         }
 
+        // S13-13: 중복 그룹의 남길 사본 추천에 Jev 쓰기 — 사본마다 "남길 확률"을 구해 가장 높은 것을 고른다
+        {
+            DupeFinderPro.Domain.Models.FileEntry E(string path) => new(path, Path.GetFileName(path), 1000, DateTime.Now, DateTime.Now, 0);
+            var grp = new[] { E(@"C:\Users\u\Downloads\a (1).zip"), E(@"C:\Users\u\Documents\a.zip"), E(@"C:\Users\u\Desktop\a.zip") };
+            DupeFinderPro.Application.TidyJudgement J(string choice, double p) => new(DupeFinderPro.Application.TidyRules.FromJev(choice, p), choice, p, null);
+            var sure = DupeFinderPro.Infrastructure.Advice.JevKeeperAdvisor.Pick(grp, [J("delete", 0.97), J("keep", 0.93), J("delete", 0.8)]);
+            var unsure = DupeFinderPro.Infrastructure.Advice.JevKeeperAdvisor.Pick(grp, [J("delete", 0.6), J("keep", 0.62), J("delete", 0.55)]);
+            var broken = DupeFinderPro.Infrastructure.Advice.JevKeeperAdvisor.Pick(grp, [J("delete", 0.97), new(null, null, 0, "연결 실패"), J("delete", 0.8)]);
+            Check($"S13-13 Jev picks the copy with the highest keep chance, flags it when under 85%, and fails the group if one answer is missing (sure={sure.Advice?.KeepPath}/{sure.Advice?.Confident}, unsure={unsure.Advice?.KeepPath}/{unsure.Advice?.Confident}, broken={broken.Error})",
+                sure.Advice is { Confident: true } s1 && s1.KeepPath.EndsWith(@"Documents\a.zip")
+                && unsure.Advice is { Confident: false } u1 && u1.KeepPath.EndsWith(@"Documents\a.zip") && u1.Reason.StartsWith("확신 낮음")
+                && broken.Advice is null && broken.Error == "연결 실패");
+            using var kreq = System.Text.Json.JsonDocument.Parse(DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.BuildKeeperRequest(grp[1], 3));
+            var kstate = kreq.RootElement.GetProperty("state");
+            Check("S13-14 the Jev keeper request sends only path, name, size, dates, copy count and folder kind",
+                kstate.EnumerateObject().Select(p => p.Name).Order().SequenceEqual(
+                    ["created", "extension", "file_name", "folder_kind", "identical_copies", "modified", "path", "size", "used_by_a_program"])
+                && kreq.RootElement.GetProperty("questions").GetProperty("verdict").GetProperty("criteria").EnumerateObject().Select(p => p.Name).Order().SequenceEqual(["delete", "keep"]));
+        }
+
         var sdir = Directory.CreateDirectory(Path.Combine(dir, "tidy-skip")).FullName;
         Directory.CreateDirectory(Path.Combine(sdir, "repo", ".git"));
         File.WriteAllText(Path.Combine(sdir, "repo", "a.tmp"), "x");

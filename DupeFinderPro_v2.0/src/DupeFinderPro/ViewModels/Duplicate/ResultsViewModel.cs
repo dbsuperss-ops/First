@@ -381,34 +381,47 @@ public sealed partial class ResultsViewModel : ViewModelBase
     }
 
     // ── 추천 방식: agy CLI(로그인한 계정) 또는 Anthropic API 키 ─────────────
-    /// <summary>agy CLI로 추천받는다. false면 Anthropic API 키를 쓴다.</summary>
+    // 라디오 버튼은 켜질 때 true, 꺼질 때 false를 쓴다. 켜질 때만 방식을 바꾼다.
+    private void Choose(bool value, AdvisorProvider provider)
+    {
+        if (_advisor is null || !value || _advisor.Provider == provider) return;
+        _advisor.SetProvider(provider);
+        RefreshAdvisorState();
+    }
+
+    /// <summary>agy CLI로 추천받는다.</summary>
     public bool UseAgy
     {
         get => _advisor?.Provider == AdvisorProvider.AgyCli;
-        set
-        {
-            if (_advisor is null || value == UseAgy) return;
-            _advisor.SetProvider(value ? AdvisorProvider.AgyCli : AdvisorProvider.AnthropicApi);
-            RefreshAdvisorState();
-        }
+        set => Choose(value, AdvisorProvider.AgyCli);
     }
+    /// <summary>Anthropic API 키로 추천받는다.</summary>
     public bool UseApi
     {
-        get => !UseAgy;
-        set => UseAgy = !value;
+        get => _advisor?.Provider == AdvisorProvider.AnthropicApi;
+        set => Choose(value, AdvisorProvider.AnthropicApi);
+    }
+    /// <summary>Jev(OpenRouter 키)로 추천받는다. 확신이 낮은 그룹은 agy가 있으면 agy로 다시 묻는다.</summary>
+    public bool UseJev
+    {
+        get => _advisor?.Provider == AdvisorProvider.Jev;
+        set => Choose(value, AdvisorProvider.Jev);
     }
     public bool AgyInstalled => _advisor?.AgyInstalled == true;
-    /// <summary>API 방식인데 키가 없다: 키 입력 칸을 보인다.</summary>
+    /// <summary>키가 필요한 방식(API·Jev)인데 키가 없다: 키 입력 칸을 보인다.</summary>
     public bool NeedsApiKey => _advisor is not null && !UseAgy && !_advisor.ApiKeyReady;
     public bool CanClearApiKey => _advisor is not null && !UseAgy && _advisor.ApiKeyReady;
     /// <summary>도구 모음 버튼 옆의 짧은 상태: "agy" / "API" / "설정 필요".</summary>
-    public string AdvisorStatus => !AdvisorReady ? "설정 필요" : UseAgy ? "agy CLI" : "Anthropic API";
+    public string AdvisorStatus => !AdvisorReady ? "설정 필요" : UseAgy ? "agy CLI" : UseJev ? "Jev" : "Anthropic API";
+    public string AdvisorKeyWatermark => UseJev ? "OpenRouter 키 sk-or-…" : "sk-ant-…";
 
     private void RefreshAdvisorState()
     {
         AdvisorReady = _advisor?.IsConfigured == true;
         OnPropertyChanged(nameof(UseAgy));
         OnPropertyChanged(nameof(UseApi));
+        OnPropertyChanged(nameof(UseJev));
+        OnPropertyChanged(nameof(AdvisorKeyWatermark));
         OnPropertyChanged(nameof(NeedsApiKey));
         OnPropertyChanged(nameof(CanClearApiKey));
         OnPropertyChanged(nameof(AdvisorStatus));
@@ -435,6 +448,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
         IsAdvisingBatch = true;
         AdvisorNotice = UseAgy
             ? $"그룹 {targets.Count}개를 agy에 보냈습니다. 1~2분 걸릴 수 있습니다…"
+            : UseJev ? $"그룹 {targets.Count}개를 Jev에 묻는 중… 확신이 낮은 그룹은 agy로 다시 묻습니다."
             : $"그룹 {targets.Count}개 추천을 받는 중…";
         foreach (var g in targets) g.IsAdvising = true;
         try
