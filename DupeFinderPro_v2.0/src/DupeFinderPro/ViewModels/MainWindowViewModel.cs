@@ -84,8 +84,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         watcher.Problem += message => Dispatcher.UIThread.Post(() => Alert = message);
         // 이전 버전의 감시 시나리오는 자동 실행이 꺼진 상태로 읽힌다. 한 번 알린다.
         if (scenarios.GetAll().Any(s => s.IsActive && !s.AllowAutoRun))
-            _alert = "켜져 있는 파일 분류 시나리오의 자동 실행이 꺼져 있습니다. 폴더 감시는 새 파일을 옮기지 않고 기록만 남깁니다. " +
-                     "자동으로 옮기려면 시나리오 편집에서 \"자동 실행\"을 허용하세요.";
+            _alert = "자동 실행이 꺼져 있어 폴더 감시는 기록만 남깁니다. 시나리오 편집에서 켤 수 있어요.";
 
         // Home → 파일 분류 네비게이션
         _homeVm.NavigateToScenarios += () => NavigateTo(AppPage.ScenarioList);

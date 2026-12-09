@@ -168,14 +168,14 @@
                         Background="{StaticResource Paper2Brush}"
                         BorderBrush="{StaticResource RuleBrush}" BorderThickness="0 0 0 1">
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <TextBlock Text="!" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"
-                                   VerticalAlignment="Top" Margin="0 0 12 0"/>
+                        <TextBlock Text="!" FontWeight="Bold" Foreground="{StaticResource InkBrush}"
+                                   VerticalAlignment="Center" Margin="0 0 12 0"/>
                         <SelectableTextBlock Grid.Column="1" Text="{Binding Alert}" TextWrapping="Wrap"
                                              FontSize="{StaticResource TextSm}"
-                                             Foreground="{StaticResource Ink2Brush}"
+                                             Foreground="{StaticResource InkBrush}"
                                              VerticalAlignment="Center"/>
                         <Button Grid.Column="2" Classes="secondary sm" Content="닫기" Margin="12 0 0 0"
-                                VerticalAlignment="Top"
+                                VerticalAlignment="Center"
                                 Command="{Binding DismissAlertCommand}"/>
                     </Grid>
                 </Border>

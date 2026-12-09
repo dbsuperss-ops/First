@@ -19,11 +19,19 @@ public sealed partial class ResultsViewModel : ViewModelBase
     private ScanJob? _currentJob;
 
     // ── Scan progress ─────────────────────────────────────────────────────
-    [ObservableProperty] private bool _isScanning;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBlank))]
+    private bool _isScanning;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ResultsHeadline))]
+    [NotifyPropertyChangedFor(nameof(IsBlank))]
     private bool _hasResults;
-    [ObservableProperty] private bool _isEmpty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBlank))]
+    private bool _isEmpty;
+
+    /// <summary>스캔한 적도, 열어 둔 결과도 없는 상태. 이때 "아직 스캔한 적이 없습니다" 안내를 보인다.</summary>
+    public bool IsBlank => !IsScanning && !HasResults && !IsEmpty && !IsScanFailed && !IsFinished && !HasScanError;
     [ObservableProperty] private string _phaseLabel    = string.Empty;
     [ObservableProperty] private string _currentFile   = string.Empty;
     [ObservableProperty] private int    _progressValue;
@@ -38,7 +46,9 @@ public sealed partial class ResultsViewModel : ViewModelBase
 
     // ── Scan failure ──────────────────────────────────────────────────────
     /// <summary>스캔이 실패해 결과가 없다. 실패 화면(다시 스캔 버튼)을 보인다.</summary>
-    [ObservableProperty] private bool   _isScanFailed;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBlank))]
+    private bool   _isScanFailed;
     /// <summary>실패 원인 경로. 오류 문구에서 찾지 못하면 빈 문자열이고, "이 폴더를 빼고 다시 스캔"을 숨긴다.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFailedPath))]
@@ -73,7 +83,9 @@ public sealed partial class ResultsViewModel : ViewModelBase
     [ObservableProperty] private string _applyCurrentFile = string.Empty;
 
     // ── Finished (처리 완료) ───────────────────────────────────────────────
-    [ObservableProperty] private bool   _isFinished;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBlank))]
+    private bool   _isFinished;
     /// <summary>모두 끝났으면 true(의식 마지막 프레임), 중단·실패가 섞였으면 false(멈춘 자리의 프레임).</summary>
     [ObservableProperty] private bool   _finishedComplete;
     [ObservableProperty] private string _finishTitle = string.Empty;
@@ -101,7 +113,9 @@ public sealed partial class ResultsViewModel : ViewModelBase
     [ObservableProperty] private string _scanDuration  = string.Empty;
     [ObservableProperty] private string _scanName      = string.Empty;
     [ObservableProperty] private string _errorMessage  = string.Empty;
-    [ObservableProperty] private bool   _hasScanError;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBlank))]
+    private bool   _hasScanError;
     [ObservableProperty] private bool   _hasSkippedFiles;
     [ObservableProperty] private string _skippedSummary = string.Empty;
     [ObservableProperty] private string _skippedPaths   = string.Empty;

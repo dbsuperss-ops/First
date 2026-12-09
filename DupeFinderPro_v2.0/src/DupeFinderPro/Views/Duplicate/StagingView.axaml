@@ -127,10 +127,15 @@
                                                 <TextBlock Text="되돌리기"/>
                                             </StackPanel>
                                         </Button>
-                                        <Button Classes="danger sm" Content="휴지통으로 비우기…"
+                                        <Button Classes="danger sm"
                                                 IsEnabled="{Binding !$parent[ItemsControl].DataContext.IsBusy}"
                                                 Command="{Binding $parent[ItemsControl].DataContext.PurgeCommand}"
-                                                CommandParameter="{Binding}"/>
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <controls:Icon Data="{StaticResource IconTrash}" Width="14" Height="14"/>
+                                                <TextBlock Text="휴지통으로 비우기…"/>
+                                            </StackPanel>
+                                        </Button>
                                     </StackPanel>
                                 </Grid>
                             </Border>
