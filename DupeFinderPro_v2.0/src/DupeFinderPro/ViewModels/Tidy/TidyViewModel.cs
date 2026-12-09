@@ -22,6 +22,7 @@ public sealed partial class TidyViewModel : ViewModelBase
     private readonly ITidyJudge _judge;
     private readonly ITidyJudge? _escalate;
     private readonly IStagingStore _staging;
+    private readonly IFileOperationService? _fileOp;
     private readonly OperationGate _gate;
     private readonly Func<string, CancellationToken, TidyScanResult> _scan;
     private readonly List<TidyItemViewModel> _all = [];
@@ -47,8 +48,10 @@ public sealed partial class TidyViewModel : ViewModelBase
     }
 
     public TidyViewModel(ITidyJudge judge, IStagingStore staging, OperationGate gate,
-        Func<string, CancellationToken, TidyScanResult>? scan = null, ITidyJudge? escalate = null)
+        Func<string, CancellationToken, TidyScanResult>? scan = null, ITidyJudge? escalate = null,
+        IFileOperationService? fileOp = null)
     {
+        _fileOp = fileOp;
         _judge = judge;
         _escalate = escalate;
         _staging = staging;
@@ -107,6 +110,10 @@ public sealed partial class TidyViewModel : ViewModelBase
     public Func<int, Task<bool>>? ConfirmSendAsync { get; set; }
     /// <summary>View가 설정한다. 보관함으로 옮기기 전에 묻는다. 없으면 옮기지 않는다.</summary>
     public Func<int, long, Task<bool>>? ConfirmMoveAsync { get; set; }
+    /// <summary>View가 설정한다. 휴지통으로 삭제하기 전에 묻는다. 없으면 지우지 않는다.</summary>
+    public Func<int, long, Task<bool>>? ConfirmDeleteAsync { get; set; }
+    /// <summary>바로 삭제(휴지통)를 쓸 수 있는지.</summary>
+    public bool CanDelete => _fileOp is not null && CheckedCount > 0 && !IsBusy;
 
     public event Action? OpenStagingRequested;
 
@@ -136,6 +143,7 @@ public sealed partial class TidyViewModel : ViewModelBase
         OnPropertyChanged(nameof(CheckedCount));
         OnPropertyChanged(nameof(CheckedText));
         OnPropertyChanged(nameof(CanMove));
+        OnPropertyChanged(nameof(CanDelete));
     }
 
     [RelayCommand]
@@ -439,6 +447,73 @@ public sealed partial class TidyViewModel : ViewModelBase
                      (changed > 0 ? $" {changed:N0}개는 살핀 뒤에 바뀌거나 없어져 그대로 두었습니다." : string.Empty) +
                      (failed > 0 ? $" {failed:N0}개는 옮기지 못했습니다." : string.Empty) +
                      (moved > 0 ? " 보관함에서 되돌릴 수 있습니다." : string.Empty);
+            RebuildSummary();
+            RebuildVisible();
+            RefreshState();
+        }
+    }
+
+    /// <summary>살핀 뒤에 바뀌었거나 없어진 파일인지. 판정이 그때의 파일에 대한 것이므로 바뀐 파일은 건드리지 않는다.</summary>
+    private static bool ChangedSinceScan(TidyItemViewModel item)
+    {
+        var info = new FileInfo(item.File.FullPath);
+        return !info.Exists || info.Length != item.File.SizeBytes || info.LastWriteTime != item.File.LastModified;
+    }
+
+    /// <summary>
+    /// 고른 파일을 보관함을 거치지 않고 바로 휴지통으로 보낸다(영구 삭제가 아니다: 휴지통에서 되돌릴 수 있다).
+    /// 휴지통에 넣을 수 없는 위치(네트워크 경로 등)는 지우지 않고 그대로 둔다.
+    /// </summary>
+    [RelayCommand]
+    private async Task DeleteCheckedAsync()
+    {
+        var picked = _all.Where(i => i.IsChecked).ToList();
+        if (picked.Count == 0 || IsBusy || _fileOp is null) return;
+        if (ConfirmDeleteAsync is null || !await ConfirmDeleteAsync(picked.Count, picked.Sum(i => i.File.SizeBytes))) return;
+
+        IsMoving = true;
+        int deleted = 0, changed = 0, failed = 0, notRecyclable = 0;
+        try
+        {
+            using var _ = await _gate.EnterAsync();
+            foreach (var item in picked)
+            {
+                if (ChangedSinceScan(item))
+                {
+                    changed++;
+                    continue;
+                }
+                try
+                {
+                    switch (await _fileOp.MoveToRecycleBinAsync(item.File.FullPath))
+                    {
+                        case RecycleOutcome.Recycled:
+                            deleted++;
+                            item.PropertyChanged -= OnItemChanged;
+                            _all.Remove(item);
+                            break;
+                        case RecycleOutcome.NotRecyclable:
+                            notRecyclable++;
+                            break;
+                        default:
+                            changed++;
+                            break;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    failed++;
+                }
+            }
+        }
+        finally
+        {
+            IsMoving = false;
+            Status = $"{deleted:N0}개를 휴지통으로 보냈습니다." +
+                     (changed > 0 ? $" {changed:N0}개는 살핀 뒤에 바뀌거나 없어져 그대로 두었습니다." : string.Empty) +
+                     (notRecyclable > 0 ? $" {notRecyclable:N0}개는 휴지통에 넣을 수 없는 위치라 그대로 두었습니다." : string.Empty) +
+                     (failed > 0 ? $" {failed:N0}개는 지우지 못했습니다." : string.Empty) +
+                     (deleted > 0 ? " 휴지통에서 되돌릴 수 있습니다." : string.Empty);
             RebuildSummary();
             RebuildVisible();
             RefreshState();

@@ -26,6 +26,21 @@ public partial class TidyView : UserControl
                 "파일 내용은 보내지 않고, agy는 파일을 고치지 못하는 모드로 돕니다. 30개씩 묶어 보내며 몇 분 걸릴 수 있습니다. " +
                 "받은 판정은 표시만 하고, 파일을 고르거나 옮기지 않습니다.",
                 "보내고 다시 판정");
+            vm.ConfirmDeleteAsync = async (count, bytes) =>
+            {
+                if (!await DialogChrome.ConfirmAsync(this,
+                        "고른 파일을 휴지통으로 보낼까요?",
+                        $"파일 {count:N0}개({FormatBytes(bytes)})를 보관함을 거치지 않고 바로 휴지통으로 보냅니다. " +
+                        "영구 삭제는 아니고 휴지통에서 되돌릴 수 있지만, 휴지통은 30일 뒤나 용량이 차면 자동으로 비워집니다. " +
+                        "살펴본 뒤에 바뀐 파일은 지우지 않습니다.",
+                        "휴지통으로 보내기"))
+                    return false;
+                // 많거나 큰 삭제는 한 번 더 확인한다.
+                return count <= 200 && bytes <= 5L * 1024 * 1024 * 1024 ||
+                       await DialogChrome.ConfirmAsync(this, "정말 지울까요?",
+                           $"{count:N0}개, {FormatBytes(bytes)}입니다. 많거나 큰 양이라 한 번 더 묻습니다. 목록에서 고른 파일이 맞는지 확인하셨나요?",
+                           "맞습니다, 보내기");
+            };
             vm.ConfirmMoveAsync = (count, bytes) => DialogChrome.ConfirmAsync(this,
                 "고른 파일을 보관함으로 옮길까요?",
                 $"파일 {count:N0}개({FormatBytes(bytes)})를 같은 드라이브의 보관함으로 옮깁니다. 지우지 않으며, " +

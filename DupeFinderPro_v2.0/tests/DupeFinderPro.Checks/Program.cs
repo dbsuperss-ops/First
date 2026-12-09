@@ -1091,6 +1091,33 @@ try
                 && kreq.RootElement.GetProperty("questions").GetProperty("verdict").GetProperty("criteria").EnumerateObject().Select(p => p.Name).Order().SequenceEqual(["delete", "keep"]));
         }
 
+        // S13-15: 고른 파일 바로 삭제(휴지통) — 확인 전에는 지우지 않고, 살핀 뒤 바뀐 파일은 건드리지 않는다
+        {
+            var ddir = Directory.CreateDirectory(Path.Combine(dir, "tidy-del", "Downloads")).FullName;
+            string Mk2(string name)
+            {
+                var p = Path.Combine(ddir, name);
+                File.WriteAllText(p, name);
+                var t = DateTime.Now.AddDays(-100);
+                File.SetLastWriteTime(p, t); File.SetLastAccessTime(p, t); File.SetCreationTime(p, t);
+                return p;
+            }
+            var gone = Mk2("a.crdownload"); var edited = Mk2("b.crdownload"); var other = Mk2("c.zip");
+            var ops = new TempDelete(dir);
+            var dvm = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(new FakeTidyJudge(), TestStaging(ops), new OperationGate(),
+                (folder, ct) => DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(folder, ct), fileOp: ops) { FolderPath = ddir };
+            await dvm.ScanCommand.ExecuteAsync(null);
+            dvm.CheckAllDeleteCommand.Execute(null);
+            await dvm.DeleteCheckedCommand.ExecuteAsync(null);
+            var untouched = File.Exists(gone) && File.Exists(edited);
+            dvm.ConfirmDeleteAsync = (_, _) => Task.FromResult(true);
+            File.AppendAllText(edited, "changed after scan");
+            await dvm.DeleteCheckedCommand.ExecuteAsync(null);
+            Check($"S13-15 direct delete needs confirmation, sends checked files to the recycle bin, and skips files changed after the scan (unconfirmed kept={untouched}, gone={!File.Exists(gone)}, edited kept={File.Exists(edited)}, other kept={File.Exists(other)}, deleted={ops.Deleted})",
+                untouched && !File.Exists(gone) && File.Exists(edited) && File.Exists(other) && ops.Deleted == 1
+                && dvm.Status.Contains("1개를 휴지통") && dvm.Status.Contains("바뀌거나"));
+        }
+
         var sdir = Directory.CreateDirectory(Path.Combine(dir, "tidy-skip")).FullName;
         Directory.CreateDirectory(Path.Combine(sdir, "repo", ".git"));
         File.WriteAllText(Path.Combine(sdir, "repo", "a.tmp"), "x");

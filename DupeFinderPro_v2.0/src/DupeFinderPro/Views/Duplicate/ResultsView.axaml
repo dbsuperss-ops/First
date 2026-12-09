@@ -88,7 +88,7 @@
         <DockPanel Grid.Column="0" Margin="40 24 40 0" x:Name="ListHost">
 
             <!-- ── 머리: 제목 · 스캔 이름 · 도구 모음 ──────────────────── -->
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="0 0 0 16">
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="0 0 0 8">
                 <StackPanel VerticalAlignment="Bottom" Margin="0 0 24 0">
                     <TextBlock Classes="page-title" Text="{Binding ResultsHeadline}" TextWrapping="Wrap"/>
                     <TextBlock Classes="muted" Text="{Binding ScanName}"/>
@@ -103,8 +103,6 @@
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <CheckBox Content="휴지통으로 보내기" IsChecked="{Binding UseRecycleBin}"
                                   ToolTip.Tip="끄면(기본) 같은 드라이브의 보관함으로 옮깁니다. 휴지통은 30일 뒤나 용량이 차면 자동으로 비워집니다"/>
-                        <TextBlock Classes="small" VerticalAlignment="Center" TextWrapping="Wrap"
-                                   Text="끄면(기본) 보관함으로 옮깁니다" MaxWidth="200"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock Classes="muted" Text="격리 폴더" VerticalAlignment="Center"/>
@@ -370,25 +368,13 @@
                 </Grid>
             </Border>
 
-            <!-- ── [필수] 경로 규칙으로 뺀 파일 ──────────────────────── -->
-            <Border Classes="panel" IsVisible="{Binding HasExcludedByRule}">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                    <controls:Icon Classes="panel-icon" Data="{StaticResource IconInfo}" Width="18" Height="18"
-                                   VerticalAlignment="Top" Margin="0 2 0 0"/>
-                    <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{StaticResource Ink2Brush}"
-                               Classes="num" Text="{Binding ExcludedByRuleSummary}"/>
-                </Grid>
-            </Border>
-
-            <!-- ── 같은 실제 파일 ─────────────────────────────────────── -->
-            <Border Classes="panel" IsVisible="{Binding HasMergedAliases}">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                    <controls:Icon Classes="panel-icon" Data="{StaticResource IconLink}" Width="18" Height="18"
-                                   VerticalAlignment="Top" Margin="0 2 0 0"/>
-                    <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{StaticResource Ink2Brush}"
-                               Text="{Binding MergedAliasSummary}"/>
-                </Grid>
-            </Border>
+            <!-- 참고 두 줄: 길게 펼치지 않고 한 줄로 줄이고, 전체 문구는 가리키면 보인다 -->
+            <TextBlock Classes="small num" TextTrimming="CharacterEllipsis" Foreground="{StaticResource MutedBrush}"
+                       IsVisible="{Binding HasExcludedByRule}"
+                       Text="{Binding ExcludedByRuleSummary}" ToolTip.Tip="{Binding ExcludedByRuleSummary}"/>
+            <TextBlock Classes="small" TextTrimming="CharacterEllipsis" Foreground="{StaticResource MutedBrush}"
+                       IsVisible="{Binding HasMergedAliases}"
+                       Text="{Binding MergedAliasSummary}" ToolTip.Tip="{Binding MergedAliasSummary}"/>
 
             <!-- ── 요약 한 줄: 제목에 이미 "N GB를 비울 수 있습니다"가 있으므로 큰 숫자 칸 대신 작은 한 줄로 ── -->
             <WrapPanel Margin="0 0 0 4" ItemSpacing="20" LineSpacing="2"
@@ -491,7 +477,7 @@
             </StackPanel>
 
             <!-- 도구 모음: 목록 바로 위 (결과가 있을 때) -->
-            <WrapPanel DockPanel.Dock="Top" ItemSpacing="8" LineSpacing="8" Margin="0 12 0 12" HorizontalAlignment="Right"
+            <WrapPanel DockPanel.Dock="Top" ItemSpacing="32" LineSpacing="12" Margin="0 12 0 12" HorizontalAlignment="Left"
                        IsEnabled="{Binding !IsApplying}">
                 <WrapPanel.IsVisible>
                     <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -500,7 +486,9 @@
                         <Binding Path="!IsFinished"/>
                     </MultiBinding>
                 </WrapPanel.IsVisible>
-                <!-- LLM 추천: 버튼 하나. 방식·키·설명은 펼침 창 안에 둔다 -->
+                <!-- ① 추천 받기 (선택): 방식·키·설명은 펼침 창 안에 둔다 -->
+                <StackPanel Spacing="4" IsVisible="{Binding HasAdvisor}">
+                <TextBlock Classes="field" Text="① 남길 파일 추천 받기 (선택)"/>
                 <Button Classes="quiet" IsVisible="{Binding HasAdvisor}"
                         ToolTip.Tip="남길 사본이 애매한 그룹에서 LLM의 추천을 받습니다">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -558,15 +546,18 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-                <Button Classes="quiet" Content="{Binding SummaryToggleText}"
-                        Command="{Binding ToggleSummaryCommand}"
-                        ToolTip.Tip="알림·요약·폴더 쌍이 있는 위쪽 영역을 접어 목록을 넓게 봅니다"/>
+                </StackPanel>
+
+                <!-- ② 파일을 고르고 처리 방식을 정한다 (아직 아무것도 처리하지 않는다) -->
+                <StackPanel Spacing="4">
+                <TextBlock Classes="field" Text="② 파일 고르고 처리 방식 정하기"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Classes="quiet" Content="전체 선택"
                         Command="{Binding CheckAllCommand}"
-                        ToolTip.Tip="모든 파일의 체크박스를 선택합니다"/>
+                        ToolTip.Tip="모든 파일의 체크박스를 선택합니다. 처리는 아래 삭제·격리·이동으로 정합니다"/>
                 <Border Classes="bulk">
                     <StackPanel Orientation="Horizontal" Spacing="2">
-                        <TextBlock Classes="small" Text="체크한 파일 일괄 설정" VerticalAlignment="Center" Margin="12 0 4 0"/>
+                        <TextBlock Classes="small" Text="체크한 파일을" VerticalAlignment="Center" Margin="12 0 4 0"/>
                         <Button Classes="quiet sm" Command="{Binding SetAllDeleteCommand}"
                                 ToolTip.Tip="체크된 파일(유지 제외)을 삭제로 설정합니다. 바로 처리하지 않습니다">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -590,19 +581,33 @@
                         </Button>
                     </StackPanel>
                 </Border>
+                </StackPanel>
+                </StackPanel>
+
+                <!-- ③ 실행: 여기서 비로소 파일이 처리된다 -->
+                <StackPanel Spacing="4">
+                <TextBlock Classes="field" Text="③ 실행 (확인 창이 뜹니다)"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Classes="danger" Command="{Binding DeleteDuplicatesCommand}"
-                        ToolTip.Tip="각 그룹에서 추천 파일만 남기고 나머지를 처리합니다. 확인 창이 뜹니다">
+                        ToolTip.Tip="각 그룹에서 추천 파일만 남기고 나머지를 한 번에 삭제합니다. 확인 창이 뜹니다">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <controls:Icon Data="{StaticResource IconTrash}"/>
-                        <TextBlock Text="중복 삭제…"/>
+                        <TextBlock Text="추천대로 중복 삭제…"/>
                     </StackPanel>
                 </Button>
-                <Button Classes="primary" Command="{Binding ApplyAllCommand}">
+                <Button Classes="primary" Command="{Binding ApplyAllCommand}"
+                        ToolTip.Tip="그룹마다 정해 둔 처리(삭제·격리·이동·유지)를 모두 실행합니다. 확인 창이 뜹니다">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <controls:Icon Data="{StaticResource IconCheck}"/>
-                        <TextBlock Text="전체 적용"/>
+                        <TextBlock Text="정한 대로 전체 적용"/>
                     </StackPanel>
                 </Button>
+                </StackPanel>
+                </StackPanel>
+
+                <Button Classes="quiet" Content="{Binding SummaryToggleText}" VerticalAlignment="Bottom"
+                        Command="{Binding ToggleSummaryCommand}"
+                        ToolTip.Tip="알림·요약·폴더 쌍이 있는 위쪽 영역을 접어 목록을 넓게 봅니다"/>
             </WrapPanel>
 
             <!-- ── 정렬 · 필터: 위쪽 스크롤 영역 밖, 목록 바로 위에 항상 보인다 ─────────── -->

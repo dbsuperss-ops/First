@@ -7,6 +7,13 @@
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationIcon>Assets\filewitch.ico</ApplicationIcon>
 
+    <!-- 실행 파일 이름은 DupeFinderPro.exe 그대로지만, 설치 프로그램의 "사용 중인 응용 프로그램" 목록 등에 보이는 이름은 Filewitch -->
+    <Product>Filewitch</Product>
+    <AssemblyTitle>Filewitch</AssemblyTitle>
+    <Description>Filewitch</Description>
+    <Company>Antigravity</Company>
+    <Version>1.2.3</Version>
+
     <!-- 단일 파일 퍼블리시 및 네이티브 라이브러리 포함 설정 -->
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>

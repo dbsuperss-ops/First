@@ -78,24 +78,18 @@
             <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Ink2Brush}" Text="{Binding Summary}"
                        IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
-            <!-- ── 도구 모음 ───────────────────────────────────── -->
+            <!-- ── 도구 모음: ① 판정 → ② 고르기 → ③ 처리 ───────────────── -->
             <Border Classes="panel" IsVisible="{Binding HasResults}">
-                <WrapPanel ItemSpacing="12" LineSpacing="12">
+                <WrapPanel ItemSpacing="40" LineSpacing="16">
                     <StackPanel Spacing="4">
-                        <TextBlock Classes="field" Text="보기"/>
-                        <ComboBox SelectedIndex="{Binding FilterIndex}" MinWidth="180">
-                            <ComboBoxItem Content="지워도 됨 + 확인 필요"/>
-                            <ComboBoxItem Content="지워도 됨"/>
-                            <ComboBoxItem Content="확인 필요"/>
-                            <ComboBoxItem Content="남김"/>
-                            <ComboBoxItem Content="모두"/>
-                        </ComboBox>
-                    </StackPanel>
-
-                    <!-- Jev 판정 -->
-                    <StackPanel Spacing="4" VerticalAlignment="Bottom">
-                        <Button Classes="secondary" IsEnabled="{Binding !IsBusy}">
-                            <TextBlock Text="Jev 판정"/>
+                        <TextBlock Classes="field" Text="① 판정 받기 (선택)"/>
+                        <Button Classes="secondary" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Left"
+                                ToolTip.Tip="Jev에게 애매한 파일을 물어 지워도 됨/남김 의견을 받습니다. 키 설정도 여기 있습니다">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Jev 판정"/>
+                                <TextBlock Classes="small" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                                           Text="{Binding JudgeButtonText}"/>
+                            </StackPanel>
                             <Button.Flyout>
                                 <Flyout Placement="BottomEdgeAlignedLeft">
                                     <StackPanel Width="380" Spacing="12" Margin="4">
@@ -121,28 +115,51 @@
                         </Button>
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-                        <Button Classes="secondary" Content="전체 선택" Command="{Binding CheckAllShownCommand}"
-                                IsEnabled="{Binding !IsBusy}"/>
-                        <Button Classes="secondary" Content="지워도 됨만 고르기" Command="{Binding CheckAllDeleteCommand}"
-                                IsEnabled="{Binding !IsBusy}"/>
-                        <Button Classes="quiet" Content="고른 것 해제" Command="{Binding UncheckAllCommand}"
-                                IsEnabled="{Binding !IsBusy}"/>
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="field" Text="② 파일 고르기"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ComboBox SelectedIndex="{Binding FilterIndex}" MinWidth="180"
+                                      ToolTip.Tip="보기를 고른 뒤 [전체 선택]을 누르면 그 보기의 파일을 모두 고릅니다">
+                                <ComboBoxItem Content="보기: 지워도 됨 + 확인 필요"/>
+                                <ComboBoxItem Content="보기: 지워도 됨"/>
+                                <ComboBoxItem Content="보기: 확인 필요"/>
+                                <ComboBoxItem Content="보기: 남김"/>
+                                <ComboBoxItem Content="보기: 모두"/>
+                            </ComboBox>
+                            <Button Classes="secondary" Content="전체 선택" Command="{Binding CheckAllShownCommand}"
+                                    IsEnabled="{Binding !IsBusy}"
+                                    ToolTip.Tip="지금 보기에 해당하는 파일을 목록에 안 보여도 모두 고릅니다(프로그램·최근 파일 제외)"/>
+                            <Button Classes="quiet" Content="해제" Command="{Binding UncheckAllCommand}"
+                                    IsEnabled="{Binding !IsBusy}"/>
+                        </StackPanel>
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom">
-                        <TextBlock Classes="num" Text="{Binding CheckedText}" VerticalAlignment="Center"
-                                   Foreground="{DynamicResource Ink2Brush}"/>
-                        <Button Classes="danger" Command="{Binding MoveCheckedCommand}" IsEnabled="{Binding CanMove}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <controls:Icon Data="{StaticResource IconArchive}" Width="14" Height="14"/>
-                                <TextBlock Text="고른 파일 보관함으로…"/>
-                            </StackPanel>
-                        </Button>
-                        <Button Classes="text" Content="보관함 열기" Command="{Binding OpenStagingCommand}"/>
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="field" Text="③ 처리"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Classes="secondary" Command="{Binding MoveCheckedCommand}" IsEnabled="{Binding CanMove}"
+                                    ToolTip.Tip="고른 파일을 보관함으로 옮깁니다. 보관함에서 되돌릴 수 있습니다">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:Icon Data="{StaticResource IconArchive}" Width="14" Height="14"/>
+                                    <TextBlock Text="보관함으로 옮기기…"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="danger" Command="{Binding DeleteCheckedCommand}" IsEnabled="{Binding CanDelete}"
+                                    ToolTip.Tip="보관함을 거치지 않고 바로 휴지통으로 보냅니다. 휴지통에서 되돌릴 수 있습니다">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:Icon Data="{StaticResource IconTrash}" Width="14" Height="14"/>
+                                    <TextBlock Text="휴지통으로 삭제…"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="text" Content="보관함 열기" Command="{Binding OpenStagingCommand}"/>
+                        </StackPanel>
                     </StackPanel>
                 </WrapPanel>
             </Border>
+
+            <!-- 지금 몇 개를 골랐는지는 처리 버튼 바로 위 줄에서 항상 보인다 -->
+            <TextBlock Classes="num" Text="{Binding CheckedText}" IsVisible="{Binding HasResults}"
+                       Foreground="{DynamicResource Ink2Brush}"/>
 
             <TextBlock Classes="help" Text="{Binding VisibleNote}"
                        IsVisible="{Binding VisibleNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
