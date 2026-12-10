@@ -31,3 +31,6 @@ __pycache__/
 **/installer/staging/
 extensions/
 TotalCode_All.txt
+
+# Ouroboros local runtime state (SQLite cache)
+.ouroboros/artifacts/
