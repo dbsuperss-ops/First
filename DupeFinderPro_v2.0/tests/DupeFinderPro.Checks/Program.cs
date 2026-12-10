@@ -1088,9 +1088,9 @@ try
             await vm4.JudgeCommand.ExecuteAsync(null);
             var cmpFile = Directory.Exists(cdir) ? Directory.GetFiles(cdir, "비교-*.csv").FirstOrDefault() : null;
             var cmp = cmpFile is null ? string.Empty : File.ReadAllText(cmpFile);
-            Check($"S13-17 Jev-sure files are also sent to agy as a comparison sample without changing the screen verdict, and a comparison file marks agree/disagree (agy sent={agy4.Sent}, agree={cmp.Split('\n').Count(l => l.StartsWith("일치"))}, disagree={cmp.Split('\n').Count(l => l.StartsWith("불일치"))}, status={vm4.Status})",
-                agy4.Sent == DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit + 1 + DupeFinderPro.ViewModels.Tidy.TidyViewModel.CompareLimit / 2
-                && cmp.Split('\n').Count(l => l.StartsWith("일치")) == 1 && cmp.Contains("불일치") && cmp.StartsWith("결과,")
+            Check($"S13-17 every Jev-answered file is also sent to agy for comparison (keep-leaning ones are not escalated) without changing the screen verdict, and a comparison file marks agree/disagree (agy sent={agy4.Sent}, agree={cmp.Split('\n').Count(l => l.StartsWith("일치"))}, disagree={cmp.Split('\n').Count(l => l.StartsWith("불일치"))}, status={vm4.Status})",
+                agy4.Sent == 603
+                && cmp.Split('\n').Count(l => l.StartsWith("일치")) == 301 && /* tool.zip + 짝수 junk 300개 */ cmp.Contains("불일치") && cmp.StartsWith("결과,")
                 && cmp.Split('\n').Any(l => l.StartsWith("일치") && l.Contains("tool.zip")) && vm4.Status.Contains("같은 답"));
 
             // S13-18: Jev가 전부 실패해도(예: 키 거부 401) 판정 목록에는 실패 사유가 남는다
@@ -1287,7 +1287,9 @@ sealed class FakeTidyJudge : DupeFinderPro.Application.ITidyJudge
         Sent += files.Count;
         IReadOnlyList<DupeFinderPro.Application.TidyJudgement> r = files.Select(f => f.FileName == "tool.zip"
             ? new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("delete", 0.95), "delete", 0.95, null)
-            : new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("keep", 0.6), "keep", 0.6, null)).ToList();
+            : f.FileName.StartsWith("junk") && int.Parse(System.IO.Path.GetFileNameWithoutExtension(f.FileName)[4..]) % 2 == 0
+                ? new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("delete", 0.6), "delete", 0.6, null)
+                : new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("keep", 0.6), "keep", 0.6, null)).ToList();
         return Task.FromResult(r);
     }
 }

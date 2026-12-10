@@ -106,7 +106,9 @@ public sealed partial class TidyViewModel : ViewModelBase
     public string EscalateButtonText => $"확신 낮은 {Math.Min(EscalateCount, EscalateLimit):N0}개 agy로 다시 판정";
 
     private static bool EscalateCandidate(TidyItemViewModel i) =>
-        i.Judged && i.JevUnsure && !i.Escalated && i.Rule.Verdict != TidyVerdict.Keep;
+        i.Judged && i.JevUnsure && !i.Escalated && i.Rule.Verdict != TidyVerdict.Keep
+        // 지울지 말지 결정이 어려운 파일만 agy에 보낸다. Jev가 "남김" 쪽으로 기운 파일은 지워지지 않으니 묻지 않는다.
+        && i.JevAnswer?.Choice == "delete";
 
     /// <summary>View가 설정한다. agy로 처음 보낼 때 동의를 묻는다(Jev와 다른 서비스다). 없으면 보내지 않는다.</summary>
     public Func<int, Task<bool>>? ConfirmEscalateAsync { get; set; }
@@ -496,27 +498,18 @@ public sealed partial class TidyViewModel : ViewModelBase
         }
     }
 
-    /// <summary>비교 표본으로 agy에 더 묻는 최대 수. 각 판정 쪽(지워도 됨·남김)에서 절반씩.</summary>
-    public const int CompareLimit = 150;
-
     private static bool CompareCandidate(TidyItemViewModel i) =>
         i.JevAnswer?.Choice is not null && i.AgyAnswer is null;
 
     public Func<int, Task<bool>>? ConfirmCompareAsync { get; set; }
 
     /// <summary>
-    /// 분석용: Jev가 확신한 파일 중 일부도 agy에 물어 두 모델의 답을 나란히 본다. 화면의 판정은 바꾸지 않는다.
-    /// "지워도 됨"과 "남김" 쪽에서 절반씩, 파일 경로로 정한 고정된 순서로 뽑는다(같은 파일들이 다시 뽑힌다).
+    /// 분석용: Jev가 답한 파일 전부를 agy에도 물어 두 모델의 답을 나란히 본다(별도 지시가 있을 때까지). 화면의 판정은 바꾸지 않는다.
     /// </summary>
     private async Task CompareAsync()
     {
         if (IsBusy || _escalate is not { IsConfigured: true } judge) return;
-        var pool = _all.Where(CompareCandidate).ToList();
-        var half = CompareLimit / 2;
-        static string Order(TidyItemViewModel i) =>
-            Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(i.File.FullPath.ToUpperInvariant())));
-        var batch = pool.Where(i => i.JevAnswer!.Choice == "delete").OrderBy(Order).Take(half)
-            .Concat(pool.Where(i => i.JevAnswer!.Choice == "keep").OrderBy(Order).Take(half)).ToList();
+        var batch = _all.Where(CompareCandidate).ToList();
         if (batch.Count == 0) return;
 
         if (!_compareConsented)

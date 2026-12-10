@@ -1,4 +1,4 @@
-# Filewitch v1.2.6
+# Filewitch v1.2.7
 
 > Windows용 중복 파일 탐지 및 정리 도구 — Avalonia UI 기반 데스크탑 앱
 >
@@ -14,6 +14,7 @@
 
 | 버전 | 날짜 | 내용 |
 |------|------|------|
+| v1.2.7 | 2026-12-10 | agy 재판정은 Jev가 삭제 쪽으로 답했지만 확신이 낮은 파일만 보냄(남김 쪽은 묻지 않음). Jev 신뢰도 시험용으로 Jev가 답한 모든 파일을 agy에도 물어 비교 파일에 남김(화면 판정은 그대로). |
 | v1.2.6 | 2026-12-10 | Jev를 TypeSafe 직접 API(api.typesafe.ai)로도 부를 수 있음. sk-or- 로 시작하는 키는 OpenRouter, 그 밖의 키는 TypeSafe 직접 주소로 보냄(TYPESAFE_API_KEY 환경변수도 인식). |
 | v1.2.5 | 2026-12-10 | 파일 분류 판정 목록을 D:\판정결과\jev, agy 폴더로 나눠 저장하고 Jev·agy 비교 파일 추가(Jev가 확신한 파일 일부도 비교용으로 agy에 물음, 화면 판정은 그대로). 스캔 결과 화면의 마녀 애니메이션 카드가 잘리던 문제 수정. |
 | v1.2.4 | 2026-12-10 | 파일 분류에서 Jev·agy 판정 목록을 CSV로 저장(%APPDATA%\DupeFinderPro\judgements), Jev 호출 실패 기록(jev-errors.log), 폴더 여러 개 한 번에 살피기(; 로 구분·끌어놓기). |
