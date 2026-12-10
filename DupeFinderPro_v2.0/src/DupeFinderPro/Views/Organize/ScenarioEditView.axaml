@@ -96,7 +96,7 @@
                             <StackPanel>
                                 <TextBlock Classes="field" Text="원본 폴더"/>
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <TextBox Classes="input" Text="{Binding SourceFolder}" Watermark="C:\Users\..."/>
+                                    <TextBox Classes="input" Text="{Binding SourceFolder}" Watermark="C:\Users\... (여러 개는 ; 로 나눕니다)"/>
                                     <Button Grid.Column="1" Classes="secondary sm" VerticalAlignment="Center"
                                             Click="BrowseSourceFolder_Click">
                                         <StackPanel Orientation="Horizontal" Spacing="6">

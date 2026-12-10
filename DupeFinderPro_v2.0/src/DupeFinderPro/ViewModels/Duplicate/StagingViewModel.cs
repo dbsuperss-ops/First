@@ -89,6 +89,45 @@ public sealed partial class StagingViewModel : ViewModelBase
             Refresh();
         }
     }
+
+    /// <summary>View가 설정한다. 전체 비우기 전에 (배치 수, 파일 수, 바이트)를 보여 주고 동의를 묻는다.</summary>
+    public Func<int, int, long, Task<bool>>? ConfirmPurgeAllAsync { get; set; }
+
+    [RelayCommand]
+    private async Task PurgeAllAsync()
+    {
+        if (IsBusy || Batches.Count == 0 || ConfirmPurgeAllAsync is null) return;
+        var targets = Batches.Select(b => b.Batch).ToList();
+        var files = targets.Sum(b => b.Files);
+        var bytes = targets.Sum(b => b.Bytes);
+        if (!await ConfirmPurgeAllAsync(targets.Count, files, bytes)) return;
+
+        IsBusy = true;
+        var done = 0;
+        var failed = 0;
+        try
+        {
+            foreach (var batch in targets)
+            {
+                try
+                {
+                    if (await _store.PurgeBatchAsync(batch.BatchId)) done++; else failed++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    failed++;
+                }
+            }
+            StatusMessage = failed == 0
+                ? $"작업 {done}건을 모두 휴지통으로 보냈습니다."
+                : $"작업 {done}건을 휴지통으로 보냈고, {failed}건은 비우지 못해 보관함에 남겼습니다.";
+        }
+        finally
+        {
+            IsBusy = false;
+            Refresh();
+        }
+    }
 }
 
 public sealed record StagedBatchItem(StagedBatch Batch, bool IsExpired)

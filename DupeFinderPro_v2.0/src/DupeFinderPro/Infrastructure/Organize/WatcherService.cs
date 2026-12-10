@@ -11,7 +11,7 @@ public sealed class WatcherService : IWatcherService
 {
     private readonly IClassifyService _classify;
     private readonly OperationGate _gate;
-    private readonly Dictionary<Guid, FileSystemWatcher> _watchers = new();
+    private readonly Dictionary<Guid, List<FileSystemWatcher>> _watchers = new();
     private readonly Lock _lock = new();
     private readonly AppendOnlyFile _journal;
     private static readonly JsonSerializerOptions JsonOpt = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -36,23 +36,32 @@ public sealed class WatcherService : IWatcherService
         lock (_lock)
         {
             if (_watchers.ContainsKey(scenario.Id)) return true;
-            if (string.IsNullOrEmpty(scenario.SourceFolder) || !Directory.Exists(scenario.SourceFolder))
+            var sources = scenario.SourceFolders.Where(Directory.Exists).ToList();
+            if (sources.Count == 0)
                 return false;
 
+            var made = new List<FileSystemWatcher>();
             try
             {
-                var watcher = new FileSystemWatcher(scenario.SourceFolder)
+                foreach (var src in sources)
                 {
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite,
-                    IncludeSubdirectories = scenario.IncludeSubfolders,
-                    EnableRaisingEvents = true
-                };
-
-                watcher.Created += (_, e) => OnCreated(e.FullPath, scenario);
-                _watchers[scenario.Id] = watcher;
+                    var watcher = new FileSystemWatcher(src)
+                    {
+                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite,
+                        IncludeSubdirectories = scenario.IncludeSubfolders,
+                        EnableRaisingEvents = true
+                    };
+                    watcher.Created += (_, e) => OnCreated(e.FullPath, scenario);
+                    made.Add(watcher);
+                }
+                _watchers[scenario.Id] = made;
                 return true;
             }
-            catch { return false; }
+            catch
+            {
+                foreach (var w in made) w.Dispose();
+                return false;
+            }
         }
     }
 
@@ -60,9 +69,12 @@ public sealed class WatcherService : IWatcherService
     {
         lock (_lock)
         {
-            if (!_watchers.TryGetValue(scenarioId, out var watcher)) return;
-            watcher.EnableRaisingEvents = false;
-            watcher.Dispose();
+            if (!_watchers.TryGetValue(scenarioId, out var list)) return;
+            foreach (var watcher in list)
+            {
+                watcher.EnableRaisingEvents = false;
+                watcher.Dispose();
+            }
             _watchers.Remove(scenarioId);
         }
     }
@@ -71,11 +83,12 @@ public sealed class WatcherService : IWatcherService
     {
         lock (_lock)
         {
-            foreach (var (_, watcher) in _watchers)
-            {
-                watcher.EnableRaisingEvents = false;
-                watcher.Dispose();
-            }
+            foreach (var (_, list) in _watchers)
+                foreach (var watcher in list)
+                {
+                    watcher.EnableRaisingEvents = false;
+                    watcher.Dispose();
+                }
             _watchers.Clear();
         }
     }

@@ -195,7 +195,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             HasValidationError = true;
             return false;
         }
-        if (string.Equals(SourceFolder.Trim(), TargetFolder.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (Scenario.SplitSources(SourceFolder).Any(src => string.Equals(src, TargetFolder.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
             ValidationError    = "원본 폴더와 대상 폴더가 같을 수 없습니다.";
             HasValidationError = true;

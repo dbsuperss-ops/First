@@ -15,4 +15,12 @@ public sealed record Scenario(
     bool IsScheduled,
     string ScheduleTime,
     IReadOnlyList<string> ScheduleDays,
-    bool AllowAutoRun = false);
+    bool AllowAutoRun = false)
+{
+    /// <summary>원본 폴더는 한 칸에 ';'로 여러 개를 적을 수 있다(예: 다운로드; 바탕화면). 이 목록은 그것을 나눈 것이다.</summary>
+    public IReadOnlyList<string> SourceFolders => SplitSources(SourceFolder);
+
+    public static IReadOnlyList<string> SplitSources(string? text) =>
+        (text ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+}

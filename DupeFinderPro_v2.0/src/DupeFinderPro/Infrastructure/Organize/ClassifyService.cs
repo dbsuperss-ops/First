@@ -96,7 +96,8 @@ public sealed class ClassifyService : IClassifyService
     private IReadOnlyList<ClassifyResult> Preview(Scenario scenario, CancellationToken ct)
     {
         var results = new List<ClassifyResult>();
-        if (string.IsNullOrEmpty(scenario.SourceFolder) || !Directory.Exists(scenario.SourceFolder))
+        var sources = scenario.SourceFolders.Where(Directory.Exists).ToList();
+        if (sources.Count == 0)
             return results;
 
         // 정션·심볼릭 링크는 따라가지 않는다. 숨김·시스템 항목은 시나리오 설정을 따른다.
@@ -108,7 +109,11 @@ public sealed class ClassifyService : IClassifyService
                                (scenario.ExcludeSystemFiles ? FileAttributes.Hidden | FileAttributes.System : 0)
         };
 
-        var files = Directory.GetFiles(scenario.SourceFolder, "*", enumOpt);
+        // 원본 폴더가 여럿이면 차례로 훑는다. 폴더가 겹쳐도 같은 파일은 한 번만 센다.
+        var files = sources
+            .SelectMany(src => Directory.GetFiles(src, "*", enumOpt))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         var policy = Policy(scenario);
 
         // 같은 일괄 안에서 두 파일이 같은 대상으로 가면, 덮어쓰기 모드여도 두 번째부터 이름을 바꾼다.
@@ -286,7 +291,7 @@ public sealed class ClassifyService : IClassifyService
             return "목적지가 올바르지 않음";
         if (policy.ClassifyFolder(folder) is { Class: PathClass.Excluded } v)
             return $"목적지가 {v.Reason} 안이라 옮기지 않음";
-        if (PathPolicy.IsUnder(folder, scenario.SourceFolder) && !PathPolicy.IsUnder(folder, scenario.TargetFolder))
+        if (scenario.SourceFolders.Any(src => PathPolicy.IsUnder(folder, src)) && !PathPolicy.IsUnder(folder, scenario.TargetFolder))
             return "목적지가 원본 폴더 안이라 옮기지 않음";
         return null;
     }

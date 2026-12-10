@@ -67,6 +67,15 @@
             <TextBlock Classes="status" Text="{Binding StatusMessage}"
                        IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
+            <!-- ── 한 번에 비우기 ───────────────────────────── -->
+            <Button Classes="danger sm" HorizontalAlignment="Left" IsVisible="{Binding !IsEmpty}"
+                    IsEnabled="{Binding !IsBusy}" Command="{Binding PurgeAllCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:Icon Data="{StaticResource IconTrash}" Width="14" Height="14"/>
+                    <TextBlock Text="전체 휴지통으로 비우기…"/>
+                </StackPanel>
+            </Button>
+
             <!-- ── 표 ──────────────────────────────────────── -->
             <StackPanel Grid.IsSharedSizeScope="True" IsVisible="{Binding !IsEmpty}"
                         Classes.locked="{Binding IsBusy}">
