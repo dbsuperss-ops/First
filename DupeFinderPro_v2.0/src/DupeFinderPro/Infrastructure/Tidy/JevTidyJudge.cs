@@ -113,10 +113,12 @@ public sealed class JevTidyJudge : ITidyJudge
             }
             catch (HttpRequestException ex)
             {
+                LogError($"연결 실패: {ex.Message}", null);
                 return Failed($"Jev에 연결하지 못했습니다: {ex.Message}");
             }
             catch (TaskCanceledException) when (!ct.IsCancellationRequested)
             {
+                LogError("시간 초과(30초)", null);
                 return Failed("Jev가 제때 답하지 않았습니다.");
             }
 
@@ -125,8 +127,10 @@ public sealed class JevTidyJudge : ITidyJudge
                 switch (resp.StatusCode)
                 {
                     case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
+                        LogError($"HTTP {(int)resp.StatusCode} 키 거부", null);
                         throw new JevFatalException("OpenRouter 키가 맞지 않습니다.");
                     case HttpStatusCode.PaymentRequired:
+                        LogError("HTTP 402 잔액 부족", null);
                         throw new JevFatalException("OpenRouter 잔액이 부족합니다.");
                     case HttpStatusCode.TooManyRequests when attempt < 3:
                         await Task.Delay(TimeSpan.FromSeconds(2 << attempt), ct).ConfigureAwait(false);
@@ -134,8 +138,13 @@ public sealed class JevTidyJudge : ITidyJudge
                 }
                 var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode)
+                {
+                    LogError($"HTTP {(int)resp.StatusCode}", text);
                     return Failed($"Jev 응답 오류 (HTTP {(int)resp.StatusCode})");
-                return Parse(text);
+                }
+                var judged = Parse(text);
+                if (judged.Verdict is null) LogError(judged.Error ?? "답을 읽지 못함", text);
+                return judged;
             }
         }
     }
@@ -254,6 +263,30 @@ public sealed class JevTidyJudge : ITidyJudge
         {
             // 객체가 아닌 요소(null·배열)에 TryGetProperty, 문자열이 아닌 값에 GetString 하면 InvalidOperationException이다.
             return Failed("Jev 답을 읽지 못했습니다.");
+        }
+    }
+
+    private static readonly object LogLock = new();
+
+    /// <summary>
+    /// Jev 호출이 실패하거나 답을 읽지 못한 일을 %APPDATA%\DupeFinderPro\jev-errors.log에 한 줄 남긴다(원인을 나중에 보려는 것).
+    /// 키·요청 본문(파일 경로)은 남기지 않고, 응답은 앞 300자만 남긴다. 1MB를 넘으면 새로 시작한다. 쓰기 실패는 무시한다.
+    /// </summary>
+    private static void LogError(string what, string? response)
+    {
+        try
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro", "jev-errors.log");
+            var snippet = response is null ? string.Empty : " | 응답: " + response.Replace('\r', ' ').Replace('\n', ' ')[..Math.Min(300, response.Length)];
+            lock (LogLock)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if (File.Exists(path) && new FileInfo(path).Length > 1_000_000) File.Delete(path);
+                File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {what}{snippet}{Environment.NewLine}");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 

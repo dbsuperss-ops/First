@@ -1002,7 +1002,7 @@ try
         var judge = new FakeTidyJudge();
         var tops = new TempDelete(dir);
         var tvm = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(judge, TestStaging(tops), new OperationGate(),
-            (folder, ct) => DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(folder, ct)) { FolderPath = tdir };
+            (folder, ct) => DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(folder, ct), reportDir: Path.Combine(dir, "reports")) { FolderPath = tdir };
         await tvm.ScanCommand.ExecuteAsync(null);
         string VerdictOf(string p) => tvm.Visible.FirstOrDefault(i => i.File.FullPath == p)?.Verdict.ToString() ?? "hidden";
         Check($"S13-5 after a scan nothing is checked and leftovers are deletable (partial={VerdictOf(partial)}, zip={VerdictOf(zip)}, fresh={VerdictOf(fresh)})",
@@ -1042,7 +1042,7 @@ try
             for (var n = 0; n < 600; n++) tfiles.Add(Mk9($"junk{n}.tmp", o2.AddDays(-n % 5)));
             var jev = new FakeTidyJudge();
             var agy = new FakeEscalateJudge();
-            var vm2 = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(jev, TestStaging(new TempDelete(dir)), new OperationGate(), escalate: agy);
+            var vm2 = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(jev, TestStaging(new TempDelete(dir)), new OperationGate(), escalate: agy, reportDir: Path.Combine(dir, "reports2"));
             vm2.Load(new DupeFinderPro.Infrastructure.Tidy.TidyScanResult(tfiles, 0, false), t2);
             vm2.ConfirmSendAsync = _ => Task.FromResult(true);
             var judgeable = vm2.JudgeableCount;
@@ -1058,6 +1058,18 @@ try
             await vm2.EscalateCommand.ExecuteAsync(null);
             Check($"S13-10 files Jev was unsure about go to agy only after consent, rule-kept files stay out, capped at {DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit} (calls={declined}->{declinedCalls}->{agy.Calls}, sent={agy.Sent})",
                 declined == 0 && declinedCalls == 0 && agy.Calls == 1 && agy.Sent == DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit);
+
+            // S13-16: 판정 목록(CSV) — Jev에 보낸 파일과 Jev·agy 답, 최종 판정이 파일로 남는다
+            var csvPath = vm2.ReportPath;
+            var csv = csvPath.Length > 0 && File.Exists(csvPath) ? File.ReadAllText(csvPath) : string.Empty;
+            var csvLines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            var toolLine = csvLines.FirstOrDefault(l => l.Contains("tool.zip")) ?? string.Empty;
+            var junkLine = csvLines.FirstOrDefault(l => l.Contains("junk1.tmp")) ?? string.Empty;
+            Check($"S13-16 the judgement list is saved as CSV: Jev's answer, agy's answer and the final verdict per file, only for files that were sent (rows={csvLines.Length - 1}, tool={toolLine.Trim()})",
+                vm2.HasReport && csv.StartsWith("경로,") && File.ReadAllBytes(csvPath).Take(3).SequenceEqual(new byte[] { 0xEF, 0xBB, 0xBF }) && csvLines.Length - 1 == 603
+                && toolLine.Contains("지워도 됨,95,충분") && toolLine.Contains(",아니오,")
+                && junkLine.Contains("남김,60,낮음(확인 필요)") && junkLine.Contains(",예,")
+                && !csv.Contains("setup.exe") && !csv.Contains("today.pdf") && !csv.Contains("movie.crdownload"));
 
             vm2.FilterIndex = 0;
             vm2.CheckAllShownCommand.Execute(null);
@@ -1105,7 +1117,7 @@ try
             var gone = Mk2("a.crdownload"); var edited = Mk2("b.crdownload"); var other = Mk2("c.zip");
             var ops = new TempDelete(dir);
             var dvm = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(new FakeTidyJudge(), TestStaging(ops), new OperationGate(),
-                (folder, ct) => DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(folder, ct), fileOp: ops) { FolderPath = ddir };
+                (folder, ct) => DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(folder, ct), fileOp: ops, reportDir: Path.Combine(dir, "reports3")) { FolderPath = ddir };
             await dvm.ScanCommand.ExecuteAsync(null);
             dvm.CheckAllDeleteCommand.Execute(null);
             await dvm.DeleteCheckedCommand.ExecuteAsync(null);

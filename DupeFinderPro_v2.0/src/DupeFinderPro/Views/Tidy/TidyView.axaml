@@ -54,7 +54,7 @@
 
             <!-- ── 폴더 고르기 ─────────────────────────────────── -->
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding !IsBusy}">
-                <TextBox Classes="input" Text="{Binding FolderPath}" Watermark="살펴볼 폴더 (예: C:\Users\이름\Downloads)"/>
+                <TextBox Classes="input" Text="{Binding FolderPath}" Watermark="살펴볼 폴더 (예: C:\Users\이름\Downloads) · 여러 개는 ; 로 나누거나 폴더를 끌어다 놓으세요"/>
                 <Button Grid.Column="1" Classes="secondary" Content="폴더 고르기…" Click="BrowseFolder_Click"/>
                 <Button Grid.Column="2" Classes="primary" Command="{Binding ScanCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
@@ -75,6 +75,8 @@
             </StackPanel>
             <TextBlock Classes="status" Text="{Binding Status}"
                        IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+            <Button Classes="text" Content="판정 목록(CSV) 위치 열기" HorizontalAlignment="Left"
+                    Command="{Binding OpenReportCommand}" IsVisible="{Binding HasReport}"/>
             <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Ink2Brush}" Text="{Binding Summary}"
                        IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 

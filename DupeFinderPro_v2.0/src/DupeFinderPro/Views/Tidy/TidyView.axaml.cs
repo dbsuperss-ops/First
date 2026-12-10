@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using DupeFinderPro.ViewModels.Tidy;
@@ -10,6 +11,9 @@ public partial class TidyView : UserControl
     public TidyView()
     {
         InitializeComponent();
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnFolderDragOver);
+        AddHandler(DragDrop.DropEvent, OnFolderDrop);
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not TidyViewModel vm) return;
@@ -53,9 +57,25 @@ public partial class TidyView : UserControl
     {
         if (TopLevel.GetTopLevel(this) is not { } top || DataContext is not TidyViewModel vm) return;
         var folders = await top.StorageProvider.OpenFolderPickerAsync(
-            new FolderPickerOpenOptions { Title = "살펴볼 폴더", AllowMultiple = false });
-        if (folders is [var f, ..] && f.TryGetLocalPath() is { } path)
-            vm.FolderPath = path;
+            new FolderPickerOpenOptions { Title = "살펴볼 폴더 (여러 개 선택 가능)", AllowMultiple = true });
+        var paths = folders.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        if (paths.Count > 0)
+            vm.FolderPath = string.Join("; ", paths);
+    }
+
+    private static void OnFolderDragOver(object? sender, DragEventArgs e) =>
+        e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
+
+    /// <summary>폴더를 끌어다 놓으면 칸에 더한다. 폴더가 아닌 파일은 무시한다.</summary>
+    private void OnFolderDrop(object? sender, DragEventArgs e)
+    {
+        if (DataContext is not TidyViewModel vm || e.Data.GetFiles() is not { } items) return;
+        var dropped = items.OfType<IStorageFolder>().Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        if (dropped.Count == 0) return;
+        var all = TidyViewModel.SplitFolders(vm.FolderPath).ToList();
+        foreach (var d in dropped)
+            if (!all.Contains(d, StringComparer.OrdinalIgnoreCase)) all.Add(d);
+        vm.FolderPath = string.Join("; ", all);
     }
 
     private static string FormatBytes(long bytes)

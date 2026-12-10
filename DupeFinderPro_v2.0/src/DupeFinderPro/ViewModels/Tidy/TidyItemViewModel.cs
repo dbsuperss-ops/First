@@ -25,6 +25,12 @@ public sealed partial class TidyItemViewModel : ObservableObject
     /// <summary>agy에 이미 물었는지(성공한 경우만).</summary>
     public bool Escalated { get; private set; }
 
+    /// <summary>Jev가 준 답(실패 포함). 물은 적이 없으면 null.</summary>
+    public TidyJudgement? JevAnswer { get; private set; }
+
+    /// <summary>agy가 준 답(실패 포함). 물은 적이 없으면 null.</summary>
+    public TidyJudgement? AgyAnswer { get; private set; }
+
     /// <summary>Jev에 보낼 수 있는지: 보호 파일과 규칙이 이미 지워도 된다고 한 파일은 보내지 않는다.</summary>
     public bool IsJudgeable => !Rule.Protected && !(Rule.ByRule && Rule.Verdict == TidyVerdict.Delete) && !Judged;
 
@@ -70,6 +76,8 @@ public sealed partial class TidyItemViewModel : ObservableObject
     /// </summary>
     public void ApplyJudgement(TidyJudgement j, string who = "Jev")
     {
+        // 판정 목록(CSV)용으로 Jev와 agy의 답을 따로 남긴다. 나중 답이 앞의 답을 덮어쓰지 않는다.
+        if (who == "Jev") JevAnswer = j; else AgyAnswer = j;
         if (j.Verdict is not { } v)
         {
             Source = $"{who} 실패";

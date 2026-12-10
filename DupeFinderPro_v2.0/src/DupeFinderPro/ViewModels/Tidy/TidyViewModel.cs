@@ -24,6 +24,8 @@ public sealed partial class TidyViewModel : ViewModelBase
     private readonly IStagingStore _staging;
     private readonly IFileOperationService? _fileOp;
     private readonly OperationGate _gate;
+    private readonly string _reportDir;
+    private string? _reportPath;
     private readonly Func<string, CancellationToken, TidyScanResult> _scan;
     private readonly List<TidyItemViewModel> _all = [];
     private CancellationTokenSource? _cts;
@@ -49,8 +51,9 @@ public sealed partial class TidyViewModel : ViewModelBase
 
     public TidyViewModel(ITidyJudge judge, IStagingStore staging, OperationGate gate,
         Func<string, CancellationToken, TidyScanResult>? scan = null, ITidyJudge? escalate = null,
-        IFileOperationService? fileOp = null)
+        IFileOperationService? fileOp = null, string? reportDir = null)
     {
+        _reportDir = reportDir ?? TidyJudgementReport.DefaultDirectory;
         _fileOp = fileOp;
         _judge = judge;
         _escalate = escalate;
@@ -146,14 +149,52 @@ public sealed partial class TidyViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanDelete));
     }
 
+    /// <summary>폴더 칸의 글자를 폴더 목록으로 나눈다. 칸 전체가 하나의 폴더 이름이면 그대로 하나로 본다. 여러 폴더는 ';'로 구분한다.</summary>
+    public static IReadOnlyList<string> SplitFolders(string text)
+    {
+        var whole = text.Trim();
+        if (whole.Length == 0) return [];
+        if (Directory.Exists(whole)) return [whole];
+        return whole.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>폴더 하나씩 훑어 합친다. 다른 폴더 안에 든 폴더는 건너뛰고, 같은 파일은 한 번만 센다.</summary>
+    private TidyScanResult ScanAll(IReadOnlyList<string> folders, CancellationToken ct)
+    {
+        if (folders.Count == 1) return _scan(folders[0], ct);
+
+        static string Norm(string p) => Path.GetFullPath(p).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var roots = folders.Select(Norm).ToList();
+        roots = roots.Where(r => !roots.Any(o => o != r &&
+            r.StartsWith(o + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new List<TidyFile>();
+        var excluded = 0;
+        var truncated = false;
+        foreach (var root in roots)
+        {
+            ct.ThrowIfCancellationRequested();
+            var r = _scan(root, ct);
+            excluded += r.ExcludedFolders;
+            truncated |= r.Truncated;
+            foreach (var f in r.Files)
+                if (seen.Add(f.FullPath)) files.Add(f);
+        }
+        return new TidyScanResult(files, excluded, truncated);
+    }
+
     [RelayCommand]
     private async Task ScanAsync()
     {
-        var folder = FolderPath.Trim();
         if (IsBusy) return;
-        if (folder.Length == 0 || !Directory.Exists(folder))
+        var folders = SplitFolders(FolderPath);
+        if (folders.Count == 0 || folders.Any(f => !Directory.Exists(f)))
         {
-            Status = "살펴볼 폴더를 먼저 고르세요.";
+            Status = folders.Count == 0
+                ? "살펴볼 폴더를 먼저 고르세요."
+                : $"없는 폴더가 있습니다: {folders.First(f => !Directory.Exists(f))}";
             return;
         }
 
@@ -163,7 +204,7 @@ public sealed partial class TidyViewModel : ViewModelBase
         try
         {
             var ct = _cts.Token;
-            var result = await Task.Run(() => _scan(folder, ct), ct);
+            var result = await Task.Run(() => ScanAll(folders, ct), ct);
             var now = DateTime.Now;
             Load(result, now);
             Status = result.Truncated
@@ -192,6 +233,8 @@ public sealed partial class TidyViewModel : ViewModelBase
         foreach (var item in _all)
             item.PropertyChanged -= OnItemChanged;
         _all.Clear();
+        _reportPath = null;
+        OnPropertyChanged(nameof(HasReport));
         foreach (var f in result.Files)
         {
             var item = new TidyItemViewModel(f, TidyRules.Judge(f, now));
@@ -348,6 +391,7 @@ public sealed partial class TidyViewModel : ViewModelBase
             RebuildSummary();
             RebuildVisible();
             RefreshState();
+            SaveReport();
         }
 
         // Jev가 확신하지 못한 파일은 한 단계 위 모델에 이어서 묻는다. 동의하지 않으면 버튼으로 나중에 할 수 있다.
@@ -398,6 +442,43 @@ public sealed partial class TidyViewModel : ViewModelBase
             RebuildSummary();
             RebuildVisible();
             RefreshState();
+            SaveReport();
+        }
+    }
+
+    /// <summary>판정 목록 파일의 경로. 아직 판정을 받지 않았으면 비어 있다.</summary>
+    public string ReportPath => _reportPath ?? string.Empty;
+    public bool HasReport => _reportPath is not null;
+
+    /// <summary>Jev·agy 판정을 CSV로 남긴다. 한 번 스캔하는 동안은 같은 파일에 덮어쓴다. 저장이 안 돼도 판정 흐름은 막지 않는다.</summary>
+    private void SaveReport()
+    {
+        try
+        {
+            _reportPath ??= Path.Combine(_reportDir, $"tidy-judgements-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
+            if (TidyJudgementReport.Save(_all, _reportPath) is null) { _reportPath = null; return; }
+            Status = (Status + $" 판정 목록을 저장했습니다: {_reportPath}").Trim();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = (Status + $" 판정 목록은 저장하지 못했습니다: {ex.Message}").Trim();
+        }
+        OnPropertyChanged(nameof(ReportPath));
+        OnPropertyChanged(nameof(HasReport));
+    }
+
+    /// <summary>판정 목록 파일을 탐색기에서 보여 준다.</summary>
+    [RelayCommand]
+    private void OpenReport()
+    {
+        if (_reportPath is null || !File.Exists(_reportPath)) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{_reportPath}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Status = $"탐색기를 열지 못했습니다: {ex.Message}";
         }
     }
 
