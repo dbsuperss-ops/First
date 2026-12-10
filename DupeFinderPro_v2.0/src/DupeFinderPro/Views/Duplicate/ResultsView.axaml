@@ -532,7 +532,7 @@
                                     <TextBlock Classes="field" Text="추천 방식"/>
                                     <RadioButton GroupName="advisor" IsChecked="{Binding UseJev}">
                                         <StackPanel Spacing="2">
-                                            <TextBlock Text="Jev (OpenRouter 키)"/>
+                                            <TextBlock Text="Jev (TypeSafe/OpenRouter 키)"/>
                                             <TextBlock Classes="small" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
                                                        Text="TypeSafe의 판단 전용 모델이 사본마다 남길 확률을 냅니다. 85% 미만이면 agy가 있을 때 agy로 다시 묻습니다. 파일 분류 화면과 같은 키를 씁니다."/>
                                         </StackPanel>

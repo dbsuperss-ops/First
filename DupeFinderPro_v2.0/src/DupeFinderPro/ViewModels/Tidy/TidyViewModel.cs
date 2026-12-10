@@ -326,7 +326,7 @@ public sealed partial class TidyViewModel : ViewModelBase
         {
             _judge.SaveKey(JevKeyInput);
             JevKeyInput = string.Empty;
-            Status = "OpenRouter 키를 저장했습니다.";
+            Status = "Jev 키를 저장했습니다.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {

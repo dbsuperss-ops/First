@@ -19,9 +19,9 @@ public partial class TidyView : UserControl
             if (DataContext is not TidyViewModel vm) return;
             vm.ConfirmSendAsync = count => DialogChrome.ConfirmAsync(this,
                 "파일 경로를 Jev로 보낼까요?",
-                $"파일 {count:N0}개의 경로, 이름, 크기, 날짜를 OpenRouter를 거쳐 TypeSafe의 Jev로 보냅니다. " +
+                $"파일 {count:N0}개의 경로, 이름, 크기, 날짜를 TypeSafe의 Jev로 보냅니다. " +
                 "프로그램 파일과 최근 30일 안에 쓴 파일은 보내지 않습니다. 파일 내용은 보내지 않습니다. " +
-                "사용료는 저장한 OpenRouter 계정에 청구되고, 많으면 오래 걸립니다(처리 중에 취소할 수 있습니다). " +
+                "사용료는 저장한 키의 계정에 청구되고, 많으면 오래 걸립니다(처리 중에 취소할 수 있습니다). " +
                 "받은 판정은 표시만 하고, 파일을 고르거나 옮기지 않습니다.",
                 "보내고 판정 받기");
             vm.ConfirmEscalateAsync = count => DialogChrome.ConfirmAsync(this,

@@ -10,15 +10,21 @@ using DupeFinderPro.Infrastructure.Storage;
 namespace DupeFinderPro.Infrastructure.Tidy;
 
 /// <summary>
-/// TypeSafe의 판단 전용 모델 Jev를 OpenRouter Decisions API로 부른다. 글을 쓰지 않고, 정해 둔 답
+/// TypeSafe의 판단 전용 모델 Jev를 Decisions API(TypeSafe 직접 또는 OpenRouter)로 부른다. 글을 쓰지 않고, 정해 둔 답
 /// (delete / keep) 중 하나와 확률을 돌려준다. 파일마다 한 번씩, 경로·이름·크기·날짜만 보낸다(내용은 보내지 않는다).
 /// 확률이 <see cref="TidyRules.JevThreshold"/>보다 낮으면 "확인 필요"로 둔다.
-/// 키는 %APPDATA%\DupeFinderPro\jev-key.bin 에 DPAPI(현재 사용자)로 암호화해 둔다. 없으면 OPENROUTER_API_KEY를 쓴다.
+/// 키는 %APPDATA%\DupeFinderPro\jev-key.bin 에 DPAPI(현재 사용자)로 암호화해 둔다. 없으면 TYPESAFE_API_KEY, OPENROUTER_API_KEY 순으로 쓴다.
 /// </summary>
 public sealed class JevTidyJudge : ITidyJudge
 {
-    private const string Endpoint = "https://openrouter.ai/api/alpha/decisions";
+    // 키 모양으로 길을 고른다. OpenRouter 키(sk-or-…)는 OpenRouter로, 그 밖의 키는 TypeSafe 직접 API로 보낸다.
+    // 요청·응답 형식은 둘이 같고 주소와 모델 이름만 다르다.
+    private const string OpenRouterEndpoint = "https://openrouter.ai/api/alpha/decisions";
+    private const string DirectEndpoint = "https://api.typesafe.ai/v1/systemone";
     private const string Model = "typesafe/jev-1.13";
+    private const string DirectModel = "jev-latest";
+
+    internal static bool IsOpenRouterKey(string key) => key.StartsWith("sk-or-", StringComparison.Ordinal);
     /// <summary>동시에 보내는 요청 수. Jev 한도(분당 1,200건) 안에 머문다.</summary>
     private const int Parallel = 4;
 
@@ -30,7 +36,7 @@ public sealed class JevTidyJudge : ITidyJudge
 
     public JevTidyJudge() => _key = LoadKey();
 
-    private string? Key => !string.IsNullOrWhiteSpace(_key) ? _key : Environment.GetEnvironmentVariable("OPENROUTER_API_KEY");
+    private string? Key => !string.IsNullOrWhiteSpace(_key) ? _key : Environment.GetEnvironmentVariable("TYPESAFE_API_KEY") ?? Environment.GetEnvironmentVariable("OPENROUTER_API_KEY");
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Key);
 
@@ -54,7 +60,7 @@ public sealed class JevTidyJudge : ITidyJudge
     {
         var key = Key;
         if (string.IsNullOrWhiteSpace(key))
-            return bodies.Select(_ => Failed("OpenRouter 키가 없습니다.")).ToList();
+            return bodies.Select(_ => Failed("Jev 키가 없습니다.")).ToList();
 
         var results = new TidyJudgement?[bodies.Count];
         var done = 0;
@@ -99,9 +105,11 @@ public sealed class JevTidyJudge : ITidyJudge
     {
         for (var attempt = 0; ; attempt++)
         {
-            using var req = new HttpRequestMessage(HttpMethod.Post, Endpoint)
+            var viaOpenRouter = IsOpenRouterKey(key);
+            using var req = new HttpRequestMessage(HttpMethod.Post, viaOpenRouter ? OpenRouterEndpoint : DirectEndpoint)
             {
-                Content = new StringContent(body, Encoding.UTF8, "application/json")
+                Content = new StringContent(viaOpenRouter ? body : body.Replace($"\"model\":\"{Model}\"", $"\"model\":\"{DirectModel}\""),
+                    Encoding.UTF8, "application/json")
             };
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             req.Headers.Add("X-Title", "Filewitch");
@@ -128,10 +136,10 @@ public sealed class JevTidyJudge : ITidyJudge
                 {
                     case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
                         LogError($"HTTP {(int)resp.StatusCode} 키 거부", null);
-                        throw new JevFatalException("OpenRouter 키가 맞지 않습니다.");
+                        throw new JevFatalException("Jev 키가 맞지 않습니다.");
                     case HttpStatusCode.PaymentRequired:
                         LogError("HTTP 402 잔액 부족", null);
-                        throw new JevFatalException("OpenRouter 잔액이 부족합니다.");
+                        throw new JevFatalException("Jev 잔액이 부족합니다.");
                     case HttpStatusCode.TooManyRequests when attempt < 3:
                         await Task.Delay(TimeSpan.FromSeconds(2 << attempt), ct).ConfigureAwait(false);
                         continue;

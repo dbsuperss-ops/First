@@ -1093,6 +1093,16 @@ try
                 && cmp.Split('\n').Count(l => l.StartsWith("일치")) == 1 && cmp.Contains("불일치") && cmp.StartsWith("결과,")
                 && cmp.Split('\n').Any(l => l.StartsWith("일치") && l.Contains("tool.zip")) && vm4.Status.Contains("같은 답"));
 
+            // S13-18: Jev가 전부 실패해도(예: 키 거부 401) 판정 목록에는 실패 사유가 남는다
+            var fdir = Path.Combine(dir, "reports5");
+            var vm5 = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(new FailTidyJudge(), TestStaging(new TempDelete(dir)), new OperationGate(), escalate: new FakeEscalateJudge(), reportDir: fdir);
+            vm5.Load(new DupeFinderPro.Infrastructure.Tidy.TidyScanResult(tfiles, 0, false), t2);
+            vm5.ConfirmSendAsync = _ => Task.FromResult(true);
+            await vm5.JudgeCommand.ExecuteAsync(null);
+            var failCsv = Directory.Exists(Path.Combine(fdir, "jev")) ? Directory.GetFiles(Path.Combine(fdir, "jev"), "*.csv").FirstOrDefault() : null;
+            Check($"S13-18 when Jev fails for every file the list is still saved with the failure reason (file={failCsv is not null}, status={vm5.Status})",
+                failCsv is not null && File.ReadAllText(failCsv).Contains("Jev 키가 맞지 않습니다."));
+
             vm2.FilterIndex = 0;
             vm2.CheckAllShownCommand.Execute(null);
             Check($"S13-11 select-all picks every file of the filter, not only the visible ones, and says how many are out of sight ({vm2.CheckedCount}/{vm2.Visible.Count}: {vm2.CheckedText})",
@@ -1278,6 +1288,19 @@ sealed class FakeTidyJudge : DupeFinderPro.Application.ITidyJudge
         IReadOnlyList<DupeFinderPro.Application.TidyJudgement> r = files.Select(f => f.FileName == "tool.zip"
             ? new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("delete", 0.95), "delete", 0.95, null)
             : new DupeFinderPro.Application.TidyJudgement(DupeFinderPro.Application.TidyRules.FromJev("keep", 0.6), "keep", 0.6, null)).ToList();
+        return Task.FromResult(r);
+    }
+}
+
+/// <summary>실패만 돌려주는 Jev 대역(키 거부).</summary>
+sealed class FailTidyJudge : DupeFinderPro.Application.ITidyJudge
+{
+    public bool IsConfigured => true;
+    public void SaveKey(string key) { }
+    public Task<IReadOnlyList<DupeFinderPro.Application.TidyJudgement>> JudgeAsync(
+        IReadOnlyList<DupeFinderPro.Application.TidyFile> files, IProgress<int>? progress, CancellationToken ct)
+    {
+        IReadOnlyList<DupeFinderPro.Application.TidyJudgement> r = files.Select(_ => new DupeFinderPro.Application.TidyJudgement(null, null, 0, "Jev 키가 맞지 않습니다.")).ToList();
         return Task.FromResult(r);
     }
 }

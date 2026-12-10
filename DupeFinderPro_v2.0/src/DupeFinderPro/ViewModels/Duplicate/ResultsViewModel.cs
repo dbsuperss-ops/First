@@ -427,7 +427,7 @@ public sealed partial class ResultsViewModel : ViewModelBase
     public bool CanClearApiKey => _advisor is not null && !UseAgy && _advisor.ApiKeyReady;
     /// <summary>도구 모음 버튼 옆의 짧은 상태: "agy" / "API" / "설정 필요".</summary>
     public string AdvisorStatus => !AdvisorReady ? "설정 필요" : UseAgy ? "agy CLI" : UseJev ? "Jev" : "Anthropic API";
-    public string AdvisorKeyWatermark => UseJev ? "OpenRouter 키 sk-or-…" : "sk-ant-…";
+    public string AdvisorKeyWatermark => UseJev ? "Jev 키 (TypeSafe 또는 sk-or-…)" : "sk-ant-…";
 
     private void RefreshAdvisorState()
     {
