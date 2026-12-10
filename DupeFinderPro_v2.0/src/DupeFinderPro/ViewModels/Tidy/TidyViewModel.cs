@@ -25,7 +25,9 @@ public sealed partial class TidyViewModel : ViewModelBase
     private readonly IFileOperationService? _fileOp;
     private readonly OperationGate _gate;
     private readonly string _reportDir;
-    private string? _reportPath;
+    private string? _reportStamp;
+    private string? _reportFile;
+    private bool _compareConsented;
     private readonly Func<string, CancellationToken, TidyScanResult> _scan;
     private readonly List<TidyItemViewModel> _all = [];
     private CancellationTokenSource? _cts;
@@ -53,7 +55,7 @@ public sealed partial class TidyViewModel : ViewModelBase
         Func<string, CancellationToken, TidyScanResult>? scan = null, ITidyJudge? escalate = null,
         IFileOperationService? fileOp = null, string? reportDir = null)
     {
-        _reportDir = reportDir ?? TidyJudgementReport.DefaultDirectory;
+        _reportDir = reportDir ?? TidyJudgementReport.DefaultRoot;
         _fileOp = fileOp;
         _judge = judge;
         _escalate = escalate;
@@ -233,7 +235,8 @@ public sealed partial class TidyViewModel : ViewModelBase
         foreach (var item in _all)
             item.PropertyChanged -= OnItemChanged;
         _all.Clear();
-        _reportPath = null;
+        _reportStamp = null;
+        _reportFile = null;
         OnPropertyChanged(nameof(HasReport));
         foreach (var f in result.Files)
         {
@@ -397,6 +400,9 @@ public sealed partial class TidyViewModel : ViewModelBase
         // Jev가 확신하지 못한 파일은 한 단계 위 모델에 이어서 묻는다. 동의하지 않으면 버튼으로 나중에 할 수 있다.
         if (!ct.IsCancellationRequested && CanEscalate)
             await EscalateAsync();
+        // 분석용: Jev가 확신한 파일 일부도 agy에 물어 두 모델의 답을 비교한다(화면의 판정은 바뀌지 않는다).
+        if (!ct.IsCancellationRequested)
+            await CompareAsync();
     }
 
     /// <summary>Jev가 확신하지 못한 파일을 agy(한 단계 위 모델)에 다시 묻는다. 큰 파일부터 <see cref="EscalateLimit"/>개까지.</summary>
@@ -446,18 +452,26 @@ public sealed partial class TidyViewModel : ViewModelBase
         }
     }
 
-    /// <summary>판정 목록 파일의 경로. 아직 판정을 받지 않았으면 비어 있다.</summary>
-    public string ReportPath => _reportPath ?? string.Empty;
-    public bool HasReport => _reportPath is not null;
+    /// <summary>저장 폴더(안에 jev, agy 폴더가 있다). 아직 저장한 적이 없으면 비어 있다.</summary>
+    public string ReportPath => _reportFile is null ? string.Empty : _reportDir;
+    public bool HasReport => _reportFile is not null;
 
-    /// <summary>Jev·agy 판정을 CSV로 남긴다. 한 번 스캔하는 동안은 같은 파일에 덮어쓴다. 저장이 안 돼도 판정 흐름은 막지 않는다.</summary>
+    /// <summary>
+    /// Jev 판정은 {저장 폴더}\jev, agy 판정은 {저장 폴더}\agy에 CSV로 남기고, 둘이 다 답한 파일은 비교 파일로도 남긴다.
+    /// 한 번 스캔하는 동안은 같은 이름에 덮어쓴다. 저장이 안 돼도 판정 흐름은 막지 않는다.
+    /// </summary>
     private void SaveReport()
     {
         try
         {
-            _reportPath ??= Path.Combine(_reportDir, $"tidy-judgements-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
-            if (TidyJudgementReport.Save(_all, _reportPath) is null) { _reportPath = null; return; }
-            Status = (Status + $" 판정 목록을 저장했습니다: {_reportPath}").Trim();
+            _reportStamp ??= DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var saved = TidyJudgementReport.Save(_all, _reportDir, _reportStamp);
+            if (saved is null) { _reportStamp = null; return; }
+            _reportFile = saved.Files.FirstOrDefault();
+            var versus = saved.Both == 0
+                ? string.Empty
+                : $" Jev와 agy가 둘 다 답한 {saved.Both:N0}개 중 {saved.Agree:N0}개({saved.Agree * 100 / saved.Both}%)가 같은 답입니다.";
+            Status = (Status + versus + $" 판정 목록을 저장했습니다: {_reportDir}").Trim();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -467,18 +481,73 @@ public sealed partial class TidyViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasReport));
     }
 
-    /// <summary>판정 목록 파일을 탐색기에서 보여 준다.</summary>
+    /// <summary>저장 폴더를 탐색기로 연다.</summary>
     [RelayCommand]
     private void OpenReport()
     {
-        if (_reportPath is null || !File.Exists(_reportPath)) return;
+        if (_reportFile is null || !Directory.Exists(_reportDir)) return;
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{_reportPath}\"") { UseShellExecute = true });
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_reportDir}\"") { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Status = $"탐색기를 열지 못했습니다: {ex.Message}";
+        }
+    }
+
+    /// <summary>비교 표본으로 agy에 더 묻는 최대 수. 각 판정 쪽(지워도 됨·남김)에서 절반씩.</summary>
+    public const int CompareLimit = 150;
+
+    private static bool CompareCandidate(TidyItemViewModel i) =>
+        i.JevAnswer?.Choice is not null && i.AgyAnswer is null;
+
+    public Func<int, Task<bool>>? ConfirmCompareAsync { get; set; }
+
+    /// <summary>
+    /// 분석용: Jev가 확신한 파일 중 일부도 agy에 물어 두 모델의 답을 나란히 본다. 화면의 판정은 바꾸지 않는다.
+    /// "지워도 됨"과 "남김" 쪽에서 절반씩, 파일 경로로 정한 고정된 순서로 뽑는다(같은 파일들이 다시 뽑힌다).
+    /// </summary>
+    private async Task CompareAsync()
+    {
+        if (IsBusy || _escalate is not { IsConfigured: true } judge) return;
+        var pool = _all.Where(CompareCandidate).ToList();
+        var half = CompareLimit / 2;
+        static string Order(TidyItemViewModel i) =>
+            Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(i.File.FullPath.ToUpperInvariant())));
+        var batch = pool.Where(i => i.JevAnswer!.Choice == "delete").OrderBy(Order).Take(half)
+            .Concat(pool.Where(i => i.JevAnswer!.Choice == "keep").OrderBy(Order).Take(half)).ToList();
+        if (batch.Count == 0) return;
+
+        if (!_compareConsented)
+        {
+            if (ConfirmCompareAsync is null || !await ConfirmCompareAsync(batch.Count)) return;
+            _compareConsented = true;
+        }
+
+        IsJudging = true;
+        foreach (var item in batch) item.IsJudging = true;
+        JudgeProgress = $"비교용으로 agy에 묻는 중… 0/{batch.Count:N0}";
+        _cts = new CancellationTokenSource();
+        try
+        {
+            var progress = new Progress<int>(n => JudgeProgress = $"비교용으로 agy에 묻는 중… {n:N0}/{batch.Count:N0}");
+            var results = await judge.JudgeAsync(batch.Select(i => i.File).ToList(), progress, _cts.Token);
+            for (var i = 0; i < batch.Count; i++)
+                batch[i].RecordComparison(results[i]);
+            var failed = results.Count(r => r.Verdict is null);
+            Status = $"비교용으로 agy에도 {batch.Count - failed:N0}개를 물었습니다." +
+                     (failed > 0 ? $" {failed:N0}개는 실패했습니다." : string.Empty) + " 화면의 판정은 그대로입니다.";
+        }
+        finally
+        {
+            foreach (var item in batch) item.IsJudging = false;
+            _cts.Dispose();
+            _cts = null;
+            JudgeProgress = string.Empty;
+            IsJudging = false;
+            RefreshState();
+            SaveReport();
         }
     }
 

@@ -30,6 +30,11 @@ public partial class TidyView : UserControl
                 "파일 내용은 보내지 않고, agy는 파일을 고치지 못하는 모드로 돕니다. 30개씩 묶어 보내며 몇 분 걸릴 수 있습니다. " +
                 "받은 판정은 표시만 하고, 파일을 고르거나 옮기지 않습니다.",
                 "보내고 다시 판정");
+            vm.ConfirmCompareAsync = count => DialogChrome.ConfirmAsync(this,
+                "비교를 위해 agy에도 물을까요?",
+                $"Jev가 확신한 파일 중 {count:N0}개를 비교용으로 agy에도 보냅니다(경로, 이름, 크기, 날짜만, 파일 내용은 보내지 않습니다). " +
+                "두 모델이 얼마나 다르게 판정하는지 보기 위한 것이고, 화면의 판정은 바꾸지 않습니다. 결과는 판정 저장 폴더의 agy·비교 파일에 남습니다. 몇 분 걸릴 수 있습니다.",
+                "보내고 비교");
             vm.ConfirmDeleteAsync = async (count, bytes) =>
             {
                 if (!await DialogChrome.ConfirmAsync(this,

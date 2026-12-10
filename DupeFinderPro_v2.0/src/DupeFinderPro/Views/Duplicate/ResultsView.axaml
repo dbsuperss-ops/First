@@ -148,12 +148,8 @@
             </Grid>
 
 
-            <!-- 위쪽 영역: 진행·상태 패널·요약·설정. 창이 낮아도 목록 자리가 남도록 따로 스크롤한다. -->
-            <ScrollViewer DockPanel.Dock="Top" MaxHeight="{Binding #ListHost.Bounds.Height, Converter={x:Static controls:Fraction.TopArea}}"
-                          IsVisible="{Binding !SummaryCollapsed}"
-                          VerticalScrollBarVisibility="Auto" Margin="0 0 -16 0">
-            <StackPanel Spacing="8" Margin="0 0 16 0">
-
+            <!-- 마녀 애니메이션 카드(스캔·처리·완료). 키가 300px쯤이라 아래 스크롤 영역(최대 240px)에 두면 잘리므로 따로 둔다. -->
+            <StackPanel DockPanel.Dock="Top">
             <!-- ── 스캔 진행 (마녀: 진행률 모름 = 솥, 앎 = 소환 의식) ───── -->
             <Border Classes="card" IsVisible="{Binding IsScanning}" Margin="0 0 0 8">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24">
@@ -257,6 +253,13 @@
                     </Button>
                 </Grid>
             </Border>
+            </StackPanel>
+
+            <!-- 위쪽 영역: 진행·상태 패널·요약·설정. 창이 낮아도 목록 자리가 남도록 따로 스크롤한다. -->
+            <ScrollViewer DockPanel.Dock="Top" MaxHeight="{Binding #ListHost.Bounds.Height, Converter={x:Static controls:Fraction.TopArea}}"
+                          IsVisible="{Binding !SummaryCollapsed}"
+                          VerticalScrollBarVisibility="Auto" Margin="0 0 -16 0">
+            <StackPanel Spacing="8" Margin="0 0 16 0">
 
             <!-- ── 오류 패널 ─────────────────────────────────────────── -->
             <Border Classes="panel error" IsVisible="{Binding HasScanError}">

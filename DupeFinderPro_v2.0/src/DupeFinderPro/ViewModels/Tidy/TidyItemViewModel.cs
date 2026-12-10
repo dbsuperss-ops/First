@@ -98,6 +98,9 @@ public sealed partial class TidyItemViewModel : ObservableObject
             : $"{who} 판정: {said} ({pct}%){note}";
     }
 
+    /// <summary>비교용으로 agy가 낸 답을 남긴다. 화면의 판정·사유·출처는 바꾸지 않는다.</summary>
+    public void RecordComparison(TidyJudgement j) => AgyAnswer = j;
+
     internal static string FormatBytes(long bytes)
     {
         if (bytes >= 1_073_741_824) return $"{bytes / 1_073_741_824.0:F1} GB";

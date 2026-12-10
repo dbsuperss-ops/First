@@ -1059,17 +1059,39 @@ try
             Check($"S13-10 files Jev was unsure about go to agy only after consent, rule-kept files stay out, capped at {DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit} (calls={declined}->{declinedCalls}->{agy.Calls}, sent={agy.Sent})",
                 declined == 0 && declinedCalls == 0 && agy.Calls == 1 && agy.Sent == DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit);
 
-            // S13-16: 판정 목록(CSV) — Jev에 보낸 파일과 Jev·agy 답, 최종 판정이 파일로 남는다
-            var csvPath = vm2.ReportPath;
-            var csv = csvPath.Length > 0 && File.Exists(csvPath) ? File.ReadAllText(csvPath) : string.Empty;
-            var csvLines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            var toolLine = csvLines.FirstOrDefault(l => l.Contains("tool.zip")) ?? string.Empty;
-            var junkLine = csvLines.FirstOrDefault(l => l.Contains("junk1.tmp")) ?? string.Empty;
-            Check($"S13-16 the judgement list is saved as CSV: Jev's answer, agy's answer and the final verdict per file, only for files that were sent (rows={csvLines.Length - 1}, tool={toolLine.Trim()})",
-                vm2.HasReport && csv.StartsWith("경로,") && File.ReadAllBytes(csvPath).Take(3).SequenceEqual(new byte[] { 0xEF, 0xBB, 0xBF }) && csvLines.Length - 1 == 603
-                && toolLine.Contains("지워도 됨,95,충분") && toolLine.Contains(",아니오,")
-                && junkLine.Contains("남김,60,낮음(확인 필요)") && junkLine.Contains(",예,")
-                && !csv.Contains("setup.exe") && !csv.Contains("today.pdf") && !csv.Contains("movie.crdownload"));
+            // S13-16: 판정 목록 — Jev는 jev 폴더, agy는 agy 폴더에 따로 CSV로 남는다
+            var rdir = Path.Combine(dir, "reports2");
+            string? First(string sub) => Directory.Exists(Path.Combine(rdir, sub)) ? Directory.GetFiles(Path.Combine(rdir, sub), "*.csv").FirstOrDefault() : null;
+            var jevCsvPath = First("jev");
+            var agyCsvPath = First("agy");
+            var jevCsv = jevCsvPath is null ? string.Empty : File.ReadAllText(jevCsvPath);
+            var agyCsv = agyCsvPath is null ? string.Empty : File.ReadAllText(agyCsvPath);
+            var jevLines = jevCsv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            var toolLine = jevLines.FirstOrDefault(l => l.Contains("tool.zip")) ?? string.Empty;
+            var junkLine = jevLines.FirstOrDefault(l => l.Contains("junk1.tmp")) ?? string.Empty;
+            Check($"S13-16 judgements are saved as CSV in separate jev and agy folders; Jev's list has every sent file, agy's only the re-asked ones (jev rows={jevLines.Length - 1}, agy rows={agyCsv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1})",
+                vm2.HasReport && jevCsv.StartsWith("경로,") && File.ReadAllBytes(jevCsvPath!).Take(3).SequenceEqual(new byte[] { 0xEF, 0xBB, 0xBF })
+                && jevLines.Length - 1 == 603 && toolLine.Contains("지워도 됨,95,충분") && junkLine.Contains("남김,60,낮음(확인 필요)")
+                && !jevCsv.Contains("setup.exe") && !jevCsv.Contains("today.pdf") && !jevCsv.Contains("movie.crdownload")
+                && agyCsv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1 == DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit
+                && agyCsv.Contains("Jev 확신 낮아 재판정"));
+
+            // S13-17: 비교 — Jev가 확신한 파일 일부도 agy에 묻되 화면의 판정은 바꾸지 않고, 비교 파일에 일치·불일치가 남는다
+            var cdir = Path.Combine(dir, "reports4");
+            var jev4 = new FakeTidyJudge();
+            var agy4 = new FakeEscalateJudge();
+            var vm4 = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(jev4, TestStaging(new TempDelete(dir)), new OperationGate(), escalate: agy4, reportDir: cdir);
+            vm4.Load(new DupeFinderPro.Infrastructure.Tidy.TidyScanResult(tfiles, 0, false), t2);
+            vm4.ConfirmSendAsync = _ => Task.FromResult(true);
+            vm4.ConfirmEscalateAsync = _ => Task.FromResult(true);
+            vm4.ConfirmCompareAsync = _ => Task.FromResult(true);
+            await vm4.JudgeCommand.ExecuteAsync(null);
+            var cmpFile = Directory.Exists(cdir) ? Directory.GetFiles(cdir, "비교-*.csv").FirstOrDefault() : null;
+            var cmp = cmpFile is null ? string.Empty : File.ReadAllText(cmpFile);
+            Check($"S13-17 Jev-sure files are also sent to agy as a comparison sample without changing the screen verdict, and a comparison file marks agree/disagree (agy sent={agy4.Sent}, agree={cmp.Split('\n').Count(l => l.StartsWith("일치"))}, disagree={cmp.Split('\n').Count(l => l.StartsWith("불일치"))}, status={vm4.Status})",
+                agy4.Sent == DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit + 1 + DupeFinderPro.ViewModels.Tidy.TidyViewModel.CompareLimit / 2
+                && cmp.Split('\n').Count(l => l.StartsWith("일치")) == 1 && cmp.Contains("불일치") && cmp.StartsWith("결과,")
+                && cmp.Split('\n').Any(l => l.StartsWith("일치") && l.Contains("tool.zip")) && vm4.Status.Contains("같은 답"));
 
             vm2.FilterIndex = 0;
             vm2.CheckAllShownCommand.Execute(null);
