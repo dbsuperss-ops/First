@@ -201,10 +201,17 @@ public sealed partial class TidyViewModel : ViewModelBase
     {
         if (folders.Count == 1) return _scan(folders[0], ct);
 
-        static string Norm(string p) => Path.GetFullPath(p).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        // 드라이브 루트는 끝의 \를 지키면 안 된다: "D:"는 D 드라이브의 "현재 폴더"를 뜻해 엉뚱한 곳(예: 프로그램·저장소 폴더)을 훑게 된다.
+        static string Norm(string p)
+        {
+            var full = Path.GetFullPath(p);
+            return string.Equals(Path.GetPathRoot(full), full, StringComparison.OrdinalIgnoreCase)
+                ? full
+                : full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
         var roots = folders.Select(Norm).ToList();
         roots = roots.Where(r => !roots.Any(o => o != r &&
-            r.StartsWith(o + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            r.StartsWith(o.EndsWith(Path.DirectorySeparatorChar) ? o : o + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new List<TidyFile>();
@@ -393,7 +400,10 @@ public sealed partial class TidyViewModel : ViewModelBase
         if (scan is not null) _lastScan = scan;
         if (_all.Count == 0)
         {
-            Summary = _lastScan is null ? string.Empty : "살펴볼 파일이 없습니다.";
+            Summary = _lastScan is null ? string.Empty
+                : _lastScan.ExcludedFolders > 0
+                    ? $"살펴볼 파일이 없습니다. 시스템·프로그램·저장소·빌드·백업 폴더나 읽지 못한 폴더 {_lastScan.ExcludedFolders:N0}곳은 보지 않습니다. 고른 폴더가 그런 곳이면 그 안의 하위 폴더를 직접 고르세요."
+                    : "살펴볼 파일이 없습니다. 고른 폴더 안에 파일이 하나도 없습니다.";
             return;
         }
         var del = _all.Where(i => i.IsDelete).ToList();

@@ -8,6 +8,16 @@ using DupeFinderPro.Infrastructure.Hashing;
 using DupeFinderPro.Infrastructure.FileSystem;
 using DupeFinderPro.Infrastructure.Storage;
 
+if (args.Contains("--scan"))
+{
+    foreach (var p in args.SkipWhile(a => a != "--scan").Skip(1))
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var r = DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(p, CancellationToken.None);
+        Console.WriteLine($"{p}: files={r.Files.Count} excluded={r.ExcludedFolders} truncated={r.Truncated} emptyFolders={r.EmptyFolders?.Count} {sw.ElapsedMilliseconds}ms");
+    }
+    return 0;
+}
 // 실제 Windows 환경 검사(subst·매핑 드라이브·UNC·대용량)는 따로 실행한다: dotnet run -- --env
 if (args.Contains("--env"))
     return await EnvChecks.RunAsync();
@@ -832,6 +842,20 @@ try
         await vm3.JudgeAllCommand.ExecuteAsync(null);
         Check($"S15-11 full judgement sends every file (protected and rule-deleted too) once to Jev and once to agy, only after consent (no consent={noConsent}, jev={jev3.Sent}/{jev3.Calls}, agy={agy3.Sent}/{agy3.Calls})",
             noConsent == 0 && jev3.Sent == 4 && jev3.Calls == 1 && agy3.Sent == 4 && agy3.Calls == 1 && vm3.CheckedCount == 0);
+    }
+
+    {
+        // 드라이브를 여러 개 고르면(모든 드라이브) 루트가 "D:"가 아니라 "D:\"로 훑어야 한다("D:"는 그 드라이브의 현재 폴더)
+        var seenRoots = new List<string>();
+        var rootA = Path.GetPathRoot(dir)!;
+        var otherRoot = Directory.GetLogicalDrives().FirstOrDefault(d => !string.Equals(d, rootA, StringComparison.OrdinalIgnoreCase) && Directory.Exists(d));
+        var rvm2 = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(new FakeTidyJudge(), TestStaging(new TempDelete(dir)), new OperationGate(),
+            (folder, ct) => { seenRoots.Add(folder); return new DupeFinderPro.Infrastructure.Tidy.TidyScanResult([], 0, false); },
+            reportDir: Path.Combine(dir, "reports-roots"))
+        { FolderPath = otherRoot is null ? $"{rootA}; {Path.Combine(dir, "x")}" : $"{rootA}; {otherRoot}" };
+        await rvm2.ScanCommand.ExecuteAsync(null);
+        Check($"S15-12 drive roots are scanned as 'X:\', never as the bare 'X:' that means the drive's current folder ({string.Join(" | ", seenRoots)})",
+            seenRoots.Count >= 1 && seenRoots.Where(r => r.Length <= 3).All(r => r.EndsWith(Path.DirectorySeparatorChar)));
     }
 
     await OrganizeChecks.RunAsync(dir, Check);
