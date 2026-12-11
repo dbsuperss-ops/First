@@ -1,11 +1,11 @@
 goal: Extend the existing Agentic Flow beta (dbsuperss-ops/agentic-flow, a Windows desktop app built on
-  Tauri 2, React 18, Vite and TypeScript) into Flow v1. Flow v1 is a personal, local agent-control platform.
-  One user instruction becomes one parent task on the board. The task gets a plan, and Flow runs and records
-  each step as a CLI agent run (Claude Code first) inside Herdr terminal sessions. Every user decision
-  (plan approval, mid-step choice, external-send approval) is answered only on the Flow card and shows
-  up as a linked To Do. Each task runs in its own git worktree, and task state survives a forced app shutdown
-  without starting any step twice. Every completed or stopped task stays in a searchable record with its
-  outputs and evidence.
+  Tauri 2, React 18, Vite and TypeScript) into Agentic Flow v1. Agentic Flow v1 is a personal, local agent-control
+  platform. One user instruction becomes one parent task on the board. The task gets a plan, and Flow
+  runs and records each step as a CLI agent run (Claude Code first) inside Herdr terminal sessions. Every
+  user decision (plan approval, mid-step choice, external-send approval) is answered only on the Flow
+  card and shows up as a linked To Do. Each task runs in its own git worktree, and task state survives
+  a forced app shutdown without starting any step twice. Every completed or stopped task stays in a searchable
+  record with its outputs and evidence.
 task_type: code
 brownfield_context:
   project_type: brownfield
@@ -57,6 +57,9 @@ brownfield_context:
   - node:test
   - git
 constraints:
+- 'The program is named ''Agentic Flow'' (keep productName ''Agentic Flow'' in tauri.conf.json); in this
+  seed ''Flow'' is shorthand for Agentic Flow. Internal identifiers decided in the interview stay unchanged:
+  worktree root %LOCALAPPDATA%\Flow\wt and branch prefix flow/<taskID>'
 - Extend the existing agentic-flow beta repository; do not create Flow code in /home/user/First or in
   a new repository
 - 'App form: Tauri 2 (Rust backend, portable-pty) + React 18 + Vite + TypeScript Windows desktop app'
@@ -315,9 +318,9 @@ assumptions:
   it is not'
 ontology_schema:
   name: FlowAgentControl
-  description: Domain model of the Flow v1 agent-control platform. Tasks (runs) are made of steps executed
-    by CLI agents. Decisions are answered on cards and linked to To Dos. Send grants are one-time and
-    hash-bound. Each task has its own git worktree.
+  description: Domain model of the Agentic Flow v1 agent-control platform. Tasks (runs) are made of steps
+    executed by CLI agents. Decisions are answered on cards and linked to To Dos. Send grants are one-time
+    and hash-bound. Each task has its own git worktree.
   fields:
   - name: task
     type: object
