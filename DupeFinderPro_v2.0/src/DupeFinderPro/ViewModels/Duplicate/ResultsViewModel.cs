@@ -220,8 +220,9 @@ public sealed partial class ResultsViewModel : ViewModelBase
 
     /// <param name="staging">처리 완료 화면의 "모두 되돌리기"가 쓴다. 없으면 그 버튼을 보이지 않는다.</param>
     /// <param name="advisor">LLM 추천. 없으면 추천 칸을 보이지 않는다.</param>
-    public ResultsViewModel(ScanJobService scanJobService, CleanupOrchestrator cleanup, IStagingStore? staging = null, IKeeperAdvisor? advisor = null)
+    public ResultsViewModel(ScanJobService scanJobService, CleanupOrchestrator cleanup, IStagingStore? staging = null, IKeeperAdvisor? advisor = null, string? reportDir = null)
     {
+        _adviceReportDir = reportDir ?? Tidy.TidyJudgementReport.DefaultRoot;
         _scanJobService = scanJobService;
         _cleanup = cleanup;
         _staging = staging;
@@ -366,6 +367,29 @@ public sealed partial class ResultsViewModel : ViewModelBase
         await AdviseOneAsync(group, CancellationToken.None);
     }
 
+    // 추천 결과는 받을 때마다 판정 저장 폴더의 중복추천\추천-날짜시각.csv 에 남긴다(한 번 켠 동안 같은 파일에 이어 쓴다).
+    private readonly KeeperAdviceReport _adviceReport = new();
+    private readonly string _adviceReportDir;
+    private string? _adviceReportStamp;
+
+    private void SaveAdviceReport(IReadOnlyList<FileEntry> files, KeeperAdviceResult result)
+    {
+        try
+        {
+            _adviceReport.Add(files, result, _advisor?.Provider ?? AdvisorProvider.AnthropicApi);
+            _adviceReportStamp ??= DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            _adviceReport.Save(_adviceReportDir, _adviceReportStamp);
+            OnPropertyChanged(nameof(AdviceReportPath));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            AdvisorNotice = $"추천 목록은 저장하지 못했습니다: {ex.Message}";
+        }
+    }
+
+    /// <summary>추천 목록 CSV 위치. 저장한 적이 없으면 비어 있다.</summary>
+    public string AdviceReportPath => _adviceReport.FilePath ?? string.Empty;
+
     private async Task AdviseOneAsync(DuplicateGroupViewModel group, CancellationToken ct)
     {
         var present = group.Files.Where(f => !f.IsDone).Select(f => f.Current).ToList();
@@ -375,23 +399,30 @@ public sealed partial class ResultsViewModel : ViewModelBase
             return;
         }
         group.IsAdvising = true;
+        KeeperAdviceResult outcome;
         try
         {
-            group.ShowAdvice(await _advisor!.AdviseAsync(present, ct));
+            var advice = await _advisor!.AdviseAsync(present, ct);
+            group.ShowAdvice(advice);
+            outcome = new KeeperAdviceResult(advice, null);
         }
         catch (KeeperAdviceException ex)
         {
             group.ShowAdviceError(ex.Message);
+            outcome = new KeeperAdviceResult(null, ex.Message);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // 외부 호출에서 예상 밖의 예외가 나도 앱이 꺼지지 않게 한다.
             group.ShowAdviceError($"추천을 받지 못했습니다: {ex.Message}");
+            outcome = new KeeperAdviceResult(null, ex.Message);
         }
         finally
         {
             group.IsAdvising = false;
         }
+        // 목록 저장은 추천을 보여 준 뒤에 따로 한다. 저장이 어긋나도 받은 추천을 오류로 바꾸지 않는다.
+        SaveAdviceReport(present, outcome);
     }
 
     // ── 추천 방식: agy CLI(로그인한 계정) 또는 Anthropic API 키 ─────────────
@@ -474,11 +505,13 @@ public sealed partial class ResultsViewModel : ViewModelBase
                 var r = i < results.Count ? results[i] : new KeeperAdviceResult(null, "추천을 받지 못했습니다.");
                 if (r.Advice is { } a) targets[i].ShowAdvice(a);
                 else targets[i].ShowAdviceError(r.Error ?? "추천을 받지 못했습니다.");
+                SaveAdviceReport(inputs[i], r);
             }
             var ok = targets.Count(g => g.HasAdvice);
             AdvisorNotice = ok == targets.Count
                 ? $"그룹 {ok}개에 추천을 붙였습니다. 그룹마다 [추천대로]를 눌러야 선택값이 바뀝니다."
                 : $"그룹 {targets.Count}개 중 {ok}개에 추천을 붙였습니다. 못 받은 그룹은 그룹 머리에 이유가 있습니다.";
+            if (_adviceReport.FilePath is { } saved) AdvisorNotice += $" 추천 목록을 저장했습니다: {saved}";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

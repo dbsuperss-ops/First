@@ -503,18 +503,20 @@
             </StackPanel>
 
             <!-- 도구 모음: 목록 바로 위 (결과가 있을 때) -->
-            <WrapPanel DockPanel.Dock="Top" ItemSpacing="32" LineSpacing="12" Margin="0 12 0 12" HorizontalAlignment="Left"
+            <!-- 두 줄: 위는 "정하기"(아무것도 처리하지 않음), 아래는 "실행"(확인 창이 뜸). 삭제는 실행 줄 맨 끝에 따로 둔다 -->
+            <StackPanel DockPanel.Dock="Top" Spacing="16" Margin="0 12 0 12" HorizontalAlignment="Left"
                        IsEnabled="{Binding !IsApplying}">
-                <WrapPanel.IsVisible>
+                <StackPanel.IsVisible>
                     <MultiBinding Converter="{x:Static BoolConverters.And}">
                         <Binding Path="HasResults"/>
                         <Binding Path="!IsExecuting"/>
                         <Binding Path="!IsFinished"/>
                     </MultiBinding>
-                </WrapPanel.IsVisible>
+                </StackPanel.IsVisible>
+                <WrapPanel ItemSpacing="24" LineSpacing="12">
                 <!-- ① 추천 받기 (선택): 방식·키·설명은 펼침 창 안에 둔다 -->
                 <StackPanel Spacing="4" IsVisible="{Binding HasAdvisor}">
-                <TextBlock Classes="field" Text="① 남길 파일 추천 받기 (선택)"/>
+                <TextBlock Classes="field" Text="남길 파일 추천 (선택)"/>
                 <Button Classes="quiet" IsVisible="{Binding HasAdvisor}"
                         ToolTip.Tip="남길 사본이 애매한 그룹에서 LLM의 추천을 받습니다">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -576,7 +578,7 @@
 
                 <!-- ② 파일을 고르고 처리 방식을 정한다 (아직 아무것도 처리하지 않는다) -->
                 <StackPanel Spacing="4">
-                <TextBlock Classes="field" Text="② 파일 고르고 처리 방식 정하기"/>
+                <TextBlock Classes="field" Text="정하기: 체크한 파일의 처리 방식"/>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Classes="quiet" Content="전체 선택"
                         Command="{Binding CheckAllCommand}"
@@ -610,22 +612,25 @@
                 </StackPanel>
                 </StackPanel>
 
+                </WrapPanel>
+
                 <!-- ③ 실행: 여기서 비로소 파일이 처리된다 -->
+                <WrapPanel ItemSpacing="24" LineSpacing="12">
                 <StackPanel Spacing="4">
-                <TextBlock Classes="field" Text="③ 실행 (확인 창이 뜹니다)"/>
+                <TextBlock Classes="field" Text="실행 (확인 창이 뜹니다)"/>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Classes="danger" Command="{Binding DeleteDuplicatesCommand}"
-                        ToolTip.Tip="각 그룹에서 추천 파일만 남기고 나머지를 한 번에 삭제합니다. 확인 창이 뜹니다">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <controls:Icon Data="{StaticResource IconTrash}"/>
-                        <TextBlock Text="추천대로 중복 삭제…"/>
-                    </StackPanel>
-                </Button>
                 <Button Classes="primary" Command="{Binding ApplyAllCommand}"
                         ToolTip.Tip="그룹마다 정해 둔 처리(삭제·격리·이동·유지)를 모두 실행합니다. 확인 창이 뜹니다">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <controls:Icon Data="{StaticResource IconCheck}"/>
                         <TextBlock Text="정한 대로 전체 적용"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="danger" Margin="40 0 0 0" Command="{Binding DeleteDuplicatesCommand}"
+                        ToolTip.Tip="각 그룹에서 추천 파일만 남기고 나머지를 한 번에 삭제합니다. 확인 창이 뜹니다">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Data="{StaticResource IconTrash}"/>
+                        <TextBlock Text="추천대로 중복 삭제…"/>
                     </StackPanel>
                 </Button>
                 </StackPanel>
@@ -634,7 +639,8 @@
                 <Button Classes="quiet" Content="{Binding SummaryToggleText}" VerticalAlignment="Bottom"
                         Command="{Binding ToggleSummaryCommand}"
                         ToolTip.Tip="알림·요약·폴더 쌍이 있는 위쪽 영역을 접어 목록을 넓게 봅니다"/>
-            </WrapPanel>
+                </WrapPanel>
+            </StackPanel>
 
             <!-- ── 정렬 · 필터: 위쪽 스크롤 영역 밖, 목록 바로 위에 항상 보인다 ─────────── -->
             <Border DockPanel.Dock="Top" BorderBrush="{StaticResource RuleBrush}" BorderThickness="0 0 0 1" Padding="0 0 0 12"

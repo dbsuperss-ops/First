@@ -26,37 +26,8 @@ public sealed partial class App : AvaloniaApp
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        Resources["BodyFont"] = BuildFont("FW Mono Text", "FWMonoText");
-        Resources["DisplayFont"] = BuildFont("FW Mono Display", "FWMonoDisplay");
-    }
-
-    private const string FontFolder = "avares://DupeFinderPro/Assets/Fonts";
-
-    /// <summary>
-    /// Terminal 글꼴: 모든 글자가 고정폭이다. 라틴은 Martian Mono(본문 좁은 폭 "FW Mono Text", 제목 넓은 폭 "FW Mono Display"),
-    /// 한글은 D2Coding이 맡는다. 글꼴 파일이 Assets/Fonts에 없으면 빼고 Windows 기본 고정폭으로 이어 간다.
-    /// </summary>
-    private static FontFamily BuildFont(string family, string filePrefix)
-    {
-        var files = new List<string>();
-        try
-        {
-            files.AddRange(AssetLoader.GetAssets(new Uri(FontFolder), null).Select(u => Path.GetFileName(u.AbsolutePath)));
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or InvalidOperationException)
-        {
-            // 내장 글꼴 없음
-        }
-
-        bool Has(string prefix) => files.Any(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                                                  && (f.EndsWith(".otf", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)));
-
-        var chain = new List<string>();
-        if (Has(filePrefix)) chain.Add($"{FontFolder}#{family}");
-        if (Has("D2Coding")) chain.Add($"{FontFolder}#D2Coding");
-        chain.Add("Consolas");
-        chain.Add("Malgun Gothic");
-        return new FontFamily(string.Join(", ", chain));
+        // 글꼴은 Styles/Tokens.axaml 의 BodyFont·DisplayFont·MonoFont 가 정한다(Pretendard, 숫자·경로는 JetBrains Mono).
+        // 내장 글꼴 파일이 없으면 Windows 기본 맑은 고딕으로 이어진다.
     }
 
     public override void OnFrameworkInitializationCompleted()

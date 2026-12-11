@@ -24,7 +24,8 @@ public sealed class JevKeeperAdvisor(JevTidyJudge jev) : IKeeperAdvisor
     public async Task<IReadOnlyList<KeeperAdviceResult>> AdviseManyAsync(IReadOnlyList<IReadOnlyList<FileEntry>> groups, CancellationToken ct)
     {
         // 사본마다 요청 하나. 모두 한 번에 보내 Jev의 동시 처리 한도 안에서 돌린다.
-        var bodies = groups.SelectMany(g => g.Select(f => JevTidyJudge.BuildKeeperRequest(f, g.Count))).ToList();
+        var model = jev.ModelName;
+        var bodies = groups.SelectMany(g => g.Select(f => JevTidyJudge.BuildKeeperRequest(f, g.Count, model))).ToList();
         var answers = await jev.SendAllAsync(bodies, null, ct);
 
         var results = new List<KeeperAdviceResult>(groups.Count);

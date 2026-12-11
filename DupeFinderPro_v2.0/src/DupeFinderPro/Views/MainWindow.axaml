@@ -70,9 +70,14 @@
 
                         <!-- 로고 -->
                         <Border BorderBrush="{StaticResource Rule2Brush}" BorderThickness="0 0 0 1" Padding="16 0 16 16">
-                            <TextBlock Text="filewitch" FontFamily="{DynamicResource DisplayFont}"
-                                       FontSize="{StaticResource TextH2}" FontWeight="Bold"
-                                       AutomationProperties.Name="Filewitch"/>
+                            <!-- 마녀 세계관의 얼굴: 정지 그림 한 장(스프라이트 원본은 건드리지 않는다) -->
+                            <StackPanel Orientation="Horizontal" Spacing="10" AutomationProperties.Name="Filewitch">
+                                <Image Source="avares://DupeFinderPro/Assets/Sprites/filewitch_idle_still.png"
+                                       Width="34" Height="42" RenderOptions.BitmapInterpolationMode="None"/>
+                                <TextBlock Text="filewitch" FontFamily="{DynamicResource DisplayFont}"
+                                           FontSize="{StaticResource TextH2}" FontWeight="Bold"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Border>
 
                         <StackPanel Spacing="2">
@@ -86,9 +91,36 @@
                             </Button>
                         </StackPanel>
 
-                        <!-- 파일 분류 -->
+                        <!-- 일의 순서대로: 찾고, 정리하고, 기록을 본다 -->
                         <StackPanel Spacing="2">
-                            <TextBlock Classes="nav-group" Text="파일 분류"/>
+                            <TextBlock Classes="nav-group" Text="찾기"/>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsTidyActive}"
+                                    Command="{Binding NavigateToTidyCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconSearch}"/>
+                                    <TextBlock Text="정리 후보 찾기" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsDuplicateScanActive}"
+                                    Command="{Binding NavigateToDuplicateScanCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconSearch}"/>
+                                    <TextBlock Text="새 스캔" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="nav-item"
+                                    Classes.active="{Binding IsDuplicateResultsActive}"
+                                    Command="{Binding NavigateToDuplicateResultsCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:Icon Data="{StaticResource IconCopy}"/>
+                                    <TextBlock Text="스캔 결과" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="nav-group" Text="정리"/>
                             <Button Classes="nav-item"
                                     Classes.active="{Binding IsScenarioListActive}"
                                     Command="{Binding NavigateToScenarioListCommand}">
@@ -105,6 +137,9 @@
                                     <TextBlock Text="파일 정리" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="nav-group" Text="기록"/>
                             <Button Classes="nav-item"
                                     Classes.active="{Binding IsOrganizeLogActive}"
                                     Command="{Binding NavigateToOrganizeLogCommand}">
@@ -119,37 +154,6 @@
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <controls:Icon Data="{StaticResource IconChart}"/>
                                     <TextBlock Text="정리 통계" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                            <Button Classes="nav-item"
-                                    Classes.active="{Binding IsTidyActive}"
-                                    Command="{Binding NavigateToTidyCommand}">
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <controls:Icon Data="{StaticResource IconSearch}"/>
-                                    <TextBlock Text="정리 후보 찾기" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
-
-                        <Border Classes="rule" Margin="0"/>
-
-                        <!-- 중복 파일 탐지 -->
-                        <StackPanel Spacing="2">
-                            <TextBlock Classes="nav-group" Text="중복 파일 탐지"/>
-                            <Button Classes="nav-item"
-                                    Classes.active="{Binding IsDuplicateScanActive}"
-                                    Command="{Binding NavigateToDuplicateScanCommand}">
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <controls:Icon Data="{StaticResource IconSearch}"/>
-                                    <TextBlock Text="새 스캔" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                            <Button Classes="nav-item"
-                                    Classes.active="{Binding IsDuplicateResultsActive}"
-                                    Command="{Binding NavigateToDuplicateResultsCommand}">
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <controls:Icon Data="{StaticResource IconCopy}"/>
-                                    <TextBlock Text="스캔 결과" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button Classes="nav-item"
@@ -179,11 +183,12 @@
             <DockPanel>
                 <!-- 창 위 알림 줄 [조건] -->
                 <Border DockPanel.Dock="Top" IsVisible="{Binding HasAlert}" Padding="24 12"
-                        Background="{StaticResource Paper2Brush}"
-                        BorderBrush="{StaticResource RuleBrush}" BorderThickness="0 0 0 1">
+                        Background="{StaticResource WarnWashBrush}"
+                        BorderBrush="{StaticResource WarnBrush}" BorderThickness="0 0 0 1">
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <TextBlock Text="!" FontWeight="Bold" Foreground="{StaticResource InkBrush}"
-                                   VerticalAlignment="Center" Margin="0 0 12 0"/>
+                        <controls:Icon Data="{StaticResource IconInfo}" Width="16" Height="16"
+                                       Foreground="{StaticResource WarnBrush}"
+                                       VerticalAlignment="Center" Margin="0 0 12 0"/>
                         <SelectableTextBlock Grid.Column="1" Text="{Binding Alert}" TextWrapping="Wrap"
                                              FontSize="{StaticResource TextSm}"
                                              Foreground="{StaticResource InkBrush}"

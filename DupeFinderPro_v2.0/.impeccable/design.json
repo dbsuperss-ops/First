@@ -1,101 +1,127 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-09T12:00:00Z",
+  "generatedAt": "2026-12-11T00:00:00Z",
   "title": "Design System: Filewitch",
   "extensions": {
     "colorMeta": {
-      "accent": { "role": "primary", "displayName": "Phosphor Green", "canonical": "#7EF473", "tonalRamp": ["#18361B", "#244D26", "#2E6A2F", "#3D8B3B", "#4EAE45", "#62D158", "#7FF06D", "#C4FFB0"] },
-      "paper": { "role": "neutral", "displayName": "Void Green", "canonical": "#040805", "tonalRamp": ["#040805", "#080F0A", "#101A12", "#1D2A1F", "#334934", "#769676", "#B2CDAF", "#E1F1DE"] },
-      "ink": { "role": "neutral", "displayName": "Phosphor Ink", "canonical": "#E1F1DE", "tonalRamp": ["#040805", "#080F0A", "#101A12", "#1D2A1F", "#334934", "#769676", "#B2CDAF", "#E1F1DE"] }
+      "graphite": { "role": "neutral", "displayName": "흑연 바탕", "canonical": "#1C1F24", "tonalRamp": ["#0E1013", "#15181C", "#1C1F24", "#23272D", "#2B3037", "#323840", "#4A525C", "#6A7380"] },
+      "primary": { "role": "primary", "displayName": "콘솔 블루", "canonical": "#6EA8FF", "tonalRamp": ["#0B1626", "#16294A", "#243B5E", "#3A63A6", "#5588DB", "#6EA8FF", "#8DBBFF", "#C4DCFF"] },
+      "ink": { "role": "neutral", "displayName": "잉크", "canonical": "#ECEFF3", "tonalRamp": ["#4A525C", "#6A7380", "#8A94A1", "#A0A9B5", "#C9CFD7", "#DDE1E7", "#ECEFF3", "#F6F8FA"] },
+      "delete-coral": { "role": "state", "displayName": "지워도 됨 코랄", "canonical": "#FF8F80", "tonalRamp": ["#2A1815", "#3D2623", "#6B3A33", "#A85B50", "#E07869", "#FF8F80", "#FFB0A5", "#FFD5CF"] },
+      "review-amber": { "role": "state", "displayName": "확인 필요 호박", "canonical": "#F2C260", "tonalRamp": ["#262013", "#3A3220", "#665526", "#A08536", "#CFA54A", "#F2C260", "#F7D68C", "#FBEBC4"] },
+      "keep-mint": { "role": "state", "displayName": "남김 민트", "canonical": "#6EDC8A", "tonalRamp": ["#14261C", "#1F3A2B", "#2F6144", "#3E8F5F", "#4FC673", "#6EDC8A", "#98E9AD", "#CDF5D8"] }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "화면 제목(page-title)." },
-      "body": { "displayName": "Body", "purpose": "설명 본문, 줄 높이 25px." },
-      "label": { "displayName": "Label", "purpose": "버튼, 라벨, 메뉴, 표 본문." },
-      "caption": { "displayName": "Caption", "purpose": "표 머리, 태그, 도움말, 경로." }
+      "display": { "displayName": "화면 제목", "purpose": "화면 제목, Pretendard 700 30px." },
+      "body": { "displayName": "본문", "purpose": "설명 문장, 15px, 줄 높이 24px." },
+      "label": { "displayName": "라벨", "purpose": "버튼, 메뉴, 표 본문, 입력칸 14px 600." },
+      "caption": { "displayName": "캡션", "purpose": "표 머리, 태그, 알약, 도움말 13px 600." },
+      "mono": { "displayName": "고정폭", "purpose": "경로와 오류 원문에만 JetBrains Mono 13px." }
     },
-    "shadows": [],
-    "motion": [
-      { "name": "press", "value": "translateY(1px), 120ms", "purpose": "버튼을 누를 때 1px 내려간다. 움직임 줄이기를 켜면 없어진다." }
+    "shadows": [
+      { "name": "none", "value": "none", "purpose": "그림자는 쓰지 않는다. 깊이는 바탕 3단과 1px 선." }
     ],
-    "breakpoints": []
+    "motion": [
+      { "name": "press-nudge", "value": "translateY(1px) 120ms", "purpose": "버튼을 누르면 1px 내려간다. 움직임 줄이기에서는 끈다." }
+    ]
   },
   "components": [
     {
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "화면당 하나, 지금 눌러야 하는 동작.",
+      "description": "화면당 하나뿐인 파란 주 동작.",
       "html": "<button class=\"ds-btn-primary\">스캔 시작</button>",
-      "css": ".ds-btn-primary { background: #7EF473; color: #040B05; min-height: 40px; padding: 0 16px; border: 1px solid #B2CDAF; border-radius: 0; font: 600 14px 'Consolas', monospace; cursor: pointer; } .ds-btn-primary:hover { background: #E1F1DE; } .ds-btn-primary:focus-visible { outline: 1px solid #7EF473; outline-offset: 4px; } .ds-btn-primary:active { transform: translateY(1px); }"
+      "css": ".ds-btn-primary { background: #6EA8FF; color: #0B1626; border: 1px solid #6EA8FF; border-radius: 6px; min-height: 40px; padding: 0 16px; font: 600 14px Pretendard, 'Malgun Gothic', sans-serif; cursor: pointer; } .ds-btn-primary:hover { background: #8DBBFF; border-color: #8DBBFF; } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 1px solid #9CC4FF; outline-offset: 4px; }"
     },
     {
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "보조 동작. 테두리만 있다.",
-      "html": "<button class=\"ds-btn-secondary\">취소</button>",
-      "css": ".ds-btn-secondary { background: transparent; color: #E1F1DE; min-height: 40px; padding: 0 16px; border: 1px solid #B2CDAF; border-radius: 0; font: 600 14px 'Consolas', monospace; cursor: pointer; } .ds-btn-secondary:hover { background: #101A12; } .ds-btn-secondary:focus-visible { outline: 1px solid #7EF473; outline-offset: 4px; } .ds-btn-secondary:active { transform: translateY(1px); }"
+      "description": "가장자리 1px 테두리 보조 동작.",
+      "html": "<button class=\"ds-btn-secondary\">폴더 추가</button>",
+      "css": ".ds-btn-secondary { background: transparent; color: #ECEFF3; border: 1px solid #4A525C; border-radius: 6px; min-height: 40px; padding: 0 16px; font: 600 14px Pretendard, 'Malgun Gothic', sans-serif; cursor: pointer; } .ds-btn-secondary:hover { background: #2B3037; } .ds-btn-secondary:active { transform: translateY(1px); } .ds-btn-secondary:focus-visible { outline: 1px solid #9CC4FF; outline-offset: 4px; }"
     },
     {
-      "name": "Fate Selector",
-      "kind": "custom",
-      "description": "유지·이동·격리·삭제를 고르는 4칸 선택기. 선택은 색 대신 반전으로 표시한다.",
-      "html": "<div class=\"ds-fate\"><button class=\"ds-fate-b on\">유지</button><button class=\"ds-fate-b\">이동</button><button class=\"ds-fate-b\">격리</button><button class=\"ds-fate-b\">삭제</button></div>",
-      "css": ".ds-fate { display: inline-flex; background: #101A12; border: 1px solid #334934; } .ds-fate-b { background: transparent; color: #B2CDAF; min-height: 32px; padding: 0 12px; border: 0; border-radius: 0; font: 600 12px 'Consolas', monospace; cursor: pointer; } .ds-fate-b:hover { background: #040805; color: #E1F1DE; } .ds-fate-b.on { background: #7EF473; color: #040B05; }"
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "삭제 동작. 코랄 글자와 테두리, 채우지 않는다.",
+      "html": "<button class=\"ds-btn-danger\">휴지통으로 보내기</button>",
+      "css": ".ds-btn-danger { background: transparent; color: #FF8F80; border: 1px solid #FF8F80; border-radius: 6px; min-height: 40px; padding: 0 16px; font: 600 14px Pretendard, 'Malgun Gothic', sans-serif; cursor: pointer; } .ds-btn-danger:hover { background: #2B3037; } .ds-btn-danger:focus-visible { outline: 1px solid #9CC4FF; outline-offset: 4px; }"
     },
     {
-      "name": "Tag",
-      "kind": "chip",
-      "description": "상태를 글자로 말한다. 점은 쓰지 않는다.",
-      "html": "<span class=\"ds-tag ok\">완료</span>",
-      "css": ".ds-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 8px; border: 1px solid #334934; border-radius: 0; color: #B2CDAF; font: 600 12px 'Consolas', monospace; } .ds-tag.ok { background: #7EF473; border-color: #7EF473; color: #040B05; }"
+      "name": "Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "사이드바 메뉴. 활성은 선택 바탕 전체 칠, 옆 막대 없음.",
+      "html": "<div class=\"ds-nav-group\">찾기</div><a class=\"ds-nav-item\">새 스캔</a><a class=\"ds-nav-item ds-active\">스캔 기록</a>",
+      "css": ".ds-nav-group { font: 600 13px Pretendard, sans-serif; color: #A0A9B5; margin: 14px 0 6px 20px; } .ds-nav-item { display: block; margin: 0 8px; padding: 10px 16px; border-radius: 4px; color: #ECEFF3; font: 600 14px Pretendard, 'Malgun Gothic', sans-serif; } .ds-nav-item:hover { background: #2B3037; } .ds-nav-item.ds-active { background: #243B5E; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "투명 바탕과 1px 가장자리 선, 안쪽 24px.",
+      "html": "<div class=\"ds-card\"><strong>중복 파일 12개</strong><p>같은 내용이 두 곳 이상에 있습니다.</p></div>",
+      "css": ".ds-card { border: 1px solid #4A525C; border-radius: 8px; padding: 24px; color: #ECEFF3; font: 400 15px/24px Pretendard, 'Malgun Gothic', sans-serif; } .ds-card p { color: #C9CFD7; margin: 4px 0 0; }"
     },
     {
       "name": "Input",
       "kind": "input",
-      "description": "직각 1px 테두리, 초점이면 초록.",
+      "refersTo": "input",
+      "description": "패널 바탕, 가장자리 1px 테두리, 초점에서 파랑.",
       "html": "<input class=\"ds-input\" placeholder=\"폴더 경로\">",
-      "css": ".ds-input { background: #080F0A; color: #E1F1DE; min-height: 40px; padding: 9px 12px; border: 1px solid #334934; border-radius: 0; font: 14px 'Consolas', monospace; } .ds-input::placeholder { color: #769676; } .ds-input:focus { outline: none; border-color: #7EF473; }"
+      "css": ".ds-input { background: #23272D; color: #ECEFF3; border: 1px solid #4A525C; border-radius: 4px; min-height: 40px; padding: 9px 12px; font: 400 14px Pretendard, 'Malgun Gothic', sans-serif; } .ds-input::placeholder { color: #A0A9B5; } .ds-input:focus-visible { outline: none; border-color: #9CC4FF; }"
     },
     {
-      "name": "Panel",
-      "kind": "card",
-      "description": "굵은 첫 문장과 아이콘이 늘 함께 가는 안내 칸.",
-      "html": "<div class=\"ds-panel\"><strong>보관함으로 옮깁니다.</strong> 30일 안에 되돌릴 수 있어요.</div>",
-      "css": ".ds-panel { background: #101A12; color: #E1F1DE; padding: 12px 16px; border: 1px solid #334934; border-radius: 0; font: 14px 'Consolas', monospace; } .ds-panel strong { font-weight: 600; }"
+      "name": "Verdict Tags",
+      "kind": "chip",
+      "refersTo": "tag-delete",
+      "description": "파일 판정 태그. 단어와 색조가 함께 말한다.",
+      "html": "<span class=\"ds-tag ds-del\">지워도 됨</span> <span class=\"ds-tag ds-rev\">확인 필요</span> <span class=\"ds-tag ds-keep\">남김</span>",
+      "css": ".ds-tag { display: inline-block; border: 1px solid; border-radius: 4px; padding: 2px 8px; min-height: 24px; font: 600 13px Pretendard, 'Malgun Gothic', sans-serif; } .ds-del { background: #3D2623; border-color: #FF8F80; color: #FF8F80; } .ds-rev { background: #3A3220; border-color: #F2C260; color: #F2C260; } .ds-keep { background: #1F3A2B; border-color: #6EDC8A; color: #6EDC8A; }"
+    },
+    {
+      "name": "Table Row",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "머리 줄 아래 1px, 행 사이 1px 가로선만. 올리면 올림 바탕.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-name\">IMG_0412.jpg</span><span class=\"ds-path\">D:\\사진\\2024</span></div>",
+      "css": ".ds-row { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid #323840; } .ds-row:hover { background: #2B3037; } .ds-name { font: 600 14px Pretendard, sans-serif; color: #ECEFF3; } .ds-path { font: 400 13px 'JetBrains Mono', Consolas, monospace; color: #A0A9B5; }"
     }
   ],
   "narrative": {
-    "northStar": "The Witch's Terminal",
-    "overview": "Filewitch는 어두운 터미널 화면에 마녀가 한 명 사는 도구다. 바탕은 초록빛이 도는 거의 검은색이고, 글자는 연한 형광 잉크이며, 색은 형광 초록 하나뿐이다. 모든 글자가 고정폭이라 경로, 해시, 용량이 줄마다 가지런히 맞는다. 정확하고 신중한 도구이지만 장난기가 있다.",
+    "northStar": "The Graphite Console",
+    "overview": "흑연색 콘솔에서 파일 목록을 읽는 도구다. 화면은 차분하고 조용하며, 먼저 읽히고 나중에 누른다. 칸은 그림자가 아니라 1px 선으로 나누고, 화면마다 파란 동작은 하나뿐이다. 파일의 상태(지워도 됨, 확인 필요, 남김)만 다른 색을 쓰고, 그 색에는 반드시 글자가 따라붙는다. 색만으로 판정을 말하지 않는다.",
     "keyCharacteristics": [
-      "초록빛 검은 바탕(#040805) 위에 연한 잉크(#E1F1DE)와 형광 초록(#7EF473) 하나",
-      "모서리 0, 그림자 없음, 1px 선",
-      "라틴·한글 모두 고정폭 글꼴(FW Mono + D2Coding)",
-      "한 화면에 눌러야 할 주 버튼은 하나",
-      "마녀 스프라이트와 점 진행 표시가 이 앱의 유일한 장난기"
+      "흑연 3단(바탕, 패널, 올림)과 선 2단(머리선, 가장자리)으로 깊이를 만든다.",
+      "파란 주 동작 하나, 상태 색 셋, 이동·선택용 어두운 파랑 바탕 하나.",
+      "Pretendard 한 가족이 제목과 본문을 모두 맡고, 경로와 오류 원문만 JetBrains Mono.",
+      "그림자 없음, 모서리는 4/6/8px, 선은 1px."
     ],
     "rules": [
-      { "name": "The One Green Rule", "body": "형광 초록(#7EF473)은 한 화면에서 지금 눌러야 하거나 선택된 것에만 쓴다.", "section": "colors" },
-      { "name": "The Brightness Ladder Rule", "body": "새 색이 필요해 보이면 색을 더하지 말고 초록의 밝기 단계에서 고른다.", "section": "colors" },
-      { "name": "The Tabular Rule", "body": "크기·시각·개수 같은 숫자 열에는 항상 고정폭 숫자를 쓴다.", "section": "typography" },
-      { "name": "The Flat Always Rule", "body": "그림자, 블러, 스캔라인, 빛번짐, 종이 질감을 쓰지 않는다.", "section": "elevation" }
+      { "name": "The One Blue Rule", "body": "파란 채움은 화면당 주 버튼 하나다. 나머지 동작은 가장자리 테두리 버튼이나 조용한 버튼이다.", "section": "colors" },
+      { "name": "The Word Plus Tint Rule", "body": "상태는 단어와 색조가 함께 말한다. 색만 있는 점이나 막대로 상태를 표시하지 않는다.", "section": "colors" },
+      { "name": "The Coral Is Not A Fill Rule", "body": "삭제 버튼은 코랄 글자와 코랄 테두리이고, 채운 빨강 버튼은 만들지 않는다.", "section": "colors" },
+      { "name": "The Mono Is A Material Rule", "body": "고정폭 글꼴은 경로와 오류 원문에만 쓴다.", "section": "typography" },
+      { "name": "The Tabular Figures Rule", "body": "크기, 시각, 개수 열은 고정폭 숫자(tnum)로 세운다.", "section": "typography" },
+      { "name": "The Seam Not Shadow Rule", "body": "칸의 경계는 1px 선이고, 깊이는 바탕 색 단계다. 그림자, 빛번짐, 스캔라인을 더하지 않는다.", "section": "elevation" }
     ],
     "dos": [
-      "형광 초록(#7EF473)은 한 화면에서 지금 눌러야 하거나 선택된 것 하나에만 쓴다.",
-      "의미 구분은 색 대신 글자, 아이콘, 밝기 반전으로 한다.",
-      "크기·개수·시각 열에는 고정폭 숫자를 쓴다.",
-      "모든 모서리를 직각으로, 모든 선을 1px로 그린다.",
-      "삭제·격리·이동처럼 파일을 건드리는 동작은 확인 창과 보관함 흐름 안에서만 보여 준다."
+      "Do 화면마다 콘솔 블루 채움 버튼은 하나만 둔다.",
+      "Do 상태는 글자와 색조를 함께 쓴다(지워도 됨 코랄, 확인 필요 호박, 남김 민트).",
+      "Do 모든 칸은 1px 선으로 나누고, 색은 Styles/Tokens.axaml의 브러시로만 가져온다.",
+      "Do 경로와 오류 원문은 JetBrains Mono 13px, 크기·개수 열은 고정폭 숫자.",
+      "Do 움직임 줄이기 설정이 켜지면 버튼 이동을 끈다."
     ],
     "donts": [
-      "둘째 색상(빨강, 파랑, 노랑 등)을 새로 들이지 않는다.",
-      "그림자, 블러, 둥근 모서리, 그라데이션, 종이 질감을 쓰지 않는다.",
-      "칸 안에 칸을 중첩하지 않는다.",
-      "링크나 일반 글자에 초록을 칠하지 않는다.",
-      "상태를 점이나 색 점으로만 표시하지 않는다.",
-      "라틴 전용 글꼴이나 가변폭 글꼴을 섞지 않는다."
+      "Don't 네온 초록 터미널 의상(형광 초록 강조, 전체 고정폭 글꼴, 스캔라인)으로 돌아가지 않는다.",
+      "Don't 그림자와 빛번짐으로 깊이를 만들지 않는다.",
+      "Don't 채운 빨강 삭제 버튼을 만들지 않는다. 코랄은 글자와 테두리다.",
+      "Don't 한 화면에 파란 채움 버튼을 둘 이상 두지 않는다.",
+      "Don't 색만으로 상태를 말하지 않는다(점, 막대만 쓰기).",
+      "Don't 마녀 스프라이트와 점 진행 표시의 초록을 UI 강조색으로 재사용하지 않는다."
     ]
   }
 }

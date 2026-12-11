@@ -114,7 +114,7 @@ public static class TidyJudgementReport
     };
 
     /// <summary>쉼표·따옴표·줄바꿈을 감싸고, 엑셀이 수식으로 읽을 수 있는 첫 글자(= + - @)는 막는다.</summary>
-    private static string Cell(string s)
+    internal static string Cell(string s)
     {
         if (s.Length > 0 && s[0] is '=' or '+' or '-' or '@') s = "'" + s;
         return s.IndexOfAny([',', '"', '\r', '\n']) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;

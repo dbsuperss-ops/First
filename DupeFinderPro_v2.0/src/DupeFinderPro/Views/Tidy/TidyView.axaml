@@ -146,7 +146,7 @@
                                     <TextBlock Text="보관함으로 옮기기…"/>
                                 </StackPanel>
                             </Button>
-                            <Button Classes="danger" Command="{Binding DeleteCheckedCommand}" IsEnabled="{Binding CanDelete}"
+                            <Button Margin="40 0 0 0" Classes="danger" Command="{Binding DeleteCheckedCommand}" IsEnabled="{Binding CanDelete}"
                                     ToolTip.Tip="보관함을 거치지 않고 바로 휴지통으로 보냅니다. 휴지통에서 되돌릴 수 있습니다">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <controls:Icon Data="{StaticResource IconTrash}" Width="14" Height="14"/>
@@ -189,13 +189,13 @@
                                         <TextBlock Classes="reason" Text="{Binding Reason}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Top">
-                                        <Border Classes="tag warn" IsVisible="{Binding IsDelete}" HorizontalAlignment="Left">
+                                        <Border Classes="tag del" IsVisible="{Binding IsDelete}" HorizontalAlignment="Left">
                                             <TextBlock Text="{Binding VerdictText}"/>
                                         </Border>
-                                        <Border Classes="tag run" IsVisible="{Binding IsReview}" HorizontalAlignment="Left">
+                                        <Border Classes="tag rev" IsVisible="{Binding IsReview}" HorizontalAlignment="Left">
                                             <TextBlock Text="{Binding VerdictText}"/>
                                         </Border>
-                                        <Border Classes="tag ok" IsVisible="{Binding IsKeep}" HorizontalAlignment="Left">
+                                        <Border Classes="tag keep" IsVisible="{Binding IsKeep}" HorizontalAlignment="Left">
                                             <TextBlock Text="{Binding VerdictText}"/>
                                         </Border>
                                         <TextBlock Classes="help" Text="{Binding Source}" IsVisible="{Binding HasSource}"/>

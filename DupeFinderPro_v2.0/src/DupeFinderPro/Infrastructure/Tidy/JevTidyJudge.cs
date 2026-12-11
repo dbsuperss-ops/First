@@ -36,7 +36,17 @@ public sealed class JevTidyJudge : ITidyJudge
 
     public JevTidyJudge() => _key = LoadKey();
 
-    private string? Key => !string.IsNullOrWhiteSpace(_key) ? _key : Environment.GetEnvironmentVariable("TYPESAFE_API_KEY") ?? Environment.GetEnvironmentVariable("OPENROUTER_API_KEY");
+    private string? Key => !string.IsNullOrWhiteSpace(_key) ? _key : EnvKey("TYPESAFE_API_KEY") ?? EnvKey("OPENROUTER_API_KEY");
+
+    private static string? EnvKey(string name) =>
+        Environment.GetEnvironmentVariable(name) is { } v && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
+
+    /// <summary>키에 맞는 주소와 모델 이름. sk-or- 키는 OpenRouter, 그 밖은 TypeSafe 직접 API.</summary>
+    internal static (string Endpoint, string Model) RouteFor(string key) =>
+        IsOpenRouterKey(key) ? (OpenRouterEndpoint, Model) : (DirectEndpoint, DirectModel);
+
+    /// <summary>지금 키로 보낼 때 요청 본문에 넣을 모델 이름(키가 없으면 OpenRouter 쪽 이름).</summary>
+    internal string ModelName => Key is { } k ? RouteFor(k).Model : Model;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Key);
 
@@ -52,7 +62,8 @@ public sealed class JevTidyJudge : ITidyJudge
     public Task<IReadOnlyList<TidyJudgement>> JudgeAsync(IReadOnlyList<TidyFile> files, IProgress<int>? progress, CancellationToken ct)
     {
         var now = DateTime.Now;
-        return SendAllAsync(files.Select(f => BuildRequest(f, now)).ToList(), progress, ct);
+        var model = ModelName;
+        return SendAllAsync(files.Select(f => BuildRequest(f, now, model)).ToList(), progress, ct);
     }
 
     /// <summary>요청 본문마다 Decisions API를 한 번씩 부른다(동시에 <see cref="Parallel"/>개). 결과는 같은 순서다.</summary>
@@ -105,11 +116,9 @@ public sealed class JevTidyJudge : ITidyJudge
     {
         for (var attempt = 0; ; attempt++)
         {
-            var viaOpenRouter = IsOpenRouterKey(key);
-            using var req = new HttpRequestMessage(HttpMethod.Post, viaOpenRouter ? OpenRouterEndpoint : DirectEndpoint)
+            using var req = new HttpRequestMessage(HttpMethod.Post, RouteFor(key).Endpoint)
             {
-                Content = new StringContent(viaOpenRouter ? body : body.Replace($"\"model\":\"{Model}\"", $"\"model\":\"{DirectModel}\""),
-                    Encoding.UTF8, "application/json")
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             req.Headers.Add("X-Title", "Filewitch");
@@ -137,6 +146,11 @@ public sealed class JevTidyJudge : ITidyJudge
                     case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
                         LogError($"HTTP {(int)resp.StatusCode} 키 거부", null);
                         throw new JevFatalException("Jev 키가 맞지 않습니다.");
+                    // 요청 자체가 거절되면(모델 이름·형식 문제) 나머지도 같은 답이 온다. 더 보내지 않는다.
+                    case HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity:
+                        var rejected = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                        LogError($"HTTP {(int)resp.StatusCode} 요청 거절", rejected);
+                        throw new JevFatalException($"Jev가 요청을 받아들이지 않았습니다 (HTTP {(int)resp.StatusCode}). jev-errors.log를 확인하세요.");
                     case HttpStatusCode.PaymentRequired:
                         LogError("HTTP 402 잔액 부족", null);
                         throw new JevFatalException("Jev 잔액이 부족합니다.");
@@ -158,11 +172,11 @@ public sealed class JevTidyJudge : ITidyJudge
     }
 
     /// <summary>Decisions API 요청 본문. 파일 하나가 state, 질문은 delete/keep 고르기 하나.</summary>
-    internal static string BuildRequest(TidyFile f, DateTime now)
+    internal static string BuildRequest(TidyFile f, DateTime now, string model = Model)
     {
         var request = new
         {
-            model = Model,
+            model,
             state = new
             {
                 path = f.FullPath,
@@ -205,11 +219,11 @@ public sealed class JevTidyJudge : ITidyJudge
     /// 중복 사본 하나에 대한 요청 본문: "이 사본을 남길까?" keep / delete 중 고르기.
     /// 같은 내용의 사본이 여러 곳에 있고 하나만 남는다는 사실과, 이 사본의 위치·이름·날짜만 보낸다(내용은 보내지 않는다).
     /// </summary>
-    internal static string BuildKeeperRequest(Domain.Models.FileEntry f, int copies)
+    internal static string BuildKeeperRequest(Domain.Models.FileEntry f, int copies, string model = Model)
     {
         var request = new
         {
-            model = Model,
+            model,
             state = new
             {
                 path = f.FullPath,

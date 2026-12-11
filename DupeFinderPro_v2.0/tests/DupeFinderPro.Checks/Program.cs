@@ -874,7 +874,8 @@ try
     {
         var adv = Setup("adv", 3, consent: true, keep: 0);
         var fake = new FakeAdvisor(adv.Copies[2].FullPath);
-        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(adv.Ops, new FileVerifier(), log, TestStaging(adv.Ops)), null, fake);
+        var advRep = Path.Combine(Path.GetDirectoryName(adv.Copies[0].FullPath)!, "adv-reports");
+        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(adv.Ops, new FileVerifier(), log, TestStaging(adv.Ops)), null, fake, advRep);
         vm.LoadJob(new ScanJob("adv", null!) { Result = new ScanResult([new DuplicateGroup(HashOf(adv.Copies[0].FullPath), adv.Copies)], 3, 100, TimeSpan.Zero, []) });
         var g = vm.Groups[0];
 
@@ -893,6 +894,14 @@ try
         var alive = Alive(adv.Copies);
         Check($"S12-7 applying the advice keeps exactly the advised copy and runs nothing (keep={string.Join(",", keepIdx)}, files left={alive})",
             keepIdx.SequenceEqual([2]) && alive == 3);
+
+        // S12-9: 받은 추천은 판정 저장 폴더의 중복추천\추천-*.csv 에 남는다(추천한 사본에 표시)
+        var advCsv = Directory.Exists(Path.Combine(advRep, "중복추천")) ? Directory.GetFiles(Path.Combine(advRep, "중복추천"), "추천-*.csv").FirstOrDefault() : null;
+        var advText = advCsv is null ? string.Empty : File.ReadAllText(advCsv);
+        var advLines = advText.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Check($"S12-9 the keeper advice is saved to a CSV with the advised copy marked (rows={advLines.Length - 1}, path={vm.AdviceReportPath})",
+            advCsv is not null && advText.StartsWith("그룹,경로") && advLines.Length - 1 == 3 && advLines.Count(l => l.Contains("남길 사본")) == 1
+            && advLines.Any(l => l.Contains("남길 사본") && l.Contains(Path.GetFileName(adv.Copies[2].FullPath))));
     }
 
     // ── agy 답 읽기(S12-8): 그룹 번호로 맞추고, 빠지거나 범위 밖이면 그 그룹만 실패한다 ──
@@ -1133,6 +1142,31 @@ try
                 kstate.EnumerateObject().Select(p => p.Name).Order().SequenceEqual(
                     ["created", "extension", "file_name", "folder_kind", "identical_copies", "modified", "path", "size", "used_by_a_program"])
                 && kreq.RootElement.GetProperty("questions").GetProperty("verdict").GetProperty("criteria").EnumerateObject().Select(p => p.Name).Order().SequenceEqual(["delete", "keep"]));
+        }
+
+        // S13-19: 키 모양에 따라 주소와 모델 이름이 정해지고, 그 이름이 요청 본문에 그대로 들어간다
+        {
+            var (orUrl, orModel) = DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.RouteFor("sk-or-v1-abc");
+            var (dirUrl, dirModel) = DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.RouteFor("ts_abc123");
+            var tf = new DupeFinderPro.Application.TidyFile(@"C:\x\a.zip", 10, DateTime.Now.AddDays(-90), DateTime.Now.AddDays(-90), DateTime.Now.AddDays(-90), false, false);
+            string BodyModel(string m) => System.Text.Json.JsonDocument.Parse(DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.BuildRequest(tf, DateTime.Now, m)).RootElement.GetProperty("model").GetString()!;
+            Check($"S13-19 sk-or- keys go to OpenRouter and other keys to api.typesafe.ai, and the body carries the matching model ({orUrl} {orModel} / {dirUrl} {dirModel})",
+                orUrl.Contains("openrouter.ai") && orModel == "typesafe/jev-1.13" && dirUrl == "https://api.typesafe.ai/v1/systemone" && dirModel == "jev-latest"
+                && BodyModel(orModel) == orModel && BodyModel(dirModel) == dirModel);
+        }
+
+        // S12-10: 같은 그룹을 다시 추천받으면 그 그룹의 줄만 새 결과로 바뀐다
+        {
+            FileEntry En(string p) => new(p, Path.GetFileName(p), 5, DateTime.Now, DateTime.Now, 0);
+            var rep = new DupeFinderPro.ViewModels.Duplicate.KeeperAdviceReport();
+            var g1 = new[] { En(@"C:\a\x.bin"), En(@"C:\b\x.bin") };
+            rep.Add(g1, new KeeperAdviceResult(null, "연결 실패"), AdvisorProvider.Jev);
+            rep.Add(g1, new KeeperAdviceResult(new KeeperAdvice(@"C:\a\x.bin", "Jev: 이 사본을 남길 확률 90%"), null), AdvisorProvider.Jev);
+            var rdir2 = Path.Combine(dir, "adv-rep2");
+            var csv2 = File.ReadAllText(rep.Save(rdir2, "t")!);
+            var rows2 = csv2.Split((char)10, StringSplitOptions.RemoveEmptyEntries);
+            Check($"S12-10 advising the same group again replaces its rows instead of adding more (rows={rows2.Length - 1}, groups={rep.Groups})",
+                rows2.Length - 1 == 2 && rep.Groups == 1 && csv2.Contains("남길 사본") && !csv2.Contains("연결 실패"));
         }
 
         // S13-15: 고른 파일 바로 삭제(휴지통) — 확인 전에는 지우지 않고, 살핀 뒤 바뀐 파일은 건드리지 않는다
