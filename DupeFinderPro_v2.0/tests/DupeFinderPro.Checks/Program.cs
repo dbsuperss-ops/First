@@ -1207,6 +1207,45 @@ try
             scanned.Files.Select(f => f.FileName).SequenceEqual(["c.tmp"]) && scanned.ExcludedFolders == 2);
     }
 
+    // ── 스캔 기록 저장: 껐다 켜도 기록과 결과가 남는다 ──────────────────────
+    {
+        var hdir = Path.Combine(dir, "scan-history");
+        var filter = ScanFilter.Empty with { IncludePaths = [@"D:\a", @"C:\b"], FileTypes = new HashSet<FileTypeCategory> { FileTypeCategory.Images }, MinSizeBytes = 5 };
+        var f1 = new FileEntry(@"D:\a\x.jpg", "x.jpg", 10, DateTime.Now, DateTime.Now, 0) { FullHash = "AB" };
+        var f2 = new FileEntry(@"D:\a\y.jpg", "y.jpg", 10, DateTime.Now, DateTime.Now, 1) { FullHash = "AB" };
+        var repo1 = new JsonScanJobRepository(hdir);
+        var done = new ScanJob("저장 시험", filter);
+        repo1.Add(done);
+        done.Result = new ScanResult([new DuplicateGroup("AB", [f1, f2]) { SuggestedKeep = f1 }], 2, 10, TimeSpan.FromSeconds(3), []);
+        done.Status = ScanJobStatus.Completed;
+        repo1.Update(done);
+        var cutOff = new ScanJob("도중에 꺼짐", filter);
+        repo1.Add(cutOff);
+        cutOff.Status = ScanJobStatus.Running;
+        repo1.Update(cutOff);
+
+        var repo2 = new JsonScanJobRepository(hdir);   // 프로그램을 다시 켠 것과 같다
+        var back = repo2.GetById(done.Id);
+        Check($"S14-1 a finished scan comes back after a restart (jobs={repo2.GetAll().Count})",
+            back is { Status: ScanJobStatus.Completed, Name: "저장 시험" } && back.CreatedAt == done.CreatedAt);
+        Check("S14-2 its result and keeper come back with it",
+            back?.Result is { } sr && sr.DuplicateGroups.Count == 1 && sr.DuplicateGroups[0].Files.Count == 2
+            && sr.DuplicateGroups[0].SuggestedKeep?.FileName == "x.jpg" && sr.FilesScanned == 2 && sr.DuplicateGroups[0].WastedBytes == 10);
+        Check("S14-3 the folders and file types it was scanned with come back",
+            back?.Filter is { } bf && bf.IncludePaths.SequenceEqual([@"D:\a", @"C:\b"]) && bf.FileTypes.Contains(FileTypeCategory.Images) && bf.MinSizeBytes == 5);
+        Check("S14-4 a scan that was cut off by closing the program shows as cancelled",
+            repo2.GetById(cutOff.Id)?.Status == ScanJobStatus.Cancelled);
+        Check("S14-5 the latest completed scan is found after a restart", repo2.GetLatestCompleted()?.Id == done.Id);
+
+        var many = new JsonScanJobRepository(Path.Combine(dir, "scan-history-many"));
+        for (var n = 0; n < JsonScanJobRepository.MaxKept + 5; n++) many.Add(new ScanJob($"n{n}", filter));
+        Check($"S14-6 only the newest {JsonScanJobRepository.MaxKept} scans are kept ({new JsonScanJobRepository(Path.Combine(dir, "scan-history-many")).GetAll().Count})",
+            new JsonScanJobRepository(Path.Combine(dir, "scan-history-many")).GetAll().Count == JsonScanJobRepository.MaxKept);
+
+        File.WriteAllText(Path.Combine(hdir, "broken.json.gz"), "not gzip");
+        Check("S14-7 a broken record does not hide the others", new JsonScanJobRepository(hdir).GetAll().Count == 2);
+    }
+
     await OrganizeChecks.RunAsync(dir, Check);
 }
 finally

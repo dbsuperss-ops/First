@@ -7,6 +7,15 @@ public sealed class ScanJob
     public ScanJobStatus Status { get; set; } = ScanJobStatus.Pending;
     public ScanFilter Filter { get; }
     public DateTime CreatedAt { get; } = DateTime.Now;
+
+    /// <summary>저장해 둔 스캔 기록을 되살린다.</summary>
+    public ScanJob(Guid id, string name, ScanFilter filter, DateTime createdAt)
+    {
+        Id = id;
+        Name = name;
+        Filter = filter;
+        CreatedAt = createdAt;
+    }
     public ScanResult? Result { get; set; }
     public string? ErrorMessage { get; set; }
 

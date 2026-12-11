@@ -61,7 +61,7 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<ICleanupLog>(_ => new JsonlCleanupLog());
         sc.AddSingleton<IStagingStore>(sp => new StagingStore(sp.GetRequiredService<IFileOperationService>()));
         sc.AddSingleton<IAutoSelectStrategy,   KeeperRanker>();
-        sc.AddSingleton<IScanJobRepository,    InMemoryScanJobRepository>();
+        sc.AddSingleton<IScanJobRepository,    JsonScanJobRepository>();
         // Jev는 파일 분류 화면과 중복 추천이 같은 인스턴스(같은 키)를 쓴다.
         sc.AddSingleton<DupeFinderPro.Infrastructure.Tidy.JevTidyJudge>();
         sc.AddSingleton<IKeeperAdvisor>(sp => new DupeFinderPro.Infrastructure.Advice.KeeperAdvisorHub(
