@@ -1,4 +1,4 @@
-# Filewitch v1.2.10
+# Filewitch v1.3.0
 
 > Windows용 중복 파일 탐지 및 정리 도구 — Avalonia UI 기반 데스크탑 앱
 >
@@ -14,6 +14,7 @@
 
 | 버전 | 날짜 | 내용 |
 |------|------|------|
+| v1.3.0 | 2026-12-11 | 중복 파일 찾기를 정리 후보 찾기에 합침: 같은 파일 묶음(남길 것 1개 + 사본)과 빈 폴더를 함께 찾고, 묶음의 파일을 전부 고르는 처리는 막음. 기존 새 스캔·스캔 결과 화면과 남길 파일 추천은 없앰. 스캔 기록은 정리 후보 기록으로 이어 씀(다시 살펴보기). [전체를 Jev·agy에 한 번씩] 판정 추가. 사이드바에 버전 표시, [모든 드라이브] 버튼 |
 | v1.2.10 | 2026-12-11 | 스캔 기록이 프로그램을 꺼도 남도록 저장함(%APPDATA%\DupeFinderPro\scans, 최근 15건, 설정과 중복 결과 포함) |
 | v1.2.9 | 2026-12-11 | 디자인 테마를 Hallmark의 Vantage로 정함: 청흑 바탕에 주 동작·초점은 라임, 모서리 4px. 정리 후보 화면 설명을 세 줄로 나눔 |
 | v1.2.8 | 2026-12-11 | 화면 전체 새 디자인(흑연색 콘솔 톤, 메뉴 찾기/정리/기록 묶음, 판정은 글자+색), 중복 결과 화면 상단을 정하기/실행 두 줄로 정리하고 삭제 버튼 분리, 중복 결과의 남길 파일 추천을 D:\판정결과\중복추천\에 CSV로 저장 |
@@ -113,7 +114,7 @@ src/DupeFinderPro/
 │   └── Storage/          # InMemoryScanJobRepository, JSON 기반 Repository들
 └── ViewModels / Views/
     ├── HomeViewModel / HomeView
-    ├── Duplicate/        # DuplicateScan, Results, ScanHistory, Staging(보관함)
+    ├── Duplicate/        # ScanHistory(정리 후보 스캔 기록), Staging(보관함)
     ├── Tidy/             # TidyView, TidyViewModel
     └── Organize/         # ScenarioList, ScenarioEdit, OrganizeRun, OrganizeLog, OrganizeStats
 

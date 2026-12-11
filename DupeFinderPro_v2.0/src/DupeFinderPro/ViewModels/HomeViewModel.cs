@@ -15,8 +15,8 @@ public sealed partial class HomeViewModel : ViewModelBase
     // ── Navigation events wired by MainWindowViewModel ───────────────────
     public event Action? NavigateToScenarios;
     public event Action? NavigateToOrganize;
-    public event Action? NavigateToDuplicateScan;
-    public event Action? NavigateToDuplicateResults;
+    public event Action? NavigateToTidy;
+    public event Action? NavigateToHistory;
     /// <summary>확인할 일 알림의 [정리 기록 열기]·[보관함 열기].</summary>
     public event Action? NavigateToOrganizeLog;
     public event Action? NavigateToStaging;
@@ -104,15 +104,15 @@ public sealed partial class HomeViewModel : ViewModelBase
         var scanned  = s.TotalScansRun > 0;
         var organized = s.TotalFilesOrganized > 0;
         Headline = scanned
-            ? $"중복 {TotalWastedBytes}를 찾았습니다"
-            : "중복 파일을 찾아 비웁니다";
+            ? $"같은 파일 {TotalWastedBytes}를 찾았습니다"
+            : "정리할 파일을 찾아 비웁니다";
         SubLine = scanned
-            ? $"마지막 스캔 {LastScanTime}. 다시 스캔하면 새로 생긴 중복까지 찾습니다."
-            : "폴더를 고르면 같은 내용의 파일을 묶어 보여 줍니다. 지우기 전에 늘 확인을 받습니다.";
+            ? $"마지막 스캔 {LastScanTime}. 다시 살피면 새로 쌓인 정리 후보까지 찾습니다."
+            : "폴더를 고르면 같은 파일, 빈 폴더, 쓸데없는 파일을 후보로 모아 보여 줍니다. 지우기 전에 늘 확인을 받습니다.";
         HasScans = scanned;
         ScanLine = scanned
-            ? $"{s.TotalScansRun}번 스캔해 중복 {TotalDuplicatesFound}묶음을 찾았습니다."
-            : "아직 스캔한 적이 없습니다.";
+            ? $"{s.TotalScansRun}번 살펴 같은 파일 {TotalDuplicatesFound}묶음을 찾았습니다."
+            : "아직 살펴본 적이 없습니다.";
         OrganizeLine = organized
             ? $"파일 {TotalFilesOrganized}개({TotalBytesOrganized})를 옮겼습니다. 마지막 정리 {LastOrganizeTime}."
             : s.ActiveScenarioCount > 0
@@ -129,8 +129,8 @@ public sealed partial class HomeViewModel : ViewModelBase
     // ── Commands ─────────────────────────────────────────────────────────
     [RelayCommand] private void GoToScenarios()        => NavigateToScenarios?.Invoke();
     [RelayCommand] private void GoToOrganize()         => NavigateToOrganize?.Invoke();
-    [RelayCommand] private void GoToDuplicateScan()    => NavigateToDuplicateScan?.Invoke();
-    [RelayCommand] private void GoToDuplicateResults() => NavigateToDuplicateResults?.Invoke();
+    [RelayCommand] private void GoToTidy()    => NavigateToTidy?.Invoke();
+    [RelayCommand] private void GoToHistory() => NavigateToHistory?.Invoke();
     [RelayCommand] private void GoToOrganizeLog()      => NavigateToOrganizeLog?.Invoke();
     [RelayCommand] private void GoToStaging()          => NavigateToStaging?.Invoke();
 

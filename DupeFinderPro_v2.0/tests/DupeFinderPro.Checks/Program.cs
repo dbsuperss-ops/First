@@ -59,41 +59,6 @@ try
             skipped.Select(f => f.FileName).Order().SequenceEqual(["locked-A.bin", "locked-B.bin"]));
     }
 
-    // ── 결과 화면 준비 ─────────────────────────────────────────────────
-    (ResultsViewModel Vm, FileEntry[] Copies, TempDelete Ops) Setup(string tag, int count, bool? consent, int keep = 0, Func<int, PathClass>? classOf = null, bool recycle = true)
-    {
-        var copies = Enumerable.Range(0, count)
-            .Select(i => Make($"{tag}-{i}.bin", 50, 9) with { Class = classOf?.Invoke(i) ?? PathClass.Normal })
-            .ToArray();
-        var group = new DuplicateGroup(HashOf(copies[0].FullPath), copies) { SuggestedKeep = copies[keep] };
-        var ops = new TempDelete(dir);
-        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log, TestStaging(ops)))
-        {
-            QuarantinePath = Path.Combine(dir, "quarantine"),
-            UseRecycleBin = recycle,
-        };
-        if (consent is { } yes)
-            vm.ConfirmPlanAsync = _ => Task.FromResult(yes);
-        vm.LoadJob(new ScanJob(tag, null!) { Result = new ScanResult([group], count, 100, TimeSpan.Zero, []) });
-        return (vm, copies, ops);
-    }
-    int Alive(FileEntry[] c) => c.Count(f => File.Exists(f.FullPath));
-    FileEntryViewModel F(ResultsViewModel vm, int i) => vm.Groups[0].Files[i];
-    Task Delete(ResultsViewModel vm, int i) => F(vm, i).SetActionDeleteCommand.ExecuteAsync(null);
-    void SelectAllDelete(ResultsViewModel vm) { foreach (var f in vm.Groups[0].Files) f.SelectedAction = FileAction.Delete; }
-
-    // ── 일괄 삭제 확인 ─────────────────────────────────────────────────
-    async Task<(string[] Left, int Asked)> BulkDelete(string tag, bool? answer, int? deleteFirst)
-    {
-        var s = Setup(tag, 3, answer, keep: 1);
-        var asked = 0;
-        if (answer is { } yes) s.Vm.ConfirmPlanAsync = p => { asked = p.Files; return Task.FromResult(yes); };
-        if (deleteFirst is { } i)
-            await Delete(s.Vm, i);
-        await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-        return (s.Copies.Where(f => File.Exists(f.FullPath)).Select(f => f.FileName[(tag.Length + 1)..^4]).ToArray(), asked);
-    }
-
     // 보관함 시험용: 볼륨 루트 대신 이 검사의 임시 폴더 아래에 보관한다.
     StagingStore TestStaging(IFileOperationService ops, string? rootOverride = null)
     {
@@ -104,77 +69,7 @@ try
         return store;
     }
 
-    var r = await BulkDelete("yes", true, null);
-    Check($"confirmed delete keeps only the recommended file (asked={r.Asked})", r.Left.SequenceEqual(["1"]) && r.Asked == 2);
-    r = await BulkDelete("no", false, null);
-    Check("declined confirmation deletes nothing", r.Left.Length == 3 && r.Asked == 2);
-    r = await BulkDelete("noview", null, null);
-    Check("without a confirmation dialog nothing is deleted", r.Left.Length == 3);
-    r = await BulkDelete("gone", true, 1);
-    Check($"after the recommended copy is gone, one copy survives (left={string.Join(",", r.Left)})", r.Left.SequenceEqual(["0"]));
-
-    // ── 처음 선택값(I16) ───────────────────────────────────────────────
-    var s = Setup("initial", 3, true);
-    Check($"I16 initial selection is keep for every file ({string.Join(",", s.Vm.Groups[0].Files.Select(f => f.SelectedAction))})",
-        s.Vm.Groups[0].Files.All(f => f.IsKeep));
-    await s.Vm.ApplyAllCommand.ExecuteAsync(null);
-    Check($"I16 apply all right after a scan deletes nothing (alive={Alive(s.Copies)})", Alive(s.Copies) == 3);
-
-    // ── 마지막 사본 보존 ───────────────────────────────────────────────
-    s = Setup("keeper-gone", 3, true);
-    await Delete(s.Vm, 0);
-    SelectAllDelete(s.Vm);
-    await s.Vm.ApplyAllCommand.ExecuteAsync(null);
-    Check($"keeper deleted, then apply all: a copy survives (alive={Alive(s.Copies)})", Alive(s.Copies) >= 1);
-
-    s = Setup("single", 2, true);
-    await Delete(s.Vm, 0);
-    await Delete(s.Vm, 1);
-    Check($"per-file delete cannot remove the last copy (alive={Alive(s.Copies)})", Alive(s.Copies) == 1);
-    Check("held file is not marked done and says why", !F(s.Vm, 1).IsDone && F(s.Vm, 1).Outcome == ActionOutcome.Held);
-
-    s = Setup("race", 2, true);
-    s.Ops.Gate = new TaskCompletionSource();
-    var first = Delete(s.Vm, 0);
-    var second = Delete(s.Vm, 1);
-    s.Ops.Gate.SetResult();
-    await Task.WhenAll(first, second);
-    Check($"two overlapping per-file deletes keep one copy (alive={Alive(s.Copies)})", Alive(s.Copies) == 1);
-
-    s = Setup("quarantine-mix", 2, true);
-    SelectAllDelete(s.Vm);
-    F(s.Vm, 0).SelectedAction = FileAction.Quarantine;
-    await s.Vm.ApplyAllCommand.ExecuteAsync(null);
-    Check($"quarantine one + delete the rest in one batch: nothing is removed (alive={Alive(s.Copies)})", Alive(s.Copies) == 2);
-
-    s = Setup("normal", 3, true);
-    s.Vm.Groups[0].AutoSelectCommand.Execute(null);
-    await s.Vm.ApplyAllCommand.ExecuteAsync(null);
-    Check($"normal apply all still deletes the other copies (alive={Alive(s.Copies)})", Alive(s.Copies) == 1 && File.Exists(s.Copies[0].FullPath));
-
-    s = Setup("declined", 3, false);
-    {
-        var f = s.Vm.Groups[0].Files;
-        f[0].SelectedAction = FileAction.Delete; f[1].SelectedAction = FileAction.Keep;
-        f[2].SelectedAction = FileAction.Quarantine; f[2].IsChecked = false;
-        string State() => string.Join(" ", f.Select(x => $"{x.SelectedAction}/{x.IsChecked}"));
-        var before = State();
-        await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-        Check($"declined delete-duplicates keeps selections (after={State()})", State() == before && Alive(s.Copies) == 3);
-    }
-
     // ── 기준 폴더(S2): 기준 폴더의 파일은 어떤 경로로도 처리하지 않는다 ──────────
-    s = Setup("ref-bulk", 3, true, keep: 1, classOf: i => i == 0 ? PathClass.Reference : PathClass.Normal);
-    await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-    Check($"S2-1 delete-duplicates leaves files in a reference folder (alive={string.Join(",", s.Copies.Select(c => File.Exists(c.FullPath) ? 1 : 0))})",
-        File.Exists(s.Copies[0].FullPath) && File.Exists(s.Copies[1].FullPath) && !File.Exists(s.Copies[2].FullPath));
-    s = Setup("ref-single", 2, true, classOf: i => i == 1 ? PathClass.Reference : PathClass.Normal);
-    await Delete(s.Vm, 1);
-    s.Vm.Groups[0].AutoSelectCommand.Execute(null);
-    F(s.Vm, 1).SelectedAction = FileAction.Delete;
-    await s.Vm.ApplyAllCommand.ExecuteAsync(null);
-    Check($"S2-1 per-file and apply-all actions skip a reference file (ref alive={File.Exists(s.Copies[1].FullPath)}, other alive={File.Exists(s.Copies[0].FullPath)})",
-        File.Exists(s.Copies[1].FullPath) && File.Exists(s.Copies[0].FullPath));
     {
         var refCopies = new[] { Make("ref-direct-0.bin", 50, 11), Make("ref-direct-1.bin", 50, 11) with { Class = PathClass.Reference } };
         var direct = await new CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), log, TestStaging(new TempDelete(dir))).ExecuteAsync(new GroupPlan(
@@ -200,28 +95,7 @@ try
         Check($"S3-2 within a class: search folder order, shallower path, older file, then name ({k3.FullPath}, {k4.FullPath}, {k5.FullPath}, {k6.FullPath})",
             k3.FullPath == @"F:\a\deep\a.bin" && k4.FullPath == @"F:\b\a.bin" && k5.FullPath == @"F:\c\a.bin" && k6.FullPath == @"F:\b\a.bin");
     }
-    s = Setup("disposable", 2, true, classOf: _ => PathClass.Disposable);
-    await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-    Check($"S3-3 a group whose keeper is in a temporary folder is left out of delete-duplicates (alive={Alive(s.Copies)}, warning={s.Vm.Groups[0].KeeperWarning})",
-        Alive(s.Copies) == 2 && !string.IsNullOrEmpty(s.Vm.Groups[0].KeeperWarning));
-    s = Setup("survivor", 3, true, keep: 2);
-    await Delete(s.Vm, 0);
-    Check($"S3-4 the copy kept open during a delete is the recommended file ({log.Entries.LastOrDefault()?.SurvivorPath})",
-        log.Entries.LastOrDefault()?.SurvivorPath == s.Copies[2].FullPath);
-
     // ── 작업 기록 v2(S4) ─────────────────────────────────────────────────
-    s = Setup("log-v2", 3, true, keep: 1);
-    var batchesBefore = log.Batches.Count;
-    await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-    {
-        var mine = log.Entries.Where(e => e.OriginalPath.Contains("log-v2-")).ToList();
-        var batch = log.Batches.Skip(batchesBefore).FirstOrDefault();
-        Check($"S4-1 log lines carry schema 2, batch, size and the surviving copy ({string.Join(" | ", mine.Select(e => $"{e.Schema},{e.SizeBytes},{Path.GetFileName(e.SurvivorPath)},{e.SurvivorId is not null}"))})",
-            mine.Count == 2 && mine.All(e => e.Schema == 2 && e.BatchId == batch.BatchId && e.SizeBytes == 50 &&
-                                              e.SurvivorPath == s.Copies[1].FullPath && e.SurvivorId is not null));
-        Check($"S4-3 the agreed plan is saved before anything runs (actions={batch.Actions}, entries before={batch.EntriesBefore})",
-            batch.BatchId != Guid.Empty && batch.Actions == 2 && log.Entries.Take(batch.EntriesBefore).All(e => !e.OriginalPath.Contains("log-v2-")));
-    }
     {
         var journalDir = Path.Combine(dir, "journal");
         var journal = new JsonlCleanupLog(Path.Combine(journalDir, "cleanup-log.jsonl"));
@@ -317,77 +191,6 @@ try
         Check($"S5-6 emptying a batch is a separate, explicit action (purged={purged}, listed after={staging.ListBatches().Any(b => b.BatchId == old)})",
             purged && !staging.ListBatches().Any(b => b.BatchId == old));
     }
-    s = Setup("stage-last", 2, true, recycle: false);
-    await Delete(s.Vm, 0);
-    await Delete(s.Vm, 1);
-    Check($"S5-7 with staging as the default, the last copy still stays (alive={Alive(s.Copies)}, second={F(s.Vm, 1).Outcome})",
-        Alive(s.Copies) == 1 && F(s.Vm, 0).CanRestore && F(s.Vm, 1).Outcome == ActionOutcome.Held);
-    s = Setup("stage-bulk", 3, true, keep: 1, recycle: false);
-    await s.Vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-    Check($"S5-7 delete-duplicates moves the extra copies into staging (alive={Alive(s.Copies)}, staged={s.Vm.Groups[0].StagedCount})",
-        Alive(s.Copies) == 1 && File.Exists(s.Copies[1].FullPath) && s.Vm.Groups[0].StagedCount == 2);
-
-    // ── 확인 창 요약(S6) ─────────────────────────────────────────────────
-    {
-        // 두 폴더에 나뉜 그룹 3개: 폴더별 줄의 합이 계획 전체와 같아야 한다.
-        var ops = new TempDelete(dir);
-        var groups = new List<DuplicateGroup>();
-        for (var i = 0; i < 3; i++)
-        {
-            var folderA = Path.Combine(dir, "review", "alpha", "sub");
-            var folderB = Path.Combine(dir, "review", i == 2 ? "beta" : "alpha", "deep", "er");
-            Directory.CreateDirectory(folderA);
-            Directory.CreateDirectory(folderB);
-            var bytes = Enumerable.Repeat((byte)(40 + i), 100 + i).ToArray();
-            var a = Path.Combine(folderA, $"r{i}.bin");
-            var b = Path.Combine(folderB, $"r{i}.bin");
-            File.WriteAllBytes(a, bytes);
-            File.WriteAllBytes(b, bytes);
-            var entries = new[] { a, b }.Select(x => new FileEntry(x, Path.GetFileName(x), bytes.Length, DateTime.Now, DateTime.Now, 0)).ToArray();
-            groups.Add(new DuplicateGroup(HashOf(a), entries) { SuggestedKeep = entries[0] });
-        }
-        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log, TestStaging(ops))) { UseRecycleBin = true };
-        vm.LoadJob(new ScanJob("review", null!) { Result = new ScanResult(groups, 6, 0, TimeSpan.Zero, []) });
-        PlanSummary? seen = null;
-        var exportPath = Path.Combine(dir, "review-plan.json");
-        vm.ConfirmPlanAsync = p => { seen = p; vm.ExportPendingPlan(exportPath); return Task.FromResult(false); };
-        await vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-        Check($"S6-1 the confirmation shows per-folder lines that add up to the whole plan ({seen?.Files} files, {seen?.Bytes} B, {string.Join(" | ", seen?.ByFolder.Select(l => $"{Path.GetRelativePath(dir, l.Folder)}={l.Files}/{l.Bytes}") ?? [])})",
-            seen is { Files: 3, Groups: 3, Mode: CleanupMode.RecycleBin } && seen.ByFolder.Sum(l => l.Files) == 3 && seen.ByFolder.Sum(l => l.Bytes) == seen.Bytes &&
-            seen.Bytes == 100 + 101 + 102 && seen.ByFolder.Count >= 1);
-        Check($"S6-2 large plans need the file count typed in (200 files={PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 200, 1, [], [], CleanupMode.Staging))}, 201={PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 201, 1, [], [], CleanupMode.Staging))}, 6GB={PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 2, 6L << 30, [], [], CleanupMode.Staging))})",
-            !PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 200, 1, [], [], CleanupMode.Staging)) &&
-            PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 201, 1, [], [], CleanupMode.Staging)) &&
-            PlanSummary.NeedsTypedConfirmation(new PlanSummary(1, 2, 6L << 30, [], [], CleanupMode.Staging)));
-        var exported = PlanExport.Read(exportPath);
-        Check($"S6-5 the saved plan reads back as the same list of actions ({exported.Count})",
-            exported.Count == 3 && exported.Select(e => e.Path).Order().SequenceEqual(groups.Select(g => g.Files[1].FullPath).Order()) &&
-            exported.All(e => e.Action == nameof(FileAction.Delete)));
-
-        // 스캔 직후(모두 "유지")에도 [전체 선택] → [삭제]가 바로 동작한다. 그룹마다 남길 파일 1개는 유지로 두고, 디스크는 건드리지 않는다.
-        vm.CheckAllCommand.Execute(null);
-        vm.SetAllDeleteCommand.Execute(null);
-        var perGroup = vm.Groups.Select(g => (keep: g.Files.Count(f => f.IsKeep), del: g.Files.Count(f => f.IsDelete))).ToList();
-        Check($"S6-6 check all + bulk delete right after a scan deletes all but one per group and touches no file (per group keep/delete={string.Join(",", perGroup.Select(x => $"{x.keep}/{x.del}"))}, notice={vm.BulkNotice})",
-            perGroup.Count == 3 && perGroup.All(x => x.keep == 1 && x.del == 1) &&
-            groups.All(g => g.Files.All(f => File.Exists(f.FullPath))));
-
-        vm.MaxActionsPerRun = 2;
-        // 한도를 넘는 계획은 거부하지 않고 나눠서 실행한다. 동의는 계획 전체에 한 번, 거절하면 아무것도 지우지 않는다.
-        PlanSummary? bigSeen = null;
-        vm.ConfirmPlanAsync = p => { bigSeen = p; return Task.FromResult(false); };
-        await vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-        Check($"S6-3 a plan larger than the per-run limit asks once, says it will be split, and declining runs nothing (warnings={string.Join("|", bigSeen?.Warnings ?? [])})",
-            bigSeen is { Files: 3 } && bigSeen.Warnings.Any(w => w.Contains("나눠")) && !vm.HasScanError &&
-            groups.All(g => g.Files.All(f => File.Exists(f.FullPath))));
-
-        var asks = 0;
-        vm.ConfirmPlanAsync = _ => { asks++; return Task.FromResult(true); };
-        await vm.DeleteDuplicatesCommand.ExecuteAsync(null);
-        Check($"S6-3b accepting once runs every chunk (asks={asks}, kept={groups.Count(g => File.Exists(g.Files[0].FullPath))}, deleted={groups.Count(g => !File.Exists(g.Files[1].FullPath))}, finished={vm.IsFinished}, title={vm.FinishTitle})",
-            asks == 1 && groups.All(g => File.Exists(g.Files[0].FullPath) && !File.Exists(g.Files[1].FullPath)) && vm.IsFinished && !vm.HasScanError);
-    }
-
     // ── 검색 폴더 겹침 ─────────────────────────────────────────────────
     var root = Path.Combine(dir, "scan");
     var sub = Path.Combine(root, "sub");
@@ -454,16 +257,6 @@ try
     var (hGroups, _, hAliases) = await detector.DetectAsync(hardFound, new Progress<ScanProgress>());
     Check($"I1 hard links are merged, not grouped (link={File.Exists(hardB)}, entries={hardFound.Count}, groups={hGroups.Count}, merged={hAliases.Count})",
         File.Exists(hardB) && hardFound.Count == 2 && hGroups.Count == 0 && hAliases.Count == 1);
-    {
-        var entries = new[] { hardA, hardB }.Select(p => new FileEntry(p, Path.GetFileName(p), 64, DateTime.Now, DateTime.Now, 0)).ToArray();
-        var ops = new TempDelete(dir);
-        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), log, TestStaging(ops))) { ConfirmPlanAsync = _ => Task.FromResult(true), UseRecycleBin = true };
-        vm.LoadJob(new ScanJob("hard", null!) { Result = new ScanResult([new DuplicateGroup(HashOf(hardA), entries)], 2, 64, TimeSpan.Zero, []) });
-        await Delete(vm, 0);
-        Check($"I1 a hard link is not a surviving copy of its twin (deleted={ops.Deleted}, status={F(vm, 0).StatusMessage})",
-            ops.Deleted == 0 && F(vm, 0).Outcome == ActionOutcome.Held && File.Exists(hardA));
-    }
-
     // ── 항상 제외하는 폴더(I19)·빈 파일(I7) ────────────────────────────
     var q = Path.Combine(dir, "q-scan");
     var marked = Path.Combine(q, "my-quarantine");
@@ -560,140 +353,6 @@ try
     var eIncluded = (await new FileScanner().ScanAsync(ScanFilter.Empty with { IncludePaths = [empty], ExcludeSystemFiles = false, IncludeEmptyFiles = true }, new Progress<ScanProgress>())).Files;
     Check($"I7 empty files are excluded by default and included on request ({eDefault.Count}/{eIncluded.Count})", eDefault.Count == 0 && eIncluded.Count == 2);
 
-    // ── 파일별 삭제 확인(I6)·중복 실행(I4)·결과 표시(I3) ───────────────
-    s = Setup("confirm", 2, false);
-    await Delete(s.Vm, 0);
-    Check($"I6 declined per-file delete changes nothing (alive={Alive(s.Copies)}, action={F(s.Vm, 0).SelectedAction})",
-        Alive(s.Copies) == 2 && F(s.Vm, 0).IsKeep && s.Ops.Deleted == 0);
-
-    s = Setup("overlap", 3, true);
-    s.Ops.Gate = new TaskCompletionSource();
-    var running = Delete(s.Vm, 0);
-    var again = Delete(s.Vm, 0);
-    s.Ops.Gate.SetResult();
-    await Task.WhenAll(running, again);
-    Check($"I4 an overlapping call on the same file does not run twice (calls={s.Ops.Calls}, outcome={F(s.Vm, 0).Outcome})",
-        s.Ops.Calls == 1 && F(s.Vm, 0).Outcome == ActionOutcome.Succeeded);
-
-    s = Setup("fail", 2, true);
-    await F(s.Vm, 0).SetActionMoveCommand.ExecuteAsync(null); // 이동 경로 기본값은 빈 문자열
-    Check($"I3 a failed move is not shown as done (status={F(s.Vm, 0).StatusMessage})",
-        !F(s.Vm, 0).IsDone && F(s.Vm, 0).Outcome == ActionOutcome.Failed && File.Exists(s.Copies[0].FullPath));
-
-    s = Setup("missing", 3, true);
-    File.Delete(s.Copies[0].FullPath);
-    await Delete(s.Vm, 0);
-    Check($"I3 a file that is already gone is reported as skipped (status={F(s.Vm, 0).StatusMessage})",
-        !F(s.Vm, 0).IsDone && F(s.Vm, 0).Outcome == ActionOutcome.Skipped);
-
-    s = Setup("aborted", 2, true);
-    s.Ops.ThrowCancel = true;
-    await Delete(s.Vm, 0);
-    Check($"I3 an aborted delete is not swallowed as an error or shown as done (status={F(s.Vm, 0).StatusMessage})",
-        !F(s.Vm, 0).IsDone && F(s.Vm, 0).Outcome == ActionOutcome.Cancelled);
-
-    // ── 2단계: 삭제 직전 내용 확인(I2) ─────────────────────────────────
-    s = Setup("keeper-changed", 2, true);
-    File.WriteAllBytes(s.Copies[1].FullPath, Enumerable.Repeat((byte)8, 50).ToArray()); // 같은 크기, 다른 내용
-    await Delete(s.Vm, 0);
-    Check($"I2 a keeper whose content changed since the scan is not a surviving copy (alive={Alive(s.Copies)}, status={F(s.Vm, 0).StatusMessage})",
-        Alive(s.Copies) == 2 && F(s.Vm, 0).Outcome == ActionOutcome.Held);
-
-    s = Setup("target-changed", 2, true);
-    File.WriteAllBytes(s.Copies[0].FullPath, Enumerable.Repeat((byte)8, 50).ToArray());
-    await Delete(s.Vm, 0);
-    Check($"I2 a target whose content changed since the scan is not deleted (alive={Alive(s.Copies)}, status={F(s.Vm, 0).StatusMessage})",
-        Alive(s.Copies) == 2 && F(s.Vm, 0).StatusMessage == CleanupOrchestrator.ChangedMessage);
-
-    s = Setup("keeper-locked", 2, true);
-    string? writeToKeeper = null;
-    s.Ops.BeforeDelete = _ =>
-    {
-        try { using var w = new FileStream(s.Copies[1].FullPath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete); writeToKeeper = "allowed"; }
-        catch (IOException) { writeToKeeper = "denied"; }
-    };
-    await Delete(s.Vm, 0);
-    Check($"I2 the keeper cannot be written while a copy is being deleted (write={writeToKeeper}, alive={Alive(s.Copies)})",
-        writeToKeeper == "denied" && Alive(s.Copies) == 1);
-
-    // ── 2단계: 동의한 계획만 실행(I5)·취소 ────────────────────────────
-    s = Setup("plan-fixed", 3, true);
-    F(s.Vm, 1).SelectedAction = FileAction.Delete;
-    s.Vm.ConfirmPlanAsync = _ => { F(s.Vm, 2).SelectedAction = FileAction.Delete; return Task.FromResult(true); };
-    await s.Vm.ApplyAllCommand.ExecuteAsync(null);
-    Check($"I5 a selection changed while the dialog is open is not executed (alive={string.Join(",", s.Copies.Select(c => File.Exists(c.FullPath)))})",
-        File.Exists(s.Copies[0].FullPath) && !File.Exists(s.Copies[1].FullPath) && File.Exists(s.Copies[2].FullPath));
-
-    s = Setup("cancel", 4, true);
-    s.Vm.Groups[0].AutoSelectCommand.Execute(null);
-    var cancelVm = s.Vm;
-    s.Ops.BeforeDelete = _ => cancelVm.CancelApplyCommand.Execute(null); // 첫 파일을 지우는 도중에 "처리 중단"
-    await s.Vm.ApplyAllCommand.ExecuteAsync(null);
-    var outcomes = s.Vm.Groups[0].Files.Skip(1).Select(f => f.Outcome).ToList();
-    Check($"I5 cancel stops the remaining files ({string.Join(",", outcomes)}, alive={Alive(s.Copies)}, applying={s.Vm.IsApplying})",
-        outcomes.Count(o => o == ActionOutcome.Succeeded) == 1 && outcomes.Count(o => o == ActionOutcome.Cancelled) == 2 &&
-        Alive(s.Copies) == 3 && !s.Vm.IsApplying);
-
-    // ── 2단계: "유지"가 잠그지 않음(I13) ───────────────────────────────
-    s = Setup("keep-then-delete", 2, true);
-    F(s.Vm, 0).SetActionKeepCommand.Execute(null);
-    await Delete(s.Vm, 0);
-    Check($"I13 a file marked keep can still be deleted later (alive={Alive(s.Copies)}, outcome={F(s.Vm, 0).Outcome})",
-        !File.Exists(s.Copies[0].FullPath) && F(s.Vm, 0).Outcome == ActionOutcome.Succeeded);
-
-    // ── 2단계: 이동·격리(I20) ──────────────────────────────────────────
-    s = Setup("move-then-delete", 2, true);
-    s.Vm.MoveToPath = Path.Combine(dir, "archive");
-    await F(s.Vm, 0).SetActionMoveCommand.ExecuteAsync(null);
-    var movedPath = F(s.Vm, 0).CurrentPath;
-    await Delete(s.Vm, 1);
-    Check($"I20 a verified moved copy counts as the surviving copy (moved={File.Exists(movedPath)}, original={File.Exists(s.Copies[0].FullPath)}, other={File.Exists(s.Copies[1].FullPath)})",
-        movedPath.StartsWith(Path.Combine(dir, "archive")) && File.Exists(movedPath) && !File.Exists(s.Copies[0].FullPath) &&
-        !File.Exists(s.Copies[1].FullPath) && F(s.Vm, 1).Outcome == ActionOutcome.Succeeded);
-
-    s = Setup("quarantine-last", 2, true);
-    await F(s.Vm, 0).SetActionQuarantineCommand.ExecuteAsync(null);
-    await F(s.Vm, 1).SetActionQuarantineCommand.ExecuteAsync(null);
-    Check($"I20 the last copy is not quarantined (first={F(s.Vm, 0).Outcome}, second={F(s.Vm, 1).Outcome}, alive={Alive(s.Copies)})",
-        F(s.Vm, 0).Outcome == ActionOutcome.Succeeded && F(s.Vm, 1).Outcome == ActionOutcome.Held && File.Exists(s.Copies[1].FullPath) &&
-        File.Exists(Path.Combine(dir, "quarantine", QuarantineFolder.MarkerFileName)));
-
-    s = Setup("move-same-folder", 2, true);
-    s.Vm.MoveToPath = dir;
-    await F(s.Vm, 0).SetActionMoveCommand.ExecuteAsync(null);
-    Check($"I20 moving into the file's own folder is refused (status={F(s.Vm, 0).StatusMessage})",
-        F(s.Vm, 0).Outcome == ActionOutcome.Failed && File.Exists(s.Copies[0].FullPath));
-
-    s = Setup("move-into-quarantine", 2, true);
-    s.Vm.MoveToPath = s.Vm.QuarantinePath;
-    await F(s.Vm, 0).SetActionMoveCommand.ExecuteAsync(null);
-    Check($"I20 moving into the quarantine folder is refused (status={F(s.Vm, 0).StatusMessage})",
-        F(s.Vm, 0).Outcome == ActionOutcome.Failed && File.Exists(s.Copies[0].FullPath));
-
-    if (otherVolumeDir is not null)
-    {
-        s = Setup("cross-volume", 2, true);
-        s.Vm.MoveToPath = otherVolumeDir;
-        await F(s.Vm, 0).SetActionMoveCommand.ExecuteAsync(null);
-        var target = F(s.Vm, 0).CurrentPath;
-        Check($"I20 a move to another volume copies, verifies, then removes the original (dest={target})",
-            F(s.Vm, 0).Outcome == ActionOutcome.Succeeded && File.Exists(target) && HashOf(target) == HashOf(s.Copies[1].FullPath) &&
-            !File.Exists(s.Copies[0].FullPath) && !Directory.EnumerateFiles(otherVolumeDir, "*.dfp-partial").Any());
-    }
-    else
-    {
-        Console.WriteLine("SKIP I20 cross-volume move (no other volume found)");
-    }
-
-    // ── 5단계: 처리 후 요약 통계(I18) ──────────────────────────────────
-    s = Setup("stats", 3, true);
-    var wastedBefore = s.Vm.TotalWasted;
-    await F(s.Vm, 0).SetActionQuarantineCommand.ExecuteAsync(null);
-    var afterQuarantine = (s.Vm.TotalWasted, s.Vm.HasFreedSpace);
-    await Delete(s.Vm, 1);
-    Check($"I18 summary counts only deleted files as freed (before={wastedBefore}, after quarantine={afterQuarantine}, after delete={s.Vm.TotalWasted}/{s.Vm.FreedSpace}, groups={s.Vm.TotalGroups})",
-        wastedBefore == "100 B" && afterQuarantine == ("100 B", false) && s.Vm.TotalWasted == "50 B" && s.Vm.FreedSpace == "50 B" && s.Vm.TotalGroups == 1);
-
     // ── 5단계: 작은 파일 해시 재사용의 경계 ────────────────────────────
     var edge = Path.Combine(dir, "edge");
     Directory.CreateDirectory(edge);
@@ -720,69 +379,6 @@ try
     }, new Progress<ScanProgress>())).Files;
     Check($"I8 excluding a folder does not exclude a sibling with a longer name (found={string.Join(",", exFound.Select(f => f.FileName))})",
         exFound.Select(f => f.FileName).SequenceEqual(["b.bin"]));
-
-    // ── 3단계: 휴지통에 넣을 수 없는 위치(I6) ──────────────────────────
-    // 로컬 디스크를 관리 공유(\\localhost\X$)로 열면 네트워크 경로라 휴지통에 들어가지 않는다.
-    var unc = $@"\\localhost\{dir[0]}${dir[2..]}";
-    if (Directory.Exists(unc))
-    {
-        s = Setup("unc", 2, true);
-        var real = new ResultsViewModel(null!, new CleanupOrchestrator(new FileOperationService(), new FileVerifier(), log, TestStaging(new FileOperationService())))
-        {
-            ConfirmPlanAsync = _ => Task.FromResult(true),
-            QuarantinePath = Path.Combine(dir, "quarantine"),
-            UseRecycleBin = true,
-        };
-        var uncCopies = new[] { s.Copies[0] with { FullPath = Path.Combine(unc, s.Copies[0].FileName) }, s.Copies[1] };
-        real.LoadJob(new ScanJob("unc", null!) { Result = new ScanResult([new DuplicateGroup(HashOf(s.Copies[0].FullPath), uncCopies)], 2, 50, TimeSpan.Zero, []) });
-        await Delete(real, 0);
-        Check($"I6 a file that cannot go to the recycle bin is not deleted (exists={File.Exists(s.Copies[0].FullPath)}, status={F(real, 0).StatusMessage})",
-            File.Exists(s.Copies[0].FullPath) && F(real, 0).StatusMessage == CleanupOrchestrator.NotRecyclableMessage);
-
-        // 네트워크 경로의 파일을 로컬 보관함으로: 같은 디스크여도 경로상 다른 볼륨이라 복사 → 확인 → 원본 삭제로 옮겨야 한다.
-        real.UseRecycleBin = false;
-        await Delete(real, 0);
-        Check($"S5-8 a file opened through a network path is staged with a verified copy (exists={File.Exists(s.Copies[0].FullPath)}, status={F(real, 0).StatusMessage}, staged={File.Exists(F(real, 0).CurrentPath)})",
-            !File.Exists(s.Copies[0].FullPath) && F(real, 0).Outcome == ActionOutcome.Succeeded && File.Exists(F(real, 0).CurrentPath));
-    }
-    else
-    {
-        Console.WriteLine($"SKIP I6 recycle bin refusal ({unc} not reachable)");
-    }
-
-    // ── 3단계: 같은 실체의 폴더 거부·작업 기록·되돌리기(I14) ──────────
-    s = Setup("alias-folder", 2, true);
-    var dirAlias = Path.Combine(Path.GetDirectoryName(dir)!, $"alias-{Guid.NewGuid():N}");
-    Mklink($"/J \"{dirAlias}\" \"{dir}\"");
-    s.Vm.MoveToPath = dirAlias;
-    await F(s.Vm, 0).SetActionMoveCommand.ExecuteAsync(null);
-    Check($"I14 moving into the file's own folder through a junction is refused (junction={Directory.Exists(dirAlias)}, status={F(s.Vm, 0).StatusMessage})",
-        Directory.Exists(dirAlias) && F(s.Vm, 0).Outcome == ActionOutcome.Failed && File.Exists(s.Copies[0].FullPath));
-    if (Directory.Exists(dirAlias)) Directory.Delete(dirAlias);
-
-    s = Setup("logged", 2, true);
-    var logBefore = log.Entries.Count;
-    await Delete(s.Vm, 0);
-    var logged = log.Entries.Skip(logBefore).ToList();
-    Check($"I14 every action is written to the cleanup log ({string.Join(",", logged.Select(e => $"{e.Action}/{e.Outcome}"))})",
-        logged.Count == 1 && logged[0].Action == "Delete" && logged[0].Outcome == "Succeeded" && logged[0].OriginalPath == s.Copies[0].FullPath);
-
-    s = Setup("restore", 2, true);
-    await F(s.Vm, 0).SetActionQuarantineCommand.ExecuteAsync(null);
-    var quarantined = F(s.Vm, 0).CurrentPath;
-    var canRestore = F(s.Vm, 0).CanRestore;
-    await F(s.Vm, 0).RestoreCommand.ExecuteAsync(null);
-    Check($"I14 a quarantined file can be restored to its original path (canRestore={canRestore}, back={File.Exists(s.Copies[0].FullPath)}, status={F(s.Vm, 0).StatusMessage})",
-        canRestore && File.Exists(s.Copies[0].FullPath) && !File.Exists(quarantined) && !F(s.Vm, 0).IsDone && !F(s.Vm, 0).CanRestore &&
-        log.Entries[^1].Action == "Restore");
-
-    s = Setup("restore-blocked", 2, true);
-    await F(s.Vm, 0).SetActionQuarantineCommand.ExecuteAsync(null);
-    File.WriteAllText(s.Copies[0].FullPath, "new file at the old path");
-    await F(s.Vm, 0).RestoreCommand.ExecuteAsync(null);
-    Check($"I14 restore never overwrites a file at the original path (status={F(s.Vm, 0).StatusMessage})",
-        F(s.Vm, 0).Outcome == ActionOutcome.Failed && File.ReadAllText(s.Copies[0].FullPath) == "new file at the old path" &&
-        File.Exists(F(s.Vm, 0).CurrentPath));
 
     using var cancelled = new CancellationTokenSource();
     cancelled.Cancel();
@@ -817,117 +413,6 @@ try
         var uncKind = DeviceProfile.KindOf($@"\\localhost\{dir[0]}${dir[2..]}");
         Check($"S11-2 device kinds: local={localKind} ({DeviceProfile.ParallelismFor(dir)} at once), network path={uncKind}",
             localKind is DeviceKind.Ssd or DeviceKind.Hdd && uncKind == DeviceKind.Network);
-    }
-
-    // ── 폴더째 겹치는 곳(S12-1~4) ─────────────────────────────────────
-    {
-        var (ra, rb) = FolderOverlap.RollUp(@"D:\사진\2020\여름", @"D:\사진 - 복사본\2020\여름");
-        var (da, db) = FolderOverlap.RollUp(@"D:\a\x", @"E:\a\x");
-        Check($"S12-1 matching sub-folders roll up to the copied folder, keeping one level under the drive ({ra} | {rb}; {da} | {db})",
-            ra == @"D:\사진" && rb == @"D:\사진 - 복사본" && da == @"D:\a" && db == @"E:\a");
-
-        // 원본 폴더 A와 그 복사본 B(하위 폴더 포함)에 같은 파일 4개, 우연히 겹친 C 하나.
-        foreach (var ovSub in new[] { @"ov\A\2020", @"ov\B\2020", @"ov\A\2021", @"ov\B\2021", @"ov\C" })
-            Directory.CreateDirectory(Path.Combine(dir, ovSub));
-        var groups = new List<DuplicateGroup>();
-        var pairs = new (string A, string B)[] { (@"ov\A\2020\p1.bin", @"ov\B\2020\p1.bin"), (@"ov\A\2020\p2.bin", @"ov\B\2020\p2.bin"),
-                                                 (@"ov\A\2021\p3.bin", @"ov\B\2021\p3.bin"), (@"ov\A\p4.bin", @"ov\B\p4.bin") };
-        byte fill = 40;
-        foreach (var (a, b) in pairs)
-        {
-            fill++;
-            var fa = Make(a, 70, fill);
-            var fb = Make(b, 70, fill);
-            groups.Add(new DuplicateGroup(HashOf(fa.FullPath), [fa, fb]));
-        }
-        var c1 = Make(@"ov\C\q.bin", 70, 99);
-        var c2 = Make(@"ov\A\q.bin", 70, 99);
-        groups.Add(new DuplicateGroup(HashOf(c1.FullPath), [c1, c2]));
-
-        var found = FolderOverlap.Find(groups);
-        var top = found.FirstOrDefault();
-        Check($"S12-2 a copied folder shows as one pair, a one-file coincidence does not ({found.Count} pairs, top={top?.Groups} groups)",
-            found.Count == 1 && top is not null && top.Groups == 4
-            && top.FolderA.EndsWith(@"ov\A", StringComparison.OrdinalIgnoreCase) && top.FolderB.EndsWith(@"ov\B", StringComparison.OrdinalIgnoreCase));
-
-        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(new TempDelete(dir), new FileVerifier(), log, TestStaging(new TempDelete(dir))));
-        vm.LoadJob(new ScanJob("ov", null!) { Result = new ScanResult(groups, 10, 100, TimeSpan.Zero, []) });
-        vm.FolderPairs[0].KeepACommand.Execute(null);
-        var inPair = vm.Groups.SelectMany(g => g.Files).ToList();
-        var bDelete = inPair.Where(f => f.FullPath.Contains(@"\ov\B\")).All(f => f.SelectedAction == FileAction.Delete);
-        var aKeep = inPair.Where(f => f.FullPath.Contains(@"\ov\A\")).All(f => f.SelectedAction == FileAction.Keep);
-        var allThere = groups.SelectMany(g => g.Files).All(f => File.Exists(f.FullPath));
-        Check($"S12-3 keeping folder A marks B's copies for deletion only, narrows the list to the pair, and touches no file (shown={vm.Groups.Count}, B delete={bDelete}, A keep={aKeep}, files intact={allThere})",
-            vm.Groups.Count == 4 && bDelete && aKeep && allThere);
-
-        // 남길 쪽 사본이 이미 없으면(처리됨) 그 그룹은 바꾸지 않는다: 남는 사본이 사라지지 않게.
-        var g0 = vm.Groups[0];
-        foreach (var f in g0.Files) f.SelectedAction = FileAction.Keep;
-        var aFile = g0.Files.First(f => f.FullPath.Contains(@"\ov\A\"));
-        aFile.ShowResult(new ActionResult(aFile.Entry, ActionOutcome.Succeeded, "test"));
-        var changed = g0.KeepSide(vm.FolderPairs[0].Pair, 'A');
-        Check($"S12-4 when the kept side's copy is already gone, the other side is not marked (changed={changed}, other={g0.Files.First(f => f != aFile).SelectedAction})",
-            changed == 0 && g0.Files.First(f => f != aFile).SelectedAction == FileAction.Keep);
-    }
-
-    // ── LLM 추천(S12-5~7): 동의 없이는 보내지 않고, 추천은 [추천대로] 전에는 선택값을 바꾸지 않는다 ──
-    {
-        var adv = Setup("adv", 3, consent: true, keep: 0);
-        var fake = new FakeAdvisor(adv.Copies[2].FullPath);
-        var advRep = Path.Combine(Path.GetDirectoryName(adv.Copies[0].FullPath)!, "adv-reports");
-        var vm = new ResultsViewModel(null!, new CleanupOrchestrator(adv.Ops, new FileVerifier(), log, TestStaging(adv.Ops)), null, fake, advRep);
-        vm.LoadJob(new ScanJob("adv", null!) { Result = new ScanResult([new DuplicateGroup(HashOf(adv.Copies[0].FullPath), adv.Copies)], 3, 100, TimeSpan.Zero, []) });
-        var g = vm.Groups[0];
-
-        vm.ConfirmAdvisorSendAsync = () => Task.FromResult(false);
-        await g.AskAdviceCommand.ExecuteAsync(null);
-        Check($"S12-5 declining the send dialog sends nothing (calls={fake.Calls}, advice shown={g.HasAdvice})", fake.Calls == 0 && !g.HasAdvice);
-
-        vm.ConfirmAdvisorSendAsync = () => Task.FromResult(true);
-        await g.AskAdviceCommand.ExecuteAsync(null);
-        var untouched = g.Files.All(f => f.SelectedAction == FileAction.Keep);
-        Check($"S12-6 advice is shown but changes no choice by itself (calls={fake.Calls}, advice={Path.GetFileName(g.AdviceKeep)}, all keep={untouched})",
-            fake.Calls == 1 && g.HasAdvice && untouched);
-
-        g.ApplyAdviceCommand.Execute(null);
-        var keepIdx = g.Files.Select((f, i) => (f, i)).Where(x => x.f.SelectedAction == FileAction.Keep).Select(x => x.i).ToArray();
-        var alive = Alive(adv.Copies);
-        Check($"S12-7 applying the advice keeps exactly the advised copy and runs nothing (keep={string.Join(",", keepIdx)}, files left={alive})",
-            keepIdx.SequenceEqual([2]) && alive == 3);
-
-        // S12-9: 받은 추천은 판정 저장 폴더의 중복추천\추천-*.csv 에 남는다(추천한 사본에 표시)
-        var advCsv = Directory.Exists(Path.Combine(advRep, "중복추천")) ? Directory.GetFiles(Path.Combine(advRep, "중복추천"), "추천-*.csv").FirstOrDefault() : null;
-        var advText = advCsv is null ? string.Empty : File.ReadAllText(advCsv);
-        var advLines = advText.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Check($"S12-9 the keeper advice is saved to a CSV with the advised copy marked (rows={advLines.Length - 1}, path={vm.AdviceReportPath})",
-            advCsv is not null && advText.StartsWith("그룹,경로") && advLines.Length - 1 == 3 && advLines.Count(l => l.Contains("남길 사본")) == 1
-            && advLines.Any(l => l.Contains("남길 사본") && l.Contains(Path.GetFileName(adv.Copies[2].FullPath))));
-    }
-
-    // ── agy 답 읽기(S12-8): 그룹 번호로 맞추고, 빠지거나 범위 밖이면 그 그룹만 실패한다 ──
-    {
-        FileEntry E(string p) => new(p, Path.GetFileName(p), 1, DateTime.Now, DateTime.Now, 0);
-        IReadOnlyList<IReadOnlyList<FileEntry>> gs =
-        [
-            [E(@"D:\a\x.bin"), E(@"D:\b\x.bin")],
-            [E(@"D:\a\y.bin"), E(@"D:\b\y.bin")],
-            [E(@"D:\a\z.bin"), E(@"D:\b\z.bin")],
-        ];
-        const string output = """
-            {"status":"SUCCESS","structured_output":{"items":[
-              {"group":1,"keep_index":1,"reason":"b 폴더","confident":true},
-              {"group":0,"keep_index":0,"reason":"a 폴더","confident":false},
-              {"group":2,"keep_index":5,"reason":"없는 번호","confident":true},
-              {"group":9,"keep_index":0,"reason":"없는 그룹","confident":true}]}}
-            """;
-        var parsed = DupeFinderPro.Infrastructure.Advice.AgyKeeperAdvisor.Parse(output, gs);
-        var broken = DupeFinderPro.Infrastructure.Advice.AgyKeeperAdvisor.Parse("not json", gs);
-        Check($"S12-8 agy answers are matched by group number; a bad index fails only that group ({string.Join(" | ", parsed.Select(r => r.Advice?.KeepPath ?? r.Error))})",
-            parsed.Count == 3
-            && parsed[0].Advice?.KeepPath == @"D:\a\x.bin" && parsed[0].Advice!.Reason.StartsWith("확신 낮음")
-            && parsed[1].Advice?.KeepPath == @"D:\b\y.bin"
-            && parsed[2].Advice is null
-            && broken.All(r => r.Advice is null && r.Error is not null));
     }
 
     // ── 정리 후보(S13): 규칙 → Jev(누를 때만) → 고른 파일만 보관함 ──────────
@@ -1124,26 +609,6 @@ try
                 vm2.CheckedCount == 604);
         }
 
-        // S13-13: 중복 그룹의 남길 사본 추천에 Jev 쓰기 — 사본마다 "남길 확률"을 구해 가장 높은 것을 고른다
-        {
-            DupeFinderPro.Domain.Models.FileEntry E(string path) => new(path, Path.GetFileName(path), 1000, DateTime.Now, DateTime.Now, 0);
-            var grp = new[] { E(@"C:\Users\u\Downloads\a (1).zip"), E(@"C:\Users\u\Documents\a.zip"), E(@"C:\Users\u\Desktop\a.zip") };
-            DupeFinderPro.Application.TidyJudgement J(string choice, double p) => new(DupeFinderPro.Application.TidyRules.FromJev(choice, p), choice, p, null);
-            var sure = DupeFinderPro.Infrastructure.Advice.JevKeeperAdvisor.Pick(grp, [J("delete", 0.97), J("keep", 0.93), J("delete", 0.8)]);
-            var unsure = DupeFinderPro.Infrastructure.Advice.JevKeeperAdvisor.Pick(grp, [J("delete", 0.6), J("keep", 0.62), J("delete", 0.55)]);
-            var broken = DupeFinderPro.Infrastructure.Advice.JevKeeperAdvisor.Pick(grp, [J("delete", 0.97), new(null, null, 0, "연결 실패"), J("delete", 0.8)]);
-            Check($"S13-13 Jev picks the copy with the highest keep chance, flags it when under 85%, and fails the group if one answer is missing (sure={sure.Advice?.KeepPath}/{sure.Advice?.Confident}, unsure={unsure.Advice?.KeepPath}/{unsure.Advice?.Confident}, broken={broken.Error})",
-                sure.Advice is { Confident: true } s1 && s1.KeepPath.EndsWith(@"Documents\a.zip")
-                && unsure.Advice is { Confident: false } u1 && u1.KeepPath.EndsWith(@"Documents\a.zip") && u1.Reason.StartsWith("확신 낮음")
-                && broken.Advice is null && broken.Error == "연결 실패");
-            using var kreq = System.Text.Json.JsonDocument.Parse(DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.BuildKeeperRequest(grp[1], 3));
-            var kstate = kreq.RootElement.GetProperty("state");
-            Check("S13-14 the Jev keeper request sends only path, name, size, dates, copy count and folder kind",
-                kstate.EnumerateObject().Select(p => p.Name).Order().SequenceEqual(
-                    ["created", "extension", "file_name", "folder_kind", "identical_copies", "modified", "path", "size", "used_by_a_program"])
-                && kreq.RootElement.GetProperty("questions").GetProperty("verdict").GetProperty("criteria").EnumerateObject().Select(p => p.Name).Order().SequenceEqual(["delete", "keep"]));
-        }
-
         // S13-19: 키 모양에 따라 주소와 모델 이름이 정해지고, 그 이름이 요청 본문에 그대로 들어간다
         {
             var (orUrl, orModel) = DupeFinderPro.Infrastructure.Tidy.JevTidyJudge.RouteFor("sk-or-v1-abc");
@@ -1153,20 +618,6 @@ try
             Check($"S13-19 sk-or- keys go to OpenRouter and other keys to api.typesafe.ai, and the body carries the matching model ({orUrl} {orModel} / {dirUrl} {dirModel})",
                 orUrl.Contains("openrouter.ai") && orModel == "typesafe/jev-1.13" && dirUrl == "https://api.typesafe.ai/v1/systemone" && dirModel == "jev-latest"
                 && BodyModel(orModel) == orModel && BodyModel(dirModel) == dirModel);
-        }
-
-        // S12-10: 같은 그룹을 다시 추천받으면 그 그룹의 줄만 새 결과로 바뀐다
-        {
-            FileEntry En(string p) => new(p, Path.GetFileName(p), 5, DateTime.Now, DateTime.Now, 0);
-            var rep = new DupeFinderPro.ViewModels.Duplicate.KeeperAdviceReport();
-            var g1 = new[] { En(@"C:\a\x.bin"), En(@"C:\b\x.bin") };
-            rep.Add(g1, new KeeperAdviceResult(null, "연결 실패"), AdvisorProvider.Jev);
-            rep.Add(g1, new KeeperAdviceResult(new KeeperAdvice(@"C:\a\x.bin", "Jev: 이 사본을 남길 확률 90%"), null), AdvisorProvider.Jev);
-            var rdir2 = Path.Combine(dir, "adv-rep2");
-            var csv2 = File.ReadAllText(rep.Save(rdir2, "t")!);
-            var rows2 = csv2.Split((char)10, StringSplitOptions.RemoveEmptyEntries);
-            Check($"S12-10 advising the same group again replaces its rows instead of adding more (rows={rows2.Length - 1}, groups={rep.Groups})",
-                rows2.Length - 1 == 2 && rep.Groups == 1 && csv2.Contains("남길 사본") && !csv2.Contains("연결 실패"));
         }
 
         // S13-15: 고른 파일 바로 삭제(휴지통) — 확인 전에는 지우지 않고, 살핀 뒤 바뀐 파일은 건드리지 않는다
@@ -1244,6 +695,140 @@ try
 
         File.WriteAllText(Path.Combine(hdir, "broken.json.gz"), "not gzip");
         Check("S14-7 a broken record does not hide the others", new JsonScanJobRepository(hdir).GetAll().Count == 2);
+    }
+
+    // ── 정리 후보에 합친 같은 파일 찾기·빈 폴더(S15) ────────────────────────
+    {
+        var mroot = Directory.CreateDirectory(Path.Combine(dir, "merge", "Docs")).FullName;
+        string MkM(string rel, string text)
+        {
+            var p = Path.Combine(mroot, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            File.WriteAllText(p, text);
+            var t = DateTime.Now.AddDays(-100);
+            File.SetLastWriteTime(p, t); File.SetLastAccessTime(p, t); File.SetCreationTime(p, t);
+            return p;
+        }
+        var ca = MkM(@"A\report.txt", "same content here");
+        var cb = MkM(@"B\report copy.txt", "same content here");
+        var cc = MkM(@"C\report (2).txt", "same content here");
+        var cu = MkM(@"A\unique.txt", "only one of me");
+        MkM(@"N\keep.txt", "not empty folder");
+        Directory.CreateDirectory(Path.Combine(mroot, "E1"));
+        Directory.CreateDirectory(Path.Combine(mroot, @"E2\sub"));
+        Directory.CreateDirectory(Path.Combine(mroot, @"P\q"));
+        MkM(@"P\file.txt", "makes P non-empty but not q");
+        var emptyE1 = Path.Combine(mroot, "E1");
+
+        var scan = DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(mroot, CancellationToken.None);
+        var foundEmpty = (scan.EmptyFolders ?? []).Select(f => Path.GetRelativePath(mroot, f.FullPath)).Order().ToList();
+        Check($"S15-1 empty folders are listed outermost only, never a folder that holds a file ({string.Join(",", foundEmpty)})",
+            foundEmpty.SequenceEqual(["E1", "E2", @"P\q"]));
+
+        var mops = new TempDelete(dir);
+        var mjudge = new FakeTidyJudge();
+        var mhist = new JsonScanJobRepository(Path.Combine(dir, "merge-history"));
+        var mvm = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(mjudge, TestStaging(mops), new OperationGate(),
+            (folder, ct) => DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(folder, ct), fileOp: mops, reportDir: Path.Combine(dir, "reports-merge"),
+            detector: new DuplicateDetector(new HashingService(), new KeeperRanker()), history: mhist) { FolderPath = mroot };
+        await mvm.ScanCommand.ExecuteAsync(null);
+        mvm.FilterIndex = 4;
+        DupeFinderPro.ViewModels.Tidy.TidyItemViewModel? Item(string path) => mvm.Visible.FirstOrDefault(i => i.File.FullPath == path);
+        var members = new[] { ca, cb, cc }.Select(Item).ToList();
+        var keepers = members.Count(i => i is { IsGroupKeeper: true });
+        var copies = members.Where(i => i is { IsDuplicateCopy: true }).ToList();
+        Check($"S15-2 identical files form one group with exactly one keeper; the others are deletable copies, the unique file is left out (keepers={keepers}, copies={copies.Count}, deletable={copies.Count(i => i!.IsDelete)}, unique grouped={Item(cu)?.InGroup})",
+            members.All(i => i is { GroupSize: 3 }) && keepers == 1 && copies.Count == 2 && copies.All(i => i!.IsDelete) && Item(cu) is { InGroup: false });
+        Check($"S15-3 empty folders appear as rows without a size ({mvm.Visible.Count(i => i.IsFolder)})",
+            mvm.Visible.Count(i => i.IsFolder) == 3 && Item(emptyE1) is { IsFolder: true, SizeText: "—" });
+        var saved = mhist.GetAll();
+        Check($"S15-4 the scan is saved to the history with its groups and empty-folder count (jobs={saved.Count})",
+            saved.Count == 1 && saved[0].Result is { EmptyFolderCount: 3 } sres && sres.DuplicateGroups.Count == 1 && saved[0].Status == ScanJobStatus.Completed);
+
+        mvm.ConfirmSendAsync = _ => Task.FromResult(true);
+        await mvm.JudgeCommand.ExecuteAsync(null);
+        Check($"S15-5 Jev is never asked about same-file copies or empty folders (sent={mjudge.Sent}, copies judgeable={copies.Any(i => i!.IsJudgeable)}, folder judgeable={Item(emptyE1)!.IsJudgeable})",
+            copies.All(i => !i!.IsJudgeable) && !Item(emptyE1)!.IsJudgeable);
+
+        mvm.FilterIndex = 5;
+        mvm.CheckAllShownCommand.Execute(null);
+        var keeperItem = members.First(i => i!.IsGroupKeeper)!;
+        Check($"S15-6 select-all never checks the keeper of a same-file group (checked={mvm.CheckedCount}, keeper checked={keeperItem.IsChecked})",
+            !keeperItem.IsChecked && copies.All(i => i!.IsChecked));
+
+        // 묶음을 전부 고르면 경고하고, 옮기지도 지우지도 않는다
+        keeperItem.IsChecked = true;
+        mvm.ConfirmMoveAsync = (_, _) => Task.FromResult(true);
+        mvm.ConfirmDeleteAsync = (_, _) => Task.FromResult(true);
+        var warned = mvm.HasCheckedWarning;
+        await mvm.MoveCheckedCommand.ExecuteAsync(null);
+        await mvm.DeleteCheckedCommand.ExecuteAsync(null);
+        Check($"S15-7 choosing every file of a group warns and moves/deletes none of them (warned={warned}, alive={new[] { ca, cb, cc }.Count(File.Exists)}, status={mvm.Status})",
+            warned && new[] { ca, cb, cc }.All(File.Exists) && mvm.Status.Contains("하나도 안 남게"));
+
+        // 남길 것을 풀면 사본만 옮겨지고, 남은 하나는 묶음 표시가 사라진다
+        keeperItem.IsChecked = false;
+        await mvm.MoveCheckedCommand.ExecuteAsync(null);
+        var alive = new[] { ca, cb, cc }.Where(File.Exists).ToList();
+        Check($"S15-8 with the keeper unchecked only the copies move and the last one stays (alive={alive.Count}, keeper={File.Exists(keeperItem.File.FullPath)}, still grouped={keeperItem.InGroup}, status={mvm.Status})",
+            alive.Count == 1 && File.Exists(keeperItem.File.FullPath) && !keeperItem.InGroup && mvm.Status.Contains("2개를 보관함"));
+    }
+    {
+        // 살핀 뒤에 남길 것이 바뀌었으면 사본도 건드리지 않는다
+        var rroot = Directory.CreateDirectory(Path.Combine(dir, "merge2", "Docs")).FullName;
+        string MkR(string rel)
+        {
+            var p = Path.Combine(rroot, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            File.WriteAllText(p, "identical body");
+            var t = DateTime.Now.AddDays(-100);
+            File.SetLastWriteTime(p, t); File.SetLastAccessTime(p, t); File.SetCreationTime(p, t);
+            return p;
+        }
+        var r1 = MkR(@"A\x.txt"); var r2 = MkR(@"B\x.txt");
+        Directory.CreateDirectory(Path.Combine(rroot, "Empty"));
+        Directory.CreateDirectory(Path.Combine(rroot, "Gets"));
+        var rops = new TempDelete(dir);
+        var rvm = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(new FakeTidyJudge(), TestStaging(rops), new OperationGate(),
+            (folder, ct) => DupeFinderPro.Infrastructure.Tidy.TidyScanner.Scan(folder, ct), fileOp: rops, reportDir: Path.Combine(dir, "reports-merge2"),
+            detector: new DuplicateDetector(new HashingService(), new KeeperRanker())) { FolderPath = rroot };
+        await rvm.ScanCommand.ExecuteAsync(null);
+        rvm.FilterIndex = 4;
+        var ritems = rvm.Visible.Where(i => i.InGroup).ToList();
+        var rkeeper = ritems.First(i => i.IsGroupKeeper); var rcopy = ritems.First(i => i.IsDuplicateCopy);
+        File.AppendAllText(rkeeper.File.FullPath, " edited after scan");
+        rcopy.IsChecked = true;
+        rvm.ConfirmMoveAsync = (_, _) => Task.FromResult(true);
+        await rvm.MoveCheckedCommand.ExecuteAsync(null);
+        Check($"S15-9 when the kept file changed after the scan, its copy is left alone too (both alive={File.Exists(r1) && File.Exists(r2)}, status={rvm.Status})",
+            File.Exists(r1) && File.Exists(r2) && rvm.Status.Contains("하나도 안 남게"));
+
+        // 빈 폴더: 지우면 사라지고, 살핀 뒤에 파일이 생긴 폴더는 그대로 둔다
+        var folders = rvm.Visible.Where(i => i.IsFolder).ToList();
+        var gets = folders.First(i => i.FileName == "Gets"); var emptyOne = folders.First(i => i.FileName == "Empty");
+        File.WriteAllText(Path.Combine(rroot, "Gets", "new.txt"), "appeared after the scan");
+        foreach (var f in folders) f.IsChecked = true;
+        await rvm.MoveCheckedCommand.ExecuteAsync(null);
+        Check($"S15-10 empty folders are removed, but one that got a file after the scan stays (Empty gone={!Directory.Exists(emptyOne.File.FullPath)}, Gets kept={Directory.Exists(gets.File.FullPath)}, file kept={File.Exists(Path.Combine(rroot, "Gets", "new.txt"))})",
+            !Directory.Exists(emptyOne.File.FullPath) && Directory.Exists(gets.File.FullPath) && File.Exists(Path.Combine(rroot, "Gets", "new.txt")));
+    }
+
+    {
+        var t3 = new DateTime(2026, 12, 2, 12, 0, 0);
+        var o3 = t3.AddDays(-200);
+        DupeFinderPro.Application.TidyFile Mk3(string name, DateTime when, bool program = false) =>
+            new($@"C:\u\Docs\{name}", 1000, when, when, when, false, program);
+        var all3 = new List<DupeFinderPro.Application.TidyFile>
+            { Mk3("tool.zip", o3), Mk3("today.pdf", t3.AddDays(-1)), Mk3("setup.exe", o3, program: true), Mk3("old.crdownload", o3) };
+        var jev3 = new FakeTidyJudge(); var agy3 = new FakeEscalateJudge();
+        var vm3 = new DupeFinderPro.ViewModels.Tidy.TidyViewModel(jev3, TestStaging(new TempDelete(dir)), new OperationGate(), escalate: agy3, reportDir: Path.Combine(dir, "reports-all"));
+        vm3.Load(new DupeFinderPro.Infrastructure.Tidy.TidyScanResult(all3, 0, false), t3);
+        await vm3.JudgeAllCommand.ExecuteAsync(null);
+        var noConsent = jev3.Sent;
+        vm3.ConfirmAllAsync = _ => Task.FromResult(true);
+        await vm3.JudgeAllCommand.ExecuteAsync(null);
+        Check($"S15-11 full judgement sends every file (protected and rule-deleted too) once to Jev and once to agy, only after consent (no consent={noConsent}, jev={jev3.Sent}/{jev3.Calls}, agy={agy3.Sent}/{agy3.Calls})",
+            noConsent == 0 && jev3.Sent == 4 && jev3.Calls == 1 && agy3.Sent == 4 && agy3.Calls == 1 && vm3.CheckedCount == 0);
     }
 
     await OrganizeChecks.RunAsync(dir, Check);
@@ -1330,19 +915,6 @@ sealed class TempDelete(string root) : IFileOperationService
     public Task<bool> MoveToPathAsync(string currentPath, string destinationPath, CancellationToken ct = default) =>
         _real.MoveToPathAsync(currentPath, destinationPath, ct);
 
-}
-
-/// <summary>LLM 추천 대역: 정해 둔 경로를 추천하고 몇 번 불렸는지 센다. 네트워크를 쓰지 않는다.</summary>
-sealed class FakeAdvisor(string keepPath) : IKeeperAdvisor
-{
-    public int Calls;
-    public bool IsConfigured => true;
-    public void SaveKey(string key) { }
-    public Task<KeeperAdvice> AdviseAsync(IReadOnlyList<FileEntry> files, CancellationToken ct)
-    {
-        Calls++;
-        return Task.FromResult(new KeeperAdvice(keepPath, "시험용 추천"));
-    }
 }
 
 /// <summary>Jev 대역: tool.zip은 지워도 됨 95%, 나머지는 남김 60%(확신 낮음).</summary>

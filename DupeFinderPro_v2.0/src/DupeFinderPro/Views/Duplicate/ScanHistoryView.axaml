@@ -29,7 +29,7 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <StackPanel>
                     <TextBlock Classes="page-title" Text="스캔 기록"/>
-                    <TextBlock Classes="sub" TextWrapping="Wrap" Text="지난 스캔을 찾아 결과를 다시 엽니다."/>
+                    <TextBlock Classes="sub" TextWrapping="Wrap" Text="지난 스캔의 폴더로 정리 후보 찾기를 다시 엽니다. 목록은 저장하지 않으니 다시 살펴야 합니다."/>
                 </StackPanel>
                 <Button Grid.Column="1" Classes="secondary" VerticalAlignment="Center"
                         Click="Export_Click">
@@ -98,9 +98,9 @@
 
                                     <Button Grid.Column="5" Classes="secondary sm"
                                             HorizontalAlignment="Right" VerticalAlignment="Center"
-                                            Content="결과 보기"
+                                            Content="다시 살펴보기"
                                             IsEnabled="{Binding IsCompleted}"
-                                            Command="{Binding DataContext.ViewResultsCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=UserControl}}"
+                                            Command="{Binding DataContext.RescanCommand, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=UserControl}}"
                                             CommandParameter="{Binding}"/>
                                 </Grid>
                             </Border>

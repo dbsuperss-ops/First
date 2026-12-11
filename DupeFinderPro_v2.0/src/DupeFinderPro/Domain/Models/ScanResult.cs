@@ -7,4 +7,6 @@ public sealed record ScanResult(
     TimeSpan ElapsedTime,
     IReadOnlyList<FileEntry> SkippedFiles,
     IReadOnlyList<FileEntry>? MergedAliases = null,
-    IReadOnlyDictionary<string, int>? ExcludedByRule = null);
+    IReadOnlyDictionary<string, int>? ExcludedByRule = null,
+    int EmptyFolderCount = 0,
+    int TidyCandidateCount = 0);

@@ -18,11 +18,9 @@
         <KeyBinding Gesture="Ctrl+4" Command="{Binding NavigateToOrganizeLogCommand}"/>
         <KeyBinding Gesture="Ctrl+5" Command="{Binding NavigateToOrganizeStatsCommand}"/>
         <KeyBinding Gesture="Ctrl+6" Command="{Binding NavigateToTidyCommand}"/>
-        <KeyBinding Gesture="Ctrl+7" Command="{Binding NavigateToDuplicateScanCommand}"/>
-        <KeyBinding Gesture="Ctrl+8" Command="{Binding NavigateToDuplicateResultsCommand}"/>
-        <KeyBinding Gesture="Ctrl+9" Command="{Binding NavigateToDuplicateHistoryCommand}"/>
+        <KeyBinding Gesture="Ctrl+7" Command="{Binding NavigateToScanHistoryCommand}"/>
         <KeyBinding Gesture="Ctrl+0" Command="{Binding NavigateToStagingCommand}"/>
-        <KeyBinding Gesture="Ctrl+N" Command="{Binding NavigateToDuplicateScanCommand}"/>
+        <KeyBinding Gesture="Ctrl+N" Command="{Binding NavigateToTidyCommand}"/>
     </Window.KeyBindings>
 
     <Window.DataTemplates>
@@ -102,22 +100,6 @@
                                     <TextBlock Text="정리 후보 찾기" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button Classes="nav-item"
-                                    Classes.active="{Binding IsDuplicateScanActive}"
-                                    Command="{Binding NavigateToDuplicateScanCommand}">
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <controls:Icon Data="{StaticResource IconSearch}"/>
-                                    <TextBlock Text="새 스캔" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                            <Button Classes="nav-item"
-                                    Classes.active="{Binding IsDuplicateResultsActive}"
-                                    Command="{Binding NavigateToDuplicateResultsCommand}">
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <controls:Icon Data="{StaticResource IconCopy}"/>
-                                    <TextBlock Text="스캔 결과" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
                         </StackPanel>
                         <StackPanel Spacing="2">
                             <TextBlock Classes="nav-group" Text="정리"/>
@@ -157,8 +139,8 @@
                                 </StackPanel>
                             </Button>
                             <Button Classes="nav-item"
-                                    Classes.active="{Binding IsDuplicateHistoryActive}"
-                                    Command="{Binding NavigateToDuplicateHistoryCommand}">
+                                    Classes.active="{Binding IsScanHistoryActive}"
+                                    Command="{Binding NavigateToScanHistoryCommand}">
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <controls:Icon Data="{StaticResource IconClock}"/>
                                     <TextBlock Text="스캔 기록" VerticalAlignment="Center"/>
@@ -175,6 +157,10 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
+                <!-- 버전: 설정 창이 따로 없어 사이드바 맨 아래에 둔다 -->
+                <TextBlock x:Name="VersionText" VerticalAlignment="Bottom" Margin="16 0 16 12"
+                           FontSize="{StaticResource TextXs}" Foreground="{StaticResource MutedBrush}"
+                           IsHitTestVisible="False"/>
             </Panel>
         </Border>
 

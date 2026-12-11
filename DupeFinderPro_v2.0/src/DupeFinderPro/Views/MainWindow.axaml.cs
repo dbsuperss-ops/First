@@ -14,6 +14,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // 빌드의 버전을 읽어 사이드바와 창 제목에 쓴다(릴리스마다 따로 고치지 않는다).
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : string.Empty;
+        VersionText.Text = $"버전 {version}";
+        Title = $"Filewitch {version}";
         // Windows "애니메이션 효과"가 꺼져 있으면 버튼이 뜨고 내려가지 않는다.
         Classes.Set("reduce-motion", MotionSettings.ReduceMotion);
 

@@ -3,12 +3,14 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DupeFinderPro.Application;
 using DupeFinderPro.Domain.Interfaces;
+using DupeFinderPro.Domain.Models;
 using DupeFinderPro.Infrastructure.Tidy;
 
 namespace DupeFinderPro.ViewModels.Tidy;
 
 /// <summary>
-/// 정리 후보 찾기. 폴더를 훑어 규칙으로 지워도 됨 / 확인 필요 / 남김을 매기고,
+/// 정리 후보 찾기. 폴더를 훑어 규칙으로 지워도 됨 / 확인 필요 / 남김을 매기고, 내용이 같은 파일 묶음(남길 것 하나와 사본)과 빈 폴더도 함께 찾는다.
+/// 같은 파일 묶음에서 사본을 전부 고르는 처리는 하지 않는다(하나는 반드시 남는다).
 /// 사용자가 [Jev 판정 받기]를 누를 때만 "확인 필요" 파일을 Jev에 보낸다.
 /// 판정은 의견이다: 체크는 사용자만 하고, 고른 파일은 지우지 않고 보관함으로 옮긴다.
 /// </summary>
@@ -29,6 +31,8 @@ public sealed partial class TidyViewModel : ViewModelBase
     private string? _reportFile;
     private bool _compareConsented;
     private readonly Func<string, CancellationToken, TidyScanResult> _scan;
+    private readonly IDuplicateDetector? _detector;
+    private readonly IScanJobRepository? _history;
     private readonly List<TidyItemViewModel> _all = [];
     private CancellationTokenSource? _cts;
     private bool _consented;
@@ -53,8 +57,11 @@ public sealed partial class TidyViewModel : ViewModelBase
 
     public TidyViewModel(ITidyJudge judge, IStagingStore staging, OperationGate gate,
         Func<string, CancellationToken, TidyScanResult>? scan = null, ITidyJudge? escalate = null,
-        IFileOperationService? fileOp = null, string? reportDir = null)
+        IFileOperationService? fileOp = null, string? reportDir = null,
+        IDuplicateDetector? detector = null, IScanJobRepository? history = null)
     {
+        _detector = detector;
+        _history = history;
         _reportDir = reportDir ?? TidyJudgementReport.DefaultRoot;
         _fileOp = fileOp;
         _judge = judge;
@@ -74,8 +81,10 @@ public sealed partial class TidyViewModel : ViewModelBase
     [ObservableProperty] private bool _isJudging;
     [ObservableProperty] private bool _isMoving;
     [ObservableProperty] private string _judgeProgress = string.Empty;
+    /// <summary>살피는 중에 보이는 단계 문구(폴더 살피기 → 같은 파일 찾기).</summary>
+    [ObservableProperty] private string _scanStage = "폴더를 살피는 중…";
     [ObservableProperty] private string _jevKeyInput = string.Empty;
-    /// <summary>0 = 지워도 됨·확인 필요, 1 = 지워도 됨, 2 = 확인 필요, 3 = 남김, 4 = 모두.</summary>
+    /// <summary>0 = 지워도 됨·확인 필요, 1 = 지워도 됨, 2 = 확인 필요, 3 = 남김, 4 = 모두, 5 = 같은 파일 묶음, 6 = 빈 폴더.</summary>
     [ObservableProperty] private int _filterIndex;
 
     public bool HasResults => _all.Count > 0;
@@ -102,6 +111,27 @@ public sealed partial class TidyViewModel : ViewModelBase
         }
     }
     public bool CanMove => CheckedCount > 0 && !IsBusy;
+
+    /// <summary>같은 파일 묶음의 모든 파일을 골랐을 때의 경고. 그 묶음은 처리하지 않는다.</summary>
+    public string CheckedWarning
+    {
+        get
+        {
+            var all = WholeGroupsChecked().Count;
+            return all == 0 ? string.Empty
+                : $"같은 파일 {all:N0}묶음은 파일을 전부 골랐습니다. 하나도 안 남는 처리는 하지 않으므로 이 묶음은 건너뜁니다. 남길 파일의 체크를 풀어 주세요.";
+        }
+    }
+    public bool HasCheckedWarning => CheckedWarning.Length > 0;
+
+    /// <summary>묶음에 든 파일을 전부 고른 묶음 번호들.</summary>
+    private HashSet<int> WholeGroupsChecked()
+    {
+        var result = new HashSet<int>();
+        foreach (var g in _all.Where(i => i.InGroup).GroupBy(i => i.GroupId))
+            if (g.All(i => i.IsChecked)) result.Add(g.Key);
+        return result;
+    }
     public string JudgeButtonText => $"{JudgeableCount:N0}개 Jev 판정 받기";
     public string EscalateButtonText => $"확신 낮은 {Math.Min(EscalateCount, EscalateLimit):N0}개 agy로 다시 판정";
 
@@ -139,6 +169,8 @@ public sealed partial class TidyViewModel : ViewModelBase
         OnPropertyChanged(nameof(EscalateCount));
         OnPropertyChanged(nameof(CanJudge));
         OnPropertyChanged(nameof(CanEscalate));
+        OnPropertyChanged(nameof(CanJudgeAll));
+        OnPropertyChanged(nameof(JudgeAllButtonText));
         OnPropertyChanged(nameof(EscalateAvailable));
         OnPropertyChanged(nameof(JudgeButtonText));
         OnPropertyChanged(nameof(EscalateButtonText));
@@ -149,6 +181,8 @@ public sealed partial class TidyViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(CheckedCount));
         OnPropertyChanged(nameof(CheckedText));
+        OnPropertyChanged(nameof(CheckedWarning));
+        OnPropertyChanged(nameof(HasCheckedWarning));
         OnPropertyChanged(nameof(CanMove));
         OnPropertyChanged(nameof(CanDelete));
     }
@@ -175,6 +209,7 @@ public sealed partial class TidyViewModel : ViewModelBase
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new List<TidyFile>();
+        var empties = new List<TidyFolder>();
         var excluded = 0;
         var truncated = false;
         foreach (var root in roots)
@@ -185,8 +220,11 @@ public sealed partial class TidyViewModel : ViewModelBase
             truncated |= r.Truncated;
             foreach (var f in r.Files)
                 if (seen.Add(f.FullPath)) files.Add(f);
+            foreach (var e in r.EmptyFolders ?? [])
+                if (seen.Add(e.FullPath)) empties.Add(e);
         }
-        return new TidyScanResult(files, excluded, truncated);
+        // 한 곳이라도 파일이 많아 멈췄으면 그 폴더의 빈 폴더는 이미 비어 있다고 보고되지 않는다(스캐너가 비워 둔다).
+        return new TidyScanResult(files, excluded, truncated, empties);
     }
 
     [RelayCommand]
@@ -203,17 +241,37 @@ public sealed partial class TidyViewModel : ViewModelBase
         }
 
         IsScanning = true;
-        Status = "폴더를 살피는 중…";
+        Status = string.Empty;
+        ScanStage = "폴더를 살피는 중…";
         _cts = new CancellationTokenSource();
+        var started = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var ct = _cts.Token;
             var result = await Task.Run(() => ScanAll(folders, ct), ct);
             var now = DateTime.Now;
             Load(result, now);
-            Status = result.Truncated
-                ? $"파일이 많아 처음 {TidyScanner.MaxFiles:N0}개만 살폈습니다. 더 좁은 폴더를 고르면 나머지도 볼 수 있습니다."
+            var truncatedNote = result.Truncated
+                ? $"파일이 많아 처음 {TidyScanner.MaxFiles:N0}개만 살폈습니다. 더 좁은 폴더를 고르면 나머지도 볼 수 있고, 빈 폴더는 찾지 못했습니다."
                 : string.Empty;
+            Status = truncatedNote;
+            IReadOnlyList<DuplicateGroup> groups = [];
+            if (_detector is not null)
+            {
+                try
+                {
+                    groups = await FindSameFilesAsync(ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    Status = ("같은 파일 찾기를 취소했습니다. 찾은 나머지 후보는 그대로 보입니다. " + truncatedNote).Trim();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Status = ($"같은 파일을 찾지 못했습니다: {ex.Message} " + truncatedNote).Trim();
+                }
+            }
+            RecordHistory(folders, result, groups, started.Elapsed, ScanJobStatus.Completed);
         }
         catch (OperationCanceledException)
         {
@@ -231,6 +289,77 @@ public sealed partial class TidyViewModel : ViewModelBase
         }
     }
 
+    /// <summary>살핀 파일 중 내용이 같은 것을 묶는다. 크기가 같은 파일만 읽는다. 빈 파일은 서로 "같다"고 하지 않는다.</summary>
+    private async Task<IReadOnlyList<DuplicateGroup>> FindSameFilesAsync(CancellationToken ct)
+    {
+        var entries = _all.Where(i => !i.IsFolder && i.File.SizeBytes > 0)
+            .Select(i => new FileEntry(i.File.FullPath, i.File.FileName, i.File.SizeBytes, i.File.LastModified, i.File.CreatedAt, 0)
+            {
+                Class = i.File.InDisposableFolder ? PathClass.Disposable : PathClass.Normal
+            }).ToList();
+        if (entries.Count < 2) return [];
+
+        ScanStage = "같은 파일을 찾는 중…";
+        var progress = new Progress<ScanProgress>(p =>
+        {
+            if (p.TotalCount > 0 && p.Phase != ScanPhase.Completed)
+                ScanStage = $"같은 파일을 찾는 중… {p.ProcessedCount:N0}/{p.TotalCount:N0}";
+        });
+        var detected = await _detector!.DetectAsync(entries, progress, ct);
+        ApplyDuplicates(detected.Groups);
+        return detected.Groups;
+    }
+
+    /// <summary>
+    /// 같은 파일 묶음을 목록에 반영한다. 묶음마다 남길 것 하나를 정하고 나머지는 사본으로 표시한다.
+    /// 프로그램 파일·최근에 쓴 파일(보호 파일)이 있으면 그것을 남기고, 보호 파일은 사본이어도 지워도 됨으로 바꾸지 않는다.
+    /// </summary>
+    public void ApplyDuplicates(IReadOnlyList<DuplicateGroup> groups)
+    {
+        var byPath = _all.Where(i => !i.IsFolder).GroupBy(i => i.File.FullPath, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var nextId = _all.Select(i => i.GroupId).DefaultIfEmpty(0).Max() + 1;
+        foreach (var g in groups)
+        {
+            var members = g.Files.Select(f => byPath.GetValueOrDefault(f.FullPath)).OfType<TidyItemViewModel>()
+                .Where(i => !i.InGroup).Distinct().ToList();
+            if (members.Count < 2) continue;
+            var suggested = g.SuggestedKeep is { } k ? byPath.GetValueOrDefault(k.FullPath) : null;
+            var keeper = members.FirstOrDefault(i => i.Rule.Protected)
+                         ?? (suggested is not null && members.Contains(suggested) ? suggested : members[0]);
+            var id = nextId++;
+            foreach (var m in members)
+                m.JoinGroup(id, members.Count, m == keeper, keeper.File.FullPath);
+        }
+        RebuildSummary();
+        RebuildVisible();
+        RefreshState();
+    }
+
+    private void RecordHistory(IReadOnlyList<string> folders, TidyScanResult result, IReadOnlyList<DuplicateGroup> groups,
+        TimeSpan elapsed, ScanJobStatus status)
+    {
+        if (_history is null) return;
+        try
+        {
+            var name = folders.Count == 1 ? $"정리 후보: {folders[0]}" : $"정리 후보: {folders[0]} 외 {folders.Count - 1}곳";
+            var job = new ScanJob(name, ScanFilter.Empty with { IncludePaths = folders.ToList() })
+            {
+                Status = status,
+                Result = new ScanResult(groups, result.Files.Count, groups.Sum(g => g.WastedBytes), elapsed, [],
+                    EmptyFolderCount: result.EmptyFolders?.Count ?? 0, TidyCandidateCount: _all.Count(i => !i.IsKeep))
+            };
+            _history.Add(job);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = (Status + $" 스캔 기록은 저장하지 못했습니다: {ex.Message}").Trim();
+        }
+    }
+
+    /// <summary>스캔 기록의 폴더로 칸을 채운다(살펴보기는 사용자가 누른다).</summary>
+    public void LoadFolders(IEnumerable<string> folders) => FolderPath = string.Join("; ", folders);
+
     /// <summary>스캔 결과를 규칙으로 판정해 목록을 채운다.</summary>
     public void Load(TidyScanResult result, DateTime now)
     {
@@ -243,6 +372,12 @@ public sealed partial class TidyViewModel : ViewModelBase
         foreach (var f in result.Files)
         {
             var item = new TidyItemViewModel(f, TidyRules.Judge(f, now));
+            item.PropertyChanged += OnItemChanged;
+            _all.Add(item);
+        }
+        foreach (var folder in result.EmptyFolders ?? [])
+        {
+            var item = TidyItemViewModel.ForEmptyFolder(folder.FullPath, folder.LastModified, now);
             item.PropertyChanged += OnItemChanged;
             _all.Add(item);
         }
@@ -265,14 +400,23 @@ public sealed partial class TidyViewModel : ViewModelBase
         var del = _all.Where(i => i.IsDelete).ToList();
         var review = _all.Count(i => i.IsReview);
         var keep = _all.Count(i => i.IsKeep);
-        Summary = $"파일 {_all.Count:N0}개를 살폈습니다. 지워도 됨 {del.Count:N0}개 ({TidyItemViewModel.FormatBytes(del.Sum(i => i.File.SizeBytes))}), " +
-                  $"확인 필요 {review:N0}개, 남김 {keep:N0}개." +
+        var copies = _all.Where(i => i.IsDuplicateCopy && !i.IsKeep).ToList();
+        var folders = _all.Count(i => i.IsFolder);
+        var sameNote = copies.Count > 0
+            ? $" 같은 파일 사본 {copies.Count:N0}개({TidyItemViewModel.FormatBytes(copies.Sum(i => i.File.SizeBytes))})는 남길 것 하나씩만 두고 지울 수 있습니다."
+            : string.Empty;
+        var folderNote = folders > 0 ? $" 빈 폴더 {folders:N0}개." : string.Empty;
+        Summary = $"파일 {_all.Count(i => !i.IsFolder):N0}개를 살폈습니다. 지워도 됨 {del.Count:N0}개 ({TidyItemViewModel.FormatBytes(del.Sum(i => i.File.SizeBytes))}), " +
+                  $"확인 필요 {review:N0}개, 남김 {keep:N0}개." + sameNote + folderNote +
                   (_lastScan is { ExcludedFolders: > 0 } s ? $" 시스템·프로그램·백업 폴더 {s.ExcludedFolders:N0}곳은 보지 않았습니다." : string.Empty);
     }
 
     private void RebuildVisible()
     {
-        var list = Matching().OrderBy(i => i.Verdict).ThenByDescending(i => i.File.SizeBytes).ToList();
+        var list = FilterIndex == 5
+            // 같은 파일 묶음: 아끼는 용량이 큰 묶음부터, 묶음 안에서는 남길 것이 먼저.
+            ? Matching().OrderByDescending(i => i.GroupWasteBytes).ThenBy(i => i.GroupId).ThenBy(i => i.IsGroupKeeper ? 0 : 1).ThenBy(i => i.File.FullPath, StringComparer.OrdinalIgnoreCase).ToList()
+            : Matching().OrderBy(i => i.Verdict).ThenByDescending(i => i.File.SizeBytes).ToList();
         Visible.Clear();
         foreach (var item in list.Take(MaxVisible))
             Visible.Add(item);
@@ -292,17 +436,18 @@ public sealed partial class TidyViewModel : ViewModelBase
     [RelayCommand]
     private void CheckAllDelete()
     {
-        SetChecked(_all.Where(i => i.IsDelete && !i.Rule.Protected), true);
+        SetChecked(_all.Where(i => i.IsDelete && !i.Rule.Protected && !i.IsGroupKeeper), true);
     }
 
     /// <summary>
     /// 지금 필터에 해당하는 파일을 모두 고른다(목록에 다 안 보여도). 프로그램 파일과 최근 30일 안에 쓴 파일은 고르지 않는다.
-    /// 고른 수와 크기, 목록에 안 보이는 수는 아래에 표시되고, 옮기기 전에 한 번 더 묻는다.
+    /// 같은 파일 묶음의 남길 것도 고르지 않는다. 고른 수와 크기, 목록에 안 보이는 수는 아래에 표시되고, 옮기기 전에 한 번 더 묻는다.
     /// </summary>
     [RelayCommand]
     private void CheckAllShown()
     {
-        SetChecked(Matching().Where(i => !i.Rule.Protected), true);
+        // 같은 파일 묶음의 남길 것은 고르지 않는다: 전체 선택으로 하나도 안 남는 일이 없게 한다.
+        SetChecked(Matching().Where(i => !i.Rule.Protected && !i.IsGroupKeeper), true);
     }
 
     private IEnumerable<TidyItemViewModel> Matching() => FilterIndex switch
@@ -311,6 +456,8 @@ public sealed partial class TidyViewModel : ViewModelBase
         2 => _all.Where(i => i.IsReview),
         3 => _all.Where(i => i.IsKeep),
         4 => _all,
+        5 => _all.Where(i => i.InGroup),
+        6 => _all.Where(i => i.IsFolder),
         _ => _all.Where(i => !i.IsKeep)
     };
 
@@ -544,26 +691,160 @@ public sealed partial class TidyViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// 고른 항목에서 처리해도 되는 것만 뽑는다. 같은 파일 묶음의 파일을 전부 골랐거나, 남는 사본이 이미 바뀌었거나 없어진 묶음은
+    /// 하나도 안 남게 되므로 그 묶음의 항목은 모두 뺀다. 빠진 수는 <paramref name="blocked"/>로 돌려준다.
+    /// </summary>
+    private List<TidyItemViewModel> AllowedToRemove(List<TidyItemViewModel> picked, out int blocked)
+    {
+        var pickedSet = picked.ToHashSet();
+        var blockedGroups = new HashSet<int>();
+        foreach (var gid in picked.Where(i => i.InGroup).Select(i => i.GroupId).Distinct())
+        {
+            var stays = _all.Where(i => i.GroupId == gid && !pickedSet.Contains(i)).ToList();
+            if (!stays.Any(i => !ChangedSinceScan(i)))
+                blockedGroups.Add(gid);
+        }
+        var allowed = picked.Where(i => !blockedGroups.Contains(i.GroupId) || !i.InGroup).ToList();
+        blocked = picked.Count - allowed.Count;
+        return allowed;
+    }
+
+    /// <summary>처리 직전에 한 번 더: 같은 묶음에 아직 멀쩡히 남아 있는 다른 파일이 있는지(이번 처리로 이미 옮긴 것은 제외).</summary>
+    private bool OtherCopyStays(TidyItemViewModel item, HashSet<TidyItemViewModel> goneNow) =>
+        !item.InGroup || _all.Any(i => i.GroupId == item.GroupId && i != item && !goneNow.Contains(i) && !ChangedSinceScan(i));
+
+    /// <summary>처리한 항목을 목록에서 빼고, 사본이 모두 빠져 하나만 남은 묶음은 묶음 표시를 거둔다.</summary>
+    private void Remove(TidyItemViewModel item)
+    {
+        item.PropertyChanged -= OnItemChanged;
+        _all.Remove(item);
+    }
+
+    private void DissolveLoneGroups()
+    {
+        foreach (var g in _all.Where(i => i.InGroup).GroupBy(i => i.GroupId).Where(g => g.Count() == 1))
+            g.First().LeaveGroup();
+    }
+
+    private string BlockedNote(int blocked) => blocked > 0
+        ? $" 같은 파일이 하나도 안 남게 되는 {blocked:N0}개는 처리하지 않았습니다."
+        : string.Empty;
+
+    public bool CanJudgeAll => JevReady && _all.Any(i => !i.IsFolder) && !IsBusy;
+    public int AllFilesCount => _all.Count(i => !i.IsFolder);
+    public string JudgeAllButtonText => $"전체 {AllFilesCount:N0}개를 Jev·agy에 한 번씩";
+
+    /// <summary>View가 설정한다. 전체를 Jev와 agy에 보내기 전에 묻는다. 없으면 보내지 않는다.</summary>
+    public Func<int, Task<bool>>? ConfirmAllAsync { get; set; }
+
+    /// <summary>
+    /// 모든 파일(보호·규칙 판정·사본 포함, 빈 폴더 제외)을 Jev에 한 번, 이어서 agy에 한 번 보낸다.
+    /// 평소 판정 대상인 파일은 Jev 답이 화면 판정에 반영되고, 나머지는 답만 남긴다. agy 답은 화면 판정을 바꾸지 않고 비교용으로만 남는다.
+    /// 답은 판정 저장 폴더의 jev·agy·비교 파일에 모두 들어간다. 판정은 의견이라 파일을 고르거나 옮기지 않는다.
+    /// </summary>
+    [RelayCommand]
+    private async Task JudgeAllAsync()
+    {
+        if (IsBusy || !_judge.IsConfigured) return;
+        var batch = _all.Where(i => !i.IsFolder).OrderByDescending(i => i.File.SizeBytes).ToList();
+        if (batch.Count == 0) return;
+        if (ConfirmAllAsync is null || !await ConfirmAllAsync(batch.Count)) return;
+
+        IsJudging = true;
+        foreach (var item in batch) item.IsJudging = true;
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        try
+        {
+            JudgeProgress = $"전체 Jev 판정 받는 중… 0/{batch.Count:N0}";
+            var jevResults = await _judge.JudgeAsync(batch.Select(i => i.File).ToList(),
+                new Progress<int>(n => JudgeProgress = $"전체 Jev 판정 받는 중… {n:N0}/{batch.Count:N0}"), ct);
+            for (var i = 0; i < batch.Count; i++)
+            {
+                if (batch[i].IsJudgeable) batch[i].ApplyJudgement(jevResults[i]);
+                else batch[i].RecordJevAnswer(jevResults[i]);
+            }
+            var jevFailed = jevResults.Count(r => r.Verdict is null);
+            Status = jevFailed == batch.Count
+                ? $"Jev 판정을 받지 못했습니다: {jevResults.First().Error}"
+                : $"Jev에 {batch.Count:N0}개를 보냈습니다." + (jevFailed > 0 ? $" {jevFailed:N0}개는 실패했습니다." : string.Empty);
+            SaveReport();
+
+            if (_escalate is { IsConfigured: true } agy && jevFailed < batch.Count)
+            {
+                JudgeProgress = $"전체 agy 판정 받는 중… 0/{batch.Count:N0}";
+                var agyResults = await agy.JudgeAsync(batch.Select(i => i.File).ToList(),
+                    new Progress<int>(n => JudgeProgress = $"전체 agy 판정 받는 중… {n:N0}/{batch.Count:N0}"), ct);
+                for (var i = 0; i < batch.Count; i++)
+                    batch[i].RecordComparison(agyResults[i]);
+                var agyFailed = agyResults.Count(r => r.Verdict is null);
+                Status = $"Jev와 agy에 각각 {batch.Count:N0}개를 보냈습니다." +
+                         (agyFailed > 0 ? $" agy는 {agyFailed:N0}개가 실패했습니다." : string.Empty) +
+                         " 화면의 판정은 Jev 답만 반영했고, 고른 파일은 없습니다.";
+            }
+            else if (_escalate is not { IsConfigured: true })
+                Status += " agy는 설정되어 있지 않아 보내지 않았습니다.";
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "전체 판정을 취소했습니다. 이미 받은 답은 남아 있습니다.";
+        }
+        finally
+        {
+            foreach (var item in batch) item.IsJudging = false;
+            _cts.Dispose();
+            _cts = null;
+            JudgeProgress = string.Empty;
+            IsJudging = false;
+            RebuildSummary();
+            RebuildVisible();
+            RefreshState();
+            SaveReport();
+        }
+    }
+
     [RelayCommand]
     private async Task MoveCheckedAsync()
     {
-        var picked = _all.Where(i => i.IsChecked).ToList();
-        if (picked.Count == 0 || IsBusy) return;
+        var picked = AllowedToRemove(_all.Where(i => i.IsChecked).ToList(), out var blocked);
+        if (IsBusy || (picked.Count == 0 && blocked == 0)) return;
+        if (picked.Count == 0)
+        {
+            Status = BlockedNote(blocked).Trim();
+            return;
+        }
         if (ConfirmMoveAsync is null || !await ConfirmMoveAsync(picked.Count, picked.Sum(i => i.File.SizeBytes))) return;
 
         IsMoving = true;
-        int moved = 0, changed = 0, failed = 0;
+        int moved = 0, changed = 0, failed = 0, foldersRemoved = 0, lastCopyKept = 0;
         var batchId = Guid.NewGuid();
+        var gone = new HashSet<TidyItemViewModel>();
         try
         {
             using var _ = await _gate.EnterAsync();
             foreach (var item in picked)
             {
+                if (item.IsFolder)
+                {
+                    // 빈 폴더는 안에 아무것도 없어 보관함에 넣을 것이 없다. 다시 훑어 비어 있을 때만 지운다.
+                    switch (EmptyFolderRemover.TryRemove(item.File.FullPath))
+                    {
+                        case EmptyFolderOutcome.Removed: foldersRemoved++; gone.Add(item); Remove(item); break;
+                        case EmptyFolderOutcome.NotEmpty: changed++; break;
+                        default: failed++; break;
+                    }
+                    continue;
+                }
                 // 살핀 뒤에 바뀐 파일은 옮기지 않는다. 판정이 그때의 파일에 대한 것이기 때문이다.
-                var info = new FileInfo(item.File.FullPath);
-                if (!info.Exists || info.Length != item.File.SizeBytes || info.LastWriteTime != item.File.LastModified)
+                if (ChangedSinceScan(item))
                 {
                     changed++;
+                    continue;
+                }
+                if (!OtherCopyStays(item, gone))
+                {
+                    lastCopyKept++;
                     continue;
                 }
                 try
@@ -571,8 +852,8 @@ public sealed partial class TidyViewModel : ViewModelBase
                     if (await _staging.StageAsync(item.File.FullPath, item.File.SizeBytes, string.Empty, batchId) is not null)
                     {
                         moved++;
-                        item.PropertyChanged -= OnItemChanged;
-                        _all.Remove(item);
+                        gone.Add(item);
+                        Remove(item);
                     }
                     else
                         failed++;
@@ -586,8 +867,11 @@ public sealed partial class TidyViewModel : ViewModelBase
         finally
         {
             IsMoving = false;
+            DissolveLoneGroups();
             Status = $"{moved:N0}개를 보관함으로 옮겼습니다." +
+                     (foldersRemoved > 0 ? $" 빈 폴더 {foldersRemoved:N0}개는 보관함 없이 지웠습니다(안에 아무것도 없었습니다)." : string.Empty) +
                      (changed > 0 ? $" {changed:N0}개는 살핀 뒤에 바뀌거나 없어져 그대로 두었습니다." : string.Empty) +
+                     BlockedNote(blocked + lastCopyKept) +
                      (failed > 0 ? $" {failed:N0}개는 옮기지 못했습니다." : string.Empty) +
                      (moved > 0 ? " 보관함에서 되돌릴 수 있습니다." : string.Empty);
             RebuildSummary();
@@ -610,20 +894,41 @@ public sealed partial class TidyViewModel : ViewModelBase
     [RelayCommand]
     private async Task DeleteCheckedAsync()
     {
-        var picked = _all.Where(i => i.IsChecked).ToList();
-        if (picked.Count == 0 || IsBusy || _fileOp is null) return;
+        var picked = AllowedToRemove(_all.Where(i => i.IsChecked).ToList(), out var blocked);
+        if (IsBusy || _fileOp is null || (picked.Count == 0 && blocked == 0)) return;
+        if (picked.Count == 0)
+        {
+            Status = BlockedNote(blocked).Trim();
+            return;
+        }
         if (ConfirmDeleteAsync is null || !await ConfirmDeleteAsync(picked.Count, picked.Sum(i => i.File.SizeBytes))) return;
 
         IsMoving = true;
-        int deleted = 0, changed = 0, failed = 0, notRecyclable = 0;
+        int deleted = 0, changed = 0, failed = 0, notRecyclable = 0, foldersRemoved = 0, lastCopyKept = 0;
+        var gone = new HashSet<TidyItemViewModel>();
         try
         {
             using var _ = await _gate.EnterAsync();
             foreach (var item in picked)
             {
+                if (item.IsFolder)
+                {
+                    switch (EmptyFolderRemover.TryRemove(item.File.FullPath))
+                    {
+                        case EmptyFolderOutcome.Removed: foldersRemoved++; gone.Add(item); Remove(item); break;
+                        case EmptyFolderOutcome.NotEmpty: changed++; break;
+                        default: failed++; break;
+                    }
+                    continue;
+                }
                 if (ChangedSinceScan(item))
                 {
                     changed++;
+                    continue;
+                }
+                if (!OtherCopyStays(item, gone))
+                {
+                    lastCopyKept++;
                     continue;
                 }
                 try
@@ -632,8 +937,8 @@ public sealed partial class TidyViewModel : ViewModelBase
                     {
                         case RecycleOutcome.Recycled:
                             deleted++;
-                            item.PropertyChanged -= OnItemChanged;
-                            _all.Remove(item);
+                            gone.Add(item);
+                            Remove(item);
                             break;
                         case RecycleOutcome.NotRecyclable:
                             notRecyclable++;
@@ -652,7 +957,10 @@ public sealed partial class TidyViewModel : ViewModelBase
         finally
         {
             IsMoving = false;
+            DissolveLoneGroups();
             Status = $"{deleted:N0}개를 휴지통으로 보냈습니다." +
+                     (foldersRemoved > 0 ? $" 빈 폴더 {foldersRemoved:N0}개는 휴지통 없이 지웠습니다(안에 아무것도 없었습니다)." : string.Empty) +
+                     BlockedNote(blocked + lastCopyKept) +
                      (changed > 0 ? $" {changed:N0}개는 살핀 뒤에 바뀌거나 없어져 그대로 두었습니다." : string.Empty) +
                      (notRecyclable > 0 ? $" {notRecyclable:N0}개는 휴지통에 넣을 수 없는 위치라 그대로 두었습니다." : string.Empty) +
                      (failed > 0 ? $" {failed:N0}개는 지우지 못했습니다." : string.Empty) +

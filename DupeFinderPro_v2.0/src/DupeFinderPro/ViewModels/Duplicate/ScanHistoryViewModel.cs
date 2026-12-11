@@ -10,7 +10,8 @@ public sealed partial class ScanHistoryViewModel : ViewModelBase
 {
     private readonly ScanJobService _scanJobService;
 
-    public event Action<ScanJob>? ViewResultsRequested;
+    /// <summary>기록의 폴더로 정리 후보 찾기를 다시 연다.</summary>
+    public event Action<ScanJob>? RescanRequested;
 
     [ObservableProperty] private string _searchText = string.Empty;
     [ObservableProperty] private string _selectedStatusFilter = "전체";
@@ -72,10 +73,10 @@ public sealed partial class ScanHistoryViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ViewResults(ScanHistoryItemViewModel? item)
+    private void Rescan(ScanHistoryItemViewModel? item)
     {
         if (item is not null)
-            ViewResultsRequested?.Invoke(item.Job);
+            RescanRequested?.Invoke(item.Job);
     }
 
     public string GetExportCsv()
@@ -115,7 +116,7 @@ public sealed class ScanHistoryItemViewModel(ScanJob job)
     public string FileTypes => job.FileTypesSummary;
 
     public string ResultSummary => job.Result is { } r
-        ? $"중복 그룹 {r.DuplicateGroups.Count}개 · 낭비 {FormatBytes(r.TotalWastedBytes)} · {r.FilesScanned}개 파일 스캔"
+        ? $"{r.FilesScanned:N0}개 파일 · 같은 파일 {r.DuplicateGroups.Count:N0}묶음({FormatBytes(r.TotalWastedBytes)}) · 빈 폴더 {r.EmptyFolderCount:N0}개"
         : job.ErrorMessage ?? string.Empty;
 
     public string Duration => job.Result is { } r

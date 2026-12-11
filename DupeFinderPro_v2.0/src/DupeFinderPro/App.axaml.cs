@@ -62,10 +62,7 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<IStagingStore>(sp => new StagingStore(sp.GetRequiredService<IFileOperationService>()));
         sc.AddSingleton<IAutoSelectStrategy,   KeeperRanker>();
         sc.AddSingleton<IScanJobRepository,    JsonScanJobRepository>();
-        // Jev는 파일 분류 화면과 중복 추천이 같은 인스턴스(같은 키)를 쓴다.
         sc.AddSingleton<DupeFinderPro.Infrastructure.Tidy.JevTidyJudge>();
-        sc.AddSingleton<IKeeperAdvisor>(sp => new DupeFinderPro.Infrastructure.Advice.KeeperAdvisorHub(
-            sp.GetRequiredService<DupeFinderPro.Infrastructure.Tidy.JevTidyJudge>()));
         sc.AddSingleton<ITidyJudge>(sp => sp.GetRequiredService<DupeFinderPro.Infrastructure.Tidy.JevTidyJudge>());
 
         // ── Infrastructure: organize ─────────────────────────────────────
@@ -93,11 +90,11 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton(sp => new DupeFinderPro.ViewModels.Tidy.TidyViewModel(
             sp.GetRequiredService<ITidyJudge>(), sp.GetRequiredService<IStagingStore>(), sp.GetRequiredService<OperationGate>(),
             escalate: new DupeFinderPro.Infrastructure.Tidy.AgyTidyJudge(),
-            fileOp: sp.GetRequiredService<IFileOperationService>()));
+            fileOp: sp.GetRequiredService<IFileOperationService>(),
+            detector: sp.GetRequiredService<IDuplicateDetector>(),
+            history: sp.GetRequiredService<IScanJobRepository>()));
 
-        // ── ViewModels: duplicate detection (secondary) ──────────────────
-        sc.AddSingleton<ResultsViewModel>();
-        sc.AddSingleton<DuplicateScanViewModel>();
+        // ── ViewModels: 스캔 기록·보관함 ──────────────────────────────────
         sc.AddSingleton<ScanHistoryViewModel>();
         sc.AddSingleton<StagingViewModel>();
 

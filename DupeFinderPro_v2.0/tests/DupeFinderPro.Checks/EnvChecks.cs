@@ -74,19 +74,6 @@ static class EnvChecks
             var (groups, skipped, merged) = await detector.DetectAsync(found, new Progress<ScanProgress>());
             Check($"{label}: one physical file is not reported as its own duplicate (entries={found.Count}, groups={groups.Count}, merged={merged.Count}, skipped={skipped.Count})",
                 groups.Count == 0);
-
-            // 오래된 결과로 지우려 해도 같은 실제 파일은 남는 사본이 아니다.
-            var ops = new TempDelete(Path.GetPathRoot(file)!);
-            var vm = new ResultsViewModel(null!, new CleanupOrchestrator(ops, new FileVerifier(), new MemoryLog(), Staging(ops)))
-            {
-                ConfirmPlanAsync = _ => Task.FromResult(true),
-                UseRecycleBin = true,
-            };
-            var entries = new[] { file, aliasFile }.Select(p => new FileEntry(p, "only.bin", 4096, DateTime.Now, DateTime.Now, 0)).ToArray();
-            vm.LoadJob(new ScanJob(label, null!) { Result = new ScanResult([new DuplicateGroup(HashOf(file), entries)], 2, 4096, TimeSpan.Zero, []) });
-            await vm.Groups[0].Files[0].SetActionDeleteCommand.ExecuteAsync(null);
-            Check($"{label}: deleting the local path with only its alias left is held (exists={File.Exists(file)}, status={vm.Groups[0].Files[0].StatusMessage})",
-                File.Exists(file) && ops.Deleted == 0);
         }
         if (aliases.Count == 0)
             Console.WriteLine("SKIP aliases (no free drive letter and no admin share)");

@@ -21,10 +21,8 @@ public enum AppPage
     OrganizeStats,
     Tidy,
 
-    // 중복 탐지 (보조)
-    DuplicateScan,
-    DuplicateResults,
-    DuplicateHistory,
+    // 기록·보관함
+    ScanHistory,
     Staging,
 }
 
@@ -36,8 +34,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly OrganizeRunViewModel       _organizeRunVm;
     private readonly OrganizeLogViewModel       _organizeLogVm;
     private readonly OrganizeStatisticsViewModel _organizeStatsVm;
-    private readonly DuplicateScanViewModel     _duplicateScanVm;
-    private readonly ResultsViewModel           _resultsVm;
     private readonly ScanHistoryViewModel       _historyVm;
     private readonly StagingViewModel           _stagingVm;
     private readonly TidyViewModel              _tidyVm;
@@ -59,8 +55,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OrganizeRunViewModel       organizeRunVm,
         OrganizeLogViewModel       organizeLogVm,
         OrganizeStatisticsViewModel organizeStatsVm,
-        DuplicateScanViewModel     duplicateScanVm,
-        ResultsViewModel           resultsVm,
         ScanHistoryViewModel       historyVm,
         StagingViewModel           stagingVm,
         IWatcherService            watcher,
@@ -73,8 +67,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _organizeRunVm   = organizeRunVm;
         _organizeLogVm   = organizeLogVm;
         _organizeStatsVm = organizeStatsVm;
-        _duplicateScanVm = duplicateScanVm;
-        _resultsVm       = resultsVm;
         _historyVm       = historyVm;
         _stagingVm       = stagingVm;
         _tidyVm          = tidyVm;
@@ -90,9 +82,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _homeVm.NavigateToScenarios += () => NavigateTo(AppPage.ScenarioList);
         _homeVm.NavigateToOrganize  += () => { _organizeRunVm.Refresh(); NavigateTo(AppPage.OrganizeRun); };
 
-        // Home → 중복 탐지 네비게이션
-        _homeVm.NavigateToDuplicateScan    += () => NavigateTo(AppPage.DuplicateScan);
-        _homeVm.NavigateToDuplicateResults += () => NavigateTo(AppPage.DuplicateResults);
+        // Home → 정리 후보 찾기·스캔 기록
+        _homeVm.NavigateToTidy    += () => NavigateTo(AppPage.Tidy);
+        _homeVm.NavigateToHistory += () => { _historyVm.Refresh(); NavigateTo(AppPage.ScanHistory); };
         _organizeLogVm.NavigateToOrganize += () => { _organizeRunVm.Refresh(); NavigateTo(AppPage.OrganizeRun); };
         _homeVm.NavigateToOrganizeLog      += () => { _organizeLogVm.Refresh(); NavigateTo(AppPage.OrganizeLog); };
         _homeVm.NavigateToStaging          += () => { _stagingVm.Open(); NavigateTo(AppPage.Staging); };
@@ -118,32 +110,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             NavigateTo(AppPage.OrganizeRun);
         };
 
-        // 중복 스캔 시작 시 결과 화면으로 이동
-        _duplicateScanVm.ScanStarted += () => NavigateTo(AppPage.DuplicateResults);
-
-        // 스캔 실패 → 실패한 폴더를 빼고 새 스캔 화면 (시작은 사용자가 누른다)
-        _resultsVm.ExcludeAndRescanRequested += (filter, failedPath) =>
-        {
-            _duplicateScanVm.LoadFilter(filter, failedPath);
-            NavigateTo(AppPage.DuplicateScan);
-        };
-        // 처리 완료 → 보관함
-        _resultsVm.OpenStagingRequested += () =>
-        {
-            _stagingVm.Open();
-            NavigateTo(AppPage.Staging);
-        };
-
         _tidyVm.OpenStagingRequested += () => { _stagingVm.Open(); NavigateTo(AppPage.Staging); };
 
-        _resultsVm.NewScanRequested += () => NavigateTo(AppPage.DuplicateScan);
-        _resultsVm.HistoryRequested += () => { _historyVm.Refresh(); NavigateTo(AppPage.DuplicateHistory); };
-
-        // 스캔 기록 → 결과 화면으로 이동
-        _historyVm.ViewResultsRequested += job =>
+        // 스캔 기록 → 정리 후보 찾기에 그 폴더를 채워 두고 이동(살펴보기는 사용자가 누른다)
+        _historyVm.RescanRequested += job =>
         {
-            _resultsVm.LoadJob(job);
-            NavigateTo(AppPage.DuplicateResults);
+            _tidyVm.LoadFolders(job.Filter.IncludePaths);
+            NavigateTo(AppPage.Tidy);
         };
     }
 
@@ -156,11 +129,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public bool IsOrganizeStatsActive => ActivePage == AppPage.OrganizeStats;
     public bool IsTidyActive         => ActivePage == AppPage.Tidy;
 
-    // ── 중복 탐지 활성 상태 ─────────────────────────────────────────────
-    public bool IsDuplicateScanActive    => ActivePage == AppPage.DuplicateScan;
-    public bool IsDuplicateResultsActive => ActivePage == AppPage.DuplicateResults;
-    public bool IsDuplicateHistoryActive => ActivePage == AppPage.DuplicateHistory;
-    public bool IsStagingActive          => ActivePage == AppPage.Staging;
+    // ── 기록·보관함 활성 상태 ───────────────────────────────────────────
+    public bool IsScanHistoryActive => ActivePage == AppPage.ScanHistory;
+    public bool IsStagingActive     => ActivePage == AppPage.Staging;
 
     // ── 파일 분류 네비게이션 ────────────────────────────────────────────
     [RelayCommand] private void NavigateToHome() => NavigateTo(AppPage.Home);
@@ -191,15 +162,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [RelayCommand] private void NavigateToTidy() => NavigateTo(AppPage.Tidy);
 
-    // ── 중복 탐지 네비게이션 ────────────────────────────────────────────
-    [RelayCommand] private void NavigateToDuplicateScan()    => NavigateTo(AppPage.DuplicateScan);
-    [RelayCommand] private void NavigateToDuplicateResults() => NavigateTo(AppPage.DuplicateResults);
-
+    // ── 스캔 기록·보관함 네비게이션 ──────────────────────────────────────
     [RelayCommand]
-    private void NavigateToDuplicateHistory()
+    private void NavigateToScanHistory()
     {
         _historyVm.Refresh();
-        NavigateTo(AppPage.DuplicateHistory);
+        NavigateTo(AppPage.ScanHistory);
     }
 
     [RelayCommand]
@@ -221,9 +189,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             AppPage.OrganizeLog    => _organizeLogVm,
             AppPage.OrganizeStats  => _organizeStatsVm,
             AppPage.Tidy           => _tidyVm,
-            AppPage.DuplicateScan  => _duplicateScanVm,
-            AppPage.DuplicateResults => _resultsVm,
-            AppPage.DuplicateHistory => _historyVm,
+            AppPage.ScanHistory    => _historyVm,
             AppPage.Staging        => _stagingVm,
             _                      => _homeVm
         };
@@ -235,9 +201,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsOrganizeLogActive));
         OnPropertyChanged(nameof(IsOrganizeStatsActive));
         OnPropertyChanged(nameof(IsTidyActive));
-        OnPropertyChanged(nameof(IsDuplicateScanActive));
-        OnPropertyChanged(nameof(IsDuplicateResultsActive));
-        OnPropertyChanged(nameof(IsDuplicateHistoryActive));
+        OnPropertyChanged(nameof(IsScanHistoryActive));
         OnPropertyChanged(nameof(IsStagingActive));
     }
 }
