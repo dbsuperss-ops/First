@@ -135,6 +135,7 @@
     <Style Selector="Button.primary">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}"/>
+        <Setter Property="CornerRadius" Value="999"/>
         <Style Selector="^ /template/ Border#PART_Face">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
         </Style>

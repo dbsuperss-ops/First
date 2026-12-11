@@ -2,46 +2,46 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-        Filewitch 디자인 토큰 (Graphite Console). 흑연색 바탕에 얇은 선으로 칸을 나누고, 주 동작은 파란 하나,
+        Filewitch 디자인 토큰 (Hallmark: Vantage 테마를 데스크톱에 맞춤). 청흑 바탕에 얇은 선으로 칸을 나누고, 주 동작·찾은 것은 라임 하나,
         상태(지워도 됨·확인 필요·남김)에만 코랄·노랑·초록을 쓴다. 마녀 스프라이트와 점 진행 표시는 그대로.
         화면 XAML에는 색 값을 직접 쓰지 않고 여기의 브러시만 쓴다.
     -->
 
     <!-- ── 색 (colors.json) ──────────────────────────────────────────── -->
-    <Color x:Key="PaperColor">#1C1F24</Color>
-    <Color x:Key="Paper2Color">#23272D</Color>
-    <Color x:Key="Paper3Color">#2B3037</Color>
-    <Color x:Key="CardColor">#23272D</Color>
-    <Color x:Key="InkColor">#ECEFF3</Color>
-    <Color x:Key="Ink2Color">#C9CFD7</Color>
-    <Color x:Key="MutedColor">#A0A9B5</Color>
-    <Color x:Key="RuleColor">#323840</Color>
-    <Color x:Key="EdgeColor">#4A525C</Color>
-    <Color x:Key="AccentColor">#6EA8FF</Color>
-    <Color x:Key="AccentDeepColor">#8DBBFF</Color>
-    <Color x:Key="AccentInkColor">#0B1626</Color>
-    <Color x:Key="Accent2Color">#243B5E</Color>
+    <Color x:Key="PaperColor">#0D1216</Color>
+    <Color x:Key="Paper2Color">#121A20</Color>
+    <Color x:Key="Paper3Color">#18222A</Color>
+    <Color x:Key="CardColor">#121A20</Color>
+    <Color x:Key="InkColor">#EEF1F3</Color>
+    <Color x:Key="Ink2Color">#C3CBD1</Color>
+    <Color x:Key="MutedColor">#93A0AA</Color>
+    <Color x:Key="RuleColor">#232E36</Color>
+    <Color x:Key="EdgeColor">#34424C</Color>
+    <Color x:Key="AccentColor">#B6EF4B</Color>
+    <Color x:Key="AccentDeepColor">#C8F76D</Color>
+    <Color x:Key="AccentInkColor">#141C05</Color>
+    <Color x:Key="Accent2Color">#1F2D38</Color>
     <Color x:Key="Accent3Color">#FF8F80</Color>
-    <Color x:Key="MintColor">#6EDC8A</Color>
-    <Color x:Key="MintDeepColor">#4FC673</Color>
-    <Color x:Key="FocusColor">#9CC4FF</Color>
+    <Color x:Key="MintColor">#5FD6A0</Color>
+    <Color x:Key="MintDeepColor">#46BE8B</Color>
+    <Color x:Key="FocusColor">#B6EF4B</Color>
     <Color x:Key="WarnColor">#F2C260</Color>
     <Color x:Key="WarnWashColor">#3A3220</Color>
     <Color x:Key="ErrorColor">#FF8F80</Color>
     <Color x:Key="ErrorInkColor">#FF8F80</Color>
     <Color x:Key="ErrorWashColor">#3D2623</Color>
-    <Color x:Key="SuccessColor">#6EDC8A</Color>
-    <Color x:Key="ScrimColor">#CC111418</Color>
-    <Color x:Key="FringeColor">#2B3037</Color>
-    <Color x:Key="KraftColor">#23272D</Color>
-    <Color x:Key="SandColor">#23272D</Color>
-    <Color x:Key="SugarColor">#243B5E</Color>
-    <Color x:Key="Hill1Color">#1F3A2B</Color>
-    <Color x:Key="Hill2Color">#1F3A2B</Color>
-    <Color x:Key="LeafColor">#6EDC8A</Color>
+    <Color x:Key="SuccessColor">#5FD6A0</Color>
+    <Color x:Key="ScrimColor">#CC0A0E12</Color>
+    <Color x:Key="FringeColor">#18222A</Color>
+    <Color x:Key="KraftColor">#121A20</Color>
+    <Color x:Key="SandColor">#121A20</Color>
+    <Color x:Key="SugarColor">#1F2D38</Color>
+    <Color x:Key="Hill1Color">#17332A</Color>
+    <Color x:Key="Hill2Color">#17332A</Color>
+    <Color x:Key="LeafColor">#5FD6A0</Color>
     <!-- 상태 색: Accent2(이동·선택 바탕) = 어두운 파랑, Yellow(격리·주의) = 노랑, Accent3(삭제·오류) = 코랄, Mint(남김·성공) = 초록 -->
     <Color x:Key="YellowColor">#E6B04B</Color>
-    <Color x:Key="OnPrimaryColor">#ECEFF3</Color>
+    <Color x:Key="OnPrimaryColor">#EEF1F3</Color>
 
     <SolidColorBrush x:Key="PaperBrush"      Color="{StaticResource PaperColor}"/>
     <SolidColorBrush x:Key="Paper2Brush"     Color="{StaticResource Paper2Color}"/>
@@ -73,7 +73,7 @@
     <SolidColorBrush x:Key="OnPrimaryBrush"  Color="{StaticResource OnPrimaryColor}"/>
     <SolidColorBrush x:Key="Rule2Brush"      Color="{StaticResource EdgeColor}"/>
     <!-- 디지털 마녀 점 밝기 8단계 (Terminal glyph-0…7)와 꺼진 점 -->
-    <SolidColorBrush x:Key="GlyphOffBrush" Color="#2A3038"/>
+    <SolidColorBrush x:Key="GlyphOffBrush" Color="#1B252D"/>
     <SolidColorBrush x:Key="GlyphRamp0Brush" Color="#18361B"/>
     <SolidColorBrush x:Key="GlyphRamp1Brush" Color="#244D26"/>
     <SolidColorBrush x:Key="GlyphRamp2Brush" Color="#2E6A2F"/>
@@ -103,9 +103,9 @@
     <SolidColorBrush x:Key="BorderBrush"         Color="{StaticResource RuleColor}"/>
 
     <!-- ── 모서리 ──────────────────────────────────────────────────── -->
-    <CornerRadius x:Key="RadiusCard">8</CornerRadius>
-    <CornerRadius x:Key="RadiusStock">6</CornerRadius>
-    <CornerRadius x:Key="RadiusInput">6</CornerRadius>
+    <CornerRadius x:Key="RadiusCard">4</CornerRadius>
+    <CornerRadius x:Key="RadiusStock">4</CornerRadius>
+    <CornerRadius x:Key="RadiusInput">4</CornerRadius>
     <CornerRadius x:Key="RadiusSmall">4</CornerRadius>
 
     <!-- ── 그림자 ──────────────────────────────────────────────────── -->
@@ -141,13 +141,13 @@
 
     <!-- ── Fluent 기본 컨트롤을 토큰에 맞추기 ──────────────────────────── -->
     <!-- 체크박스·진행 막대·선택 강조는 ink 로 칠한다(시안의 accent-color: ink). -->
-    <Color x:Key="SystemAccentColor">#6EA8FF</Color>
-    <Color x:Key="SystemAccentColorDark1">#6EA8FF</Color>
-    <Color x:Key="SystemAccentColorDark2">#6EA8FF</Color>
-    <Color x:Key="SystemAccentColorDark3">#6EA8FF</Color>
-    <Color x:Key="SystemAccentColorLight1">#6EA8FF</Color>
-    <Color x:Key="SystemAccentColorLight2">#6EA8FF</Color>
-    <Color x:Key="SystemAccentColorLight3">#6EA8FF</Color>
+    <Color x:Key="SystemAccentColor">#B6EF4B</Color>
+    <Color x:Key="SystemAccentColorDark1">#B6EF4B</Color>
+    <Color x:Key="SystemAccentColorDark2">#B6EF4B</Color>
+    <Color x:Key="SystemAccentColorDark3">#B6EF4B</Color>
+    <Color x:Key="SystemAccentColorLight1">#B6EF4B</Color>
+    <Color x:Key="SystemAccentColorLight2">#B6EF4B</Color>
+    <Color x:Key="SystemAccentColorLight3">#B6EF4B</Color>
 
     <StaticResource x:Key="TextControlBackground"             ResourceKey="CardBrush"/>
     <StaticResource x:Key="TextControlBackgroundPointerOver"  ResourceKey="CardBrush"/>

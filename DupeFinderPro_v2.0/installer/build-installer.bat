@@ -2,7 +2,7 @@
 setlocal
 
 echo ================================================
-echo  Filewitch v1.2.8 Installer Builder
+echo  Filewitch v1.2.9 Installer Builder
 echo ================================================
 echo.
 
@@ -58,7 +58,7 @@ if %ERRORLEVEL% neq 0 (
 
 echo.
 echo ================================================
-echo  Done! Installer: dist\Filewitch_v1.2.8_Setup.exe
+echo  Done! Installer: dist\Filewitch_v1.2.9_Setup.exe
 echo ================================================
 echo.
 pause

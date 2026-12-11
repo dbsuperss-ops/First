@@ -47,8 +47,11 @@
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                     <controls:Icon Classes="panel-icon" Data="{StaticResource IconInfo}" Width="18" Height="18"
                                    VerticalAlignment="Top" Margin="0 1 0 0"/>
-                    <TextBlock Grid.Column="1" TextWrapping="Wrap"
-                               Text="폴더를 살펴 지워도 됨 / 확인 필요 / 남김으로 나눕니다. 프로그램 파일, 최근 30일 안에 쓴 파일, 직접 만든 문서·사진은 규칙으로 남깁니다. 애매한 파일은 원할 때만 Jev에 판정을 물을 수 있습니다. 판정은 의견일 뿐이라 파일을 고르지 않고, 직접 고른 파일만 보관함으로 옮깁니다."/>
+                    <StackPanel Grid.Column="1" Spacing="4" MaxWidth="640" HorizontalAlignment="Left">
+                        <TextBlock TextWrapping="Wrap" Text="폴더를 살펴 지워도 됨, 확인 필요, 남김으로 나눕니다."/>
+                        <TextBlock TextWrapping="Wrap" Text="프로그램 파일, 최근 30일 안에 쓴 파일, 직접 만든 문서와 사진은 규칙으로 남깁니다."/>
+                        <TextBlock TextWrapping="Wrap" Text="판정은 의견일 뿐입니다. 파일은 직접 고른 것만 보관함으로 옮깁니다."/>
+                    </StackPanel>
                 </Grid>
             </Border>
 
@@ -170,7 +173,7 @@
             <StackPanel IsVisible="{Binding HasResults}" Classes.locked="{Binding IsMoving}">
                 <Border Classes="thead">
                     <Grid Classes="cols" ColumnDefinitions="28,*,96,96,112">
-                        <TextBlock Grid.Column="1" Classes="th" Text="파일 · 판정 이유"/>
+                        <TextBlock Grid.Column="1" Classes="th" Text="파일과 판정 이유"/>
                         <TextBlock Grid.Column="2" Classes="th" Text="판정"/>
                         <TextBlock Grid.Column="3" Classes="th right" Text="크기"/>
                         <TextBlock Grid.Column="4" Classes="th right" Text="수정일"/>
