@@ -1,0 +1,395 @@
+goal: Extend the existing Agentic Flow beta (dbsuperss-ops/agentic-flow, a Windows desktop app built on
+  Tauri 2, React 18, Vite and TypeScript) into Flow v1. Flow v1 is a personal, local agent-control platform.
+  One user instruction becomes one parent task on the board. The task gets a plan, and Flow runs and records
+  each step as a CLI agent run (Claude Code first) inside Herdr terminal sessions. Every user decision
+  (plan approval, mid-step choice, external-send approval) is answered only on the Flow card and shows
+  up as a linked To Do. Each task runs in its own git worktree, and task state survives a forced app shutdown
+  without starting any step twice. Every completed or stopped task stays in a searchable record with its
+  outputs and evidence.
+task_type: code
+brownfield_context:
+  project_type: brownfield
+  context_references:
+  - path: dbsuperss-ops/agentic-flow
+    role: primary
+    summary: 'Agentic Flow 0.2.2 beta: Tauri 2 + React 18 + Vite 5 + xterm; Board, To Do, FlowView/planner/pilot,
+      terminal grid; about 21 tests/*.test.mjs'
+  - path: agentic-flow/src-tauri act.rs
+    role: primary
+    summary: agent_run_args, hc run --bg --no-parent, 260-byte cwd limit, hc_kill, bare 'claude' program;
+      no permission, sandbox or hook flags
+  - path: agentic-flow flow_start.rs
+    role: primary
+    summary: Per-step start; reconcile returns unknown when uncertain
+  - path: agentic-flow useFlowRuns.ts / flow.ts / managedStart.ts
+    role: primary
+    summary: Run state in localStorage ct.runs.identity.v1, a 'calling' marker before start, newIdentifiedRun
+      'R'+randomUUID, CWD_MAX_BYTES=260, RunState run/done/stop/err
+  - path: agentic-flow reviewRuntime.ts
+    role: reference
+    summary: ReviewTicket sha256 single-use grant with a session check; precedent for send grants
+  - path: agentic-flow tests/partial-start.test.mjs
+    role: reference
+    summary: Checks start records (calls.start, run.starts) for exactly-once after remount
+  - path: /home/user/First
+    role: reference
+    summary: Unrelated earlier projects; Flow code must not be placed here
+  existing_patterns:
+  - Each step runs as its own hc run --bg --no-parent session so its lifetime is independent of the app
+  - Agents send state to Flow through OSC 7501 (idle/working/done/blocked/error)
+  - If uncertain, never re-run or re-send; reconcile returns unknown and the run stops
+  - hc_send requires a bound session (unbound_session refusal), so Flow never types into agent terminals
+  - Run state is persisted in localStorage and the run is reconstructed on remount
+  - The err label shows as '확인 필要' with a choice UI, reused for the new 확인 필요 flows
+  - sha256 single-use ticket with a session check (ReviewTicket)
+  - node:test .mjs tests plus Rust argv unit tests
+  - Codex is locked with --sandbox read-only and approval_policy=never in internal verification
+  existing_dependencies:
+  - Tauri 2
+  - Rust portable-pty
+  - React 18
+  - Vite 5
+  - TypeScript
+  - xterm
+  - Herdr Core (hc)
+  - Claude Code CLI
+  - Codex CLI
+  - node:test
+  - git
+constraints:
+- Extend the existing agentic-flow beta repository; do not create Flow code in /home/user/First or in
+  a new repository
+- 'App form: Tauri 2 (Rust backend, portable-pty) + React 18 + Vite + TypeScript Windows desktop app'
+- Personal single-user local app; no multi-user accounts or central server in v1
+- Agents run only as CLI agents in Herdr (hc) terminal sessions; no direct Claude API or Agent SDK calls
+  in v1
+- Each plan step is launched and recorded by Flow as its own agent run (hc run --bg per step); step boundaries
+  (start, complete, waiting on a decision) come from Flow records, not from agent self-reports
+- A later step that uses the same agent continues the earlier step's conversation via claude --resume
+  <previous step session ID>; a step that switches agents starts a new session and receives the earlier
+  step's outputs
+- 'Three permission levels: (1) approve every action, (2) approve external sends only, (3) bypass permissions;
+  the default on first install is (2)'
+- Level (3) skips pre-execution plan approval and shows a warning when the user switches to it
+- A running task keeps the permission level it started with; a level change applies only to new tasks
+- External-send approval (messenger messages, payments, web POST requests such as curl/wget POST, -d or
+  -F, Invoke-WebRequest/Invoke-RestMethod -Method Post, python requests.post, and messenger CLIs) is always
+  required at every permission level, including (3)
+- Agent choice requests are always shown to the user regardless of permission level
+- No agent, including Claude Code, ever sends email; agents may only write drafts and the user sends mail
+  personally
+- git push, PR creation and comments follow the permission level setting, not the always-approve external-send
+  floor
+- Web search is auto-allowed; cloud upload is auto-allowed only through the Flow-designated upload tool,
+  and a shell POST counts as a web POST that needs approval even when it is an upload
+- 'Shell commands stay auto-allowed under level (2); best-effort policy: named send tools and known shell
+  send patterns are blocked before approval, and other shell workarounds are out of v1 scope and documented
+  on screen and in the docs as a known limitation'
+- Users answer decisions only on Flow cards; Claude Code's own terminal approval prompts (ask) are not
+  used and Flow never types into agent terminals (keep the unbound_session rule)
+- Plans and choice options arrive as structured data through Flow MCP tools attached to Claude Code; send
+  commands are denied by a Flow PreToolUse hook that stores the original command text, and wait_approval
+  blocks until the card answer and then tells the agent to run the stored original exactly once
+- If the session is dead when approval arrives, Flow re-attaches its hook/MCP settings and runs claude
+  --resume <session>, then reports the approval as the first message
+- A one-time grant is used only when task ID, Claude session ID, cwd, tool_name and the byte hash of tool_input.command
+  all match; it is consumed atomically on first match; it expires only 10 minutes after approval delivery
+  or when that step's run ends, and expiry sets the task to 확인 필요
+- A send attempt that differs from the approved original is denied and the grant is kept
+- 'The send-blocking hook is fail-closed: onFailure block, and deny whenever Flow is unreachable or the
+  hook times out'
+- Launch settings set CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0, and wait_approval emits periodic heartbeats
+- Flow owns grant records and persists them across app restarts; Flow hook settings are always re-attached
+  on --resume
+- Non-Claude agents (Codex, Antigravity, Hermes) are selectable for tasks only when Flow has a launch
+  configuration that blocks sending (for example Codex with network off); otherwise they are disabled
+  for tasks and may only open as plain terminals labeled as outside approval/send rules
+- Rejecting a mid-step decision (choice request or external send) immediately ends that step's CLI run,
+  marks the step 취소됨, ignores any later completion signal, and pauses the task as 확인 필요 with [남은 단계 계속]
+  or [업무 중단]
+- '[계속] starts the next step exactly once with a notice that step N was rejected (nothing sent) and the
+  same send must not be retried; [중단] ends the task as 중단됨, a final state with no resume'
+- Rejecting the plan approval immediately stops the planning agent session, ends the task as 중단됨 with
+  0 steps started, and keeps the rejected plan in the task record
+- Choice-request cards offer the presented options, free text input, and reject; an option or free text
+  continues the same step
+- Partial results from a rejected step (last output and confirmed changed files) appear as '부분 산출물(미완료)';
+  they are excluded from completion evidence and are never passed automatically to later steps
+- Flow never deletes or reverts partial-result files
+- A task's final state never mixes 완료 and 중단됨
+- Before claude --resume, Flow checks that the transcript file exists and is readable on the machine that
+  owns the session; a failed check, a 'No conversation found'-type error, or a terminal that exits right
+  after start counts as resume failure → card 확인 필요 with [새 세션으로 다음 단계 시작] or [단계 취소]
+- A new-session fallback receives the saved step outputs and plan, never re-runs the step that requested
+  the decision, and sends only exactly what the user approved (changed content needs re-approval)
+- If approval was recorded but the next step has no start record, Flow auto-starts it exactly once on
+  relaunch; if a start record exists but the outcome is unknown, Flow does not re-run it and stops at
+  확인 필요
+- If only the app dies and the agent is alive, Flow reconnects to the same session
+- PC reboot recovery is out of scope for v1
+- Each task gets its own git worktree on branch flow/<taskID> at %LOCALAPPDATA%\Flow\wt\<8 random chars
+  after 'R' in the task ID>; the location is fixed in v1 and Tauri Roaming app_data_dir is not used
+- If the worktree name collides (folder or branch exists), Flow retries with 12, then 16 characters, up
+  to the full UUID
+- Flow checks the full path's UTF-8 byte length before creating the worktree; if it exceeds the limit,
+  the task start is refused with a reason and no worktree is created and no hc_start runs
+- Every git command Flow runs includes -c core.longpaths=true
+- The created absolute worktree path is stored in the task record and reused for cleanup and merge (never
+  recomputed)
+- When a task ends as 완료 or 중단됨, Flow auto-commits the worktree changes to flow/<taskID> without pushing;
+  the card shows the branch, worktree path and base commit
+- Only 완료 cards show [원본에 합치기]; Flow merges into the original branch from task start only when the user
+  clicks it (local only, no push); on conflict it runs merge --abort, leaves the original untouched, and
+  stops at 확인 필요
+- '[작업 폴더 정리] appears only for 완료 or 중단됨 tasks with no running terminal; it deletes the worktree, keeps
+  the branch unless merged, refuses with 확인 필요 when uncommitted changes exist (no force delete in v1),
+  and shows [다시 시도] on failure'
+- A non-git folder or a repository with no commits is refused at task start with a reason; if the original
+  has uncommitted changes, Flow warns, branches from the last commit, and notes on the card that those
+  changes are not included
+- On app restart Flow reconciles its records against the actual worktrees so no orphan worktrees remain;
+  worktrees are created only for agents running on the local PC
+- All steps of a task run in the same worktree
+- Automated tests use node:test (npm test), run in GitHub Actions, and use a fake hc and fake agents;
+  real Windows, Herdr, Claude Code and force-kill checks are a manual checklist
+- Email, report and POST features are secondary and are not the center of the v1 completion judgment;
+  external-send rules are verified by separate automated tests, not by the demo
+- 'Out of scope for v1: predefined workflow templates, specialist-agent delegation, To Do due dates and
+  alerts, re-plan requests, rollback of partial results, multi-agent result compare/select (v2), changing
+  the worktree location setting (v2), answering decisions in the terminal, Claude Code channels, and task
+  execution with agents that cannot block sends'
+acceptance_criteria:
+- description: 'Plan approval decision: in a new task the plan appears on the card as 결정 필요 with a linked
+    To Do. Approving starts the first step exactly once. Rejecting stops the planning session, records
+    the rejected plan once, ends the task as 중단됨 with 0 step starts, and no new plan proposal follows.
+    Under level (3) plan approval is skipped.'
+  semantic_ac_key: ac_44b254520e483816
+  verify_command: node --test tests/plan-approval.test.mjs
+- description: 'Mid-step choice request: a fake agent sends options through the Flow MCP tool, and the
+    card plus linked To Do show [options / 직접 입력 / 거절] at every permission level. An option or free text
+    continues the same step, and later the next step starts exactly once. Reject marks the step 취소됨 and
+    the task 확인 필요. [계속] starts the next step exactly once with one rejection notice. [중단] gives 중단됨 with
+    0 next-step starts and no resume option after restart.'
+  semantic_ac_key: ac_78ee842c4e3565ad
+  verify_command: node --test tests/choice-request.test.mjs tests/step-rejection.test.mjs
+- description: Partial results from a rejected step appear once as '부분 산출물(미완료)'. They are not part of
+    the completion evidence and are not passed to the next step after [계속]. The task's final state is
+    never both 완료 and 중단됨.
+  semantic_ac_key: ac_48460af560a9d07f
+  verify_command: node --test tests/partial-output.test.mjs
+- description: 'Permission levels: there are three levels and a fresh install defaults to (2). Switching
+    to (3) shows a warning. A running task keeps its starting level. The external-send approval floor
+    and choice requests stay active at every level, including (3).'
+  semantic_ac_key: ac_1be0efe9c46faf8f
+  verify_command: node --test tests/permission-levels.test.mjs
+- description: The send classifier flags the known shell send patterns (curl/wget POST, -d or -F; Invoke-WebRequest/Invoke-RestMethod
+    -Method Post; python requests.post; messenger CLIs). It does not flag web search, the designated upload
+    tool, or plain reads. git push, PR and comment actions are classified by the permission level.
+  semantic_ac_key: ac_807de9faf3830973
+  verify_command: node --test tests/send-classifier.test.mjs
+- description: 'External sends are gated, checked with mock sink counts. Before approval: sink 0 and the
+    card shows 결정 필요. Reject: sink 0, step 취소됨, task 확인 필요. Approve: sink exactly 1, and a second try
+    of the same command is denied (still 1). A command differing by one whitespace is denied and the grant
+    is kept. The same command from another task or session is denied (0). After expiry: denied (0) and
+    the task is 확인 필요. Hook timeout or Flow unreachable: denied (0). Force-killing the app between approval
+    and re-run still ends with sink exactly 1. A retried send in a later step creates a new 결정 필요 (0).
+    Mail is drafted only and sends are 0. The designated upload tool completes without approval.'
+  semantic_ac_key: ac_3770efefd2164461
+  verify_command: node --test tests/send-gate.test.mjs
+- description: Agents that Flow cannot block from sending cannot be selected in the task start list. When
+    opened as plain terminals they are labeled as outside approval/send rules.
+  semantic_ac_key: ac_2c0568d9cfd76256
+  verify_command: node --test tests/agent-eligibility.test.mjs
+- description: 'Restart recovery while a decision is pending, tested with a fake hc and agent. After remount
+    the same card and To Do appear. Approval is recorded once, the requesting step is not re-run, and
+    the next step starts exactly once. The live-agent case reattaches to the session. The dead-agent case
+    uses claude --resume <stored session ID> with Flow hook settings re-attached. Resume failure (missing
+    transcript, ''No conversation found'', or immediate exit) stops at 확인 필요 with [새 세션으로 다음 단계 시작 / 단계
+    취소]. Approved with no start record: auto-start exactly once. Start record with unknown outcome: no
+    re-run, 확인 필요.'
+  semantic_ac_key: ac_1c85e3aa7c43cd43
+  verify_command: node --test tests/restart-resume.test.mjs tests/partial-start.test.mjs
+- description: Same-agent steps continue the previous step's Claude session through --resume, and a switch
+    to another agent starts a new session that receives the earlier outputs. Every step of a task runs
+    in that task's single worktree.
+  semantic_ac_key: ac_599f39bc29301afa
+  verify_command: node --test tests/step-sessions.test.mjs
+- description: Per-task worktree lifecycle against a temp git repo. Starting tasks A and B adds 2 worktrees
+    with distinct paths on branches flow/A and flow/B. The original HEAD and git status --porcelain stay
+    unchanged from start through cleanup, and Flow makes 0 merges before the button is clicked. A's changes
+    are absent from B and from the original. [합치기] on completed A brings A's last commit into the original.
+    A forced conflict leaves the original HEAD unchanged, leaves no merge-in-progress state, and gives
+    확인 필요. Cleanup returns the worktree count to baseline and keeps the unmerged B branch. Cleanup is
+    refused for dirty or running tasks. A non-git folder start is refused with 0 worktrees and 0 agent
+    runs. A force-kill right after worktree creation leaves 0 orphans after restart.
+  semantic_ac_key: ac_e8a998d586465192
+  verify_command: node --test tests/worktree-lifecycle.test.mjs
+- description: Worktree path generation stays under %LOCALAPPDATA%\Flow\wt and outside the original work
+    tree. Long Windows inputs, such as a Korean user name, yield a path within the byte limit or a clear
+    refusal. A refused start runs hc_start 0 times and creates 0 worktrees. A collision on the first 8
+    characters yields a longer distinct path. Every git call includes core.longpaths=true.
+  semantic_ac_key: ac_470a12720017bdc8
+  verify_command: node --test tests/worktree-path.test.mjs
+- description: 'Board and To Do integration: one instruction creates one parent task with its sub-steps
+    on the board. Two tasks run at once, and one keeps running while the other waits on a decision. The
+    To Do view lists task-linked items and user-created standalone items together, and answering a linked
+    item updates the original task. Completed tasks and To Dos stay searchable in the record with outputs
+    and completion evidence.'
+  semantic_ac_key: ac_8cdc9672f765ed7d
+  verify_command: node --test tests/board-todo.test.mjs tests/concurrent-tasks.test.mjs
+- description: The new automated tests run in GitHub Actions through npm test.
+  semantic_ac_key: ac_e6ee33899791fda2
+  verify_command: grep -q 'npm test' .github/workflows/test.yml
+  expected_artifacts:
+  - .github/workflows/test.yml
+- description: 'A Windows manual checklist covers the following: one full Claude Code demo run (plan approval,
+    implementation-choice request, step and card updates, two tasks in separate worktrees monitored side
+    by side); Task Manager force-kill with the agent alive and with the agent killed, then real claude
+    --resume recovery; hook behavior at level (3); decisions appearing only on cards; Codex isolation
+    mode blocking a send; real long paths; and no blocking workspace-trust prompt in new worktrees. A
+    known-limitations note documents that shell send workarounds are possible.'
+  semantic_ac_key: ac_7bbf1a6e3225982e
+  expected_artifacts:
+  - docs/windows-manual-checklist.md
+  - docs/known-limitations.md
+  verify_exemption_reason: Real Windows Tauri, Herdr, Claude Code and Task Manager force-kill cannot run
+    in the Linux CI environment, so a person has to judge the checklist results
+assumptions:
+- New automated test files live under tests/ as *.test.mjs, following the beta's node:test convention;
+  the file names used in the acceptance criteria are proposed names the implementation may change, and
+  the criteria refer to tests covering each behavior
+- The path byte limit stays at 260, matching act.rs and managedStart.ts CWD_MAX_BYTES, unless implementation
+  lowers it
+- The mock sink is a local HTTP server on 127.0.0.1 that counts requests per path, started inside the
+  tests
+- The Windows manual checklist and the known-limitations note live in docs/ as Markdown
+- The demo git repository is a small calculator project; its exact contents and location are decided during
+  implementation
+- What the new-session fallback includes (outputs and plan only, or also a conversation summary) is open;
+  default is outputs and plan only
+- Whether level (1) 'every action' includes read operations such as file reads and web search is open;
+  default is that it includes all tool actions
+- Whether reads beyond web search (page fetch, downloads, package installs) are auto-allowed is open;
+  default follows the permission level
+- Where mail drafts are saved is open; default is as a task-card output file in the worktree
+- The designated upload tool and cloud service are open; tests use a mock upload tool
+- No warning for decisions waiting close to the 30-day cleanupPeriodDays is required in v1
+- The demo instruction wording given in the interview illustrates the demo and is not an exact-text contract
+- 'Restate-approved default 1: if the Flow app is force-killed while a live Claude Code session is blocked
+  in wait_approval or a choice tool call, on relaunch Flow treats that session as broken (exception to
+  ''reconnect to the same session''): it kills it, re-attaches hook/MCP settings, runs claude --resume
+  with the user''s card answer as the first message, and marks anything the agent did after the failed
+  call as 확인 필요'
+- 'Restate-approved default 2: a user stop (멈춤 / 세션 종료) or an abnormal agent exit (crash, error state,
+  usage limit) during a step is handled like decision 14: Flow ends the hc run, the step becomes 취소됨,
+  open decision cards and send grants are voided, and the task pauses at 확인 필요 with [남은 단계 계속] / [업무 중단];
+  terminals of task-bound agents accept no direct user input except the stop action'
+- 'Restate-approved default 3: To Do keeps interview criteria 4, 6 and 9 (decisions mirrored as linked
+  To Do items answerable from either place, a searchable record of finished tasks, user-created standalone
+  To Do items); agent steps are not To Do items; no due dates or alerts in v1'
+- 'Restate-approved default 4: tasks on remote machines (hc --on / WSL) run without worktree isolation
+  and are labelled as not isolated; the fail-closed send hook still applies'
+- 'Restate-approved default 5: the upload tool and mail drafts are side features verified only with a
+  mock upload tool and a draft file shown as card output; mail is never sent'
+- 'Restate-approved default 6: when two tasks use the same repository, Flow runs its git commands for
+  that repository one at a time (serialized)'
+- 'Restate-approved default 7: at agent launch Flow checks that its send-blocking hook is actually active
+  in the effective settings (e.g. not disabled by repository settings) and refuses to start the step if
+  it is not'
+ontology_schema:
+  name: FlowAgentControl
+  description: Domain model of the Flow v1 agent-control platform. Tasks (runs) are made of steps executed
+    by CLI agents. Decisions are answered on cards and linked to To Dos. Send grants are one-time and
+    hash-bound. Each task has its own git worktree.
+  fields:
+  - name: task
+    type: object
+    description: 'Parent task from one instruction: id (''R''+UUID), instruction, attachments, agent,
+      permissionLevelAtStart, state (running/결정 필요/확인 필요/완료/중단됨), rejectedPlan, steps, workspace'
+    required: true
+  - name: step
+    type: object
+    description: 'Plan step: index, agent, claudeSessionId, state (pending/running/done/취소됨), startRecords,
+      result, partialOutput (미완료), completionEvidence'
+    required: true
+  - name: decision
+    type: object
+    description: 'Card decision: kind (plan/choice/send), options, freeText, answer (approve/reject/option/text),
+      recordedAt, linkedTodoId'
+    required: true
+  - name: sendGrant
+    type: object
+    description: One-time permission bound to taskId, sessionId, cwd, tool_name and the command byte hash;
+      deliveredAt, expiresAt, consumed
+    required: true
+  - name: workspace
+    type: object
+    description: 'Worktree record: absolute path, branch flow/<id>, baseCommit, originalBranch, cleanupState,
+      merged'
+    required: true
+  - name: todo
+    type: object
+    description: 'To Do item: linked taskId and decisionId, or standalone; status; answer'
+    required: true
+  - name: permissionLevel
+    type: number
+    description: 1 = approve every action, 2 = approve external sends only (default), 3 = bypass permissions
+    required: true
+  - name: agentEligibility
+    type: array
+    description: 'For each CLI agent: whether it is allowed to run tasks, based on whether Flow can block
+      it from sending'
+    required: true
+  - name: archive
+    type: array
+    description: Completed or stopped tasks and To Dos kept for later search
+    required: true
+evaluation_principles:
+- name: No unapproved sends
+  description: Named send tools and known shell send patterns never reach the sink before card approval;
+    grants are single-use and bound to scope; the gate fails closed
+  weight: 0.25
+- name: Exactly-once step control
+  description: Flow records decide step boundaries; steps start 0 or exactly 1 times across restarts,
+    and anything uncertain stops at 확인 필요 instead of re-running
+  weight: 0.25
+- name: Recoverability
+  description: Card, To Do, decision and session state survive a forced app kill and resume correctly
+    or fall back to an explicit user choice
+  weight: 0.15
+- name: Workspace isolation
+  description: Each task's worktree leaves the original repo untouched until an explicit merge, and Flow
+    leaves no orphan worktrees
+  weight: 0.15
+- name: Decision UX coherence
+  description: Decisions are answered only on cards, linked To Dos stay in sync, and final states stay
+    distinct
+  weight: 0.1
+- name: Beta pattern reuse
+  description: Extends the existing agentic-flow structures (FlowRun, act.rs, useFlowRuns, ReviewTicket,
+    the partial-start test style) instead of replacing them
+  weight: 0.1
+exit_conditions:
+- name: Automated criteria pass
+  description: All automated acceptance tests pass in npm test and in GitHub Actions
+  criteria: Every acceptance-criteria verify command exits 0
+- name: Manual checklist delivered
+  description: The Windows manual checklist and known-limitations docs exist and cover every listed manual
+    item
+  criteria: docs/windows-manual-checklist.md and docs/known-limitations.md exist and are complete
+- name: Scope violation stop
+  description: Stop and ask instead of adding v1 out-of-scope features (API/SDK execution, templates,
+    compare/select, re-plan, terminal answers)
+  criteria: Any out-of-scope feature would be required to proceed
+metadata:
+  seed_id: seed_690e46d902d3
+  version: 1.0.0
+  created_at: '2026-12-11T01:19:06.203249Z'
+  ambiguity_score: 0.132
+  gate_forced: false
+  interview_id: interview_20261210_225658
+  parent_seed_id: null
+  generation_mode: normal
+  degraded: false
+  unresolved_slots: []
+  recovery_reason: null
