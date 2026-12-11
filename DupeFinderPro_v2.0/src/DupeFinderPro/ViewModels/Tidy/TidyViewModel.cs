@@ -29,7 +29,6 @@ public sealed partial class TidyViewModel : ViewModelBase
     private readonly string _reportDir;
     private string? _reportStamp;
     private string? _reportFile;
-    private bool _compareConsented;
     private readonly Func<string, CancellationToken, TidyScanResult> _scan;
     private readonly IDuplicateDetector? _detector;
     private readonly IScanJobRepository? _history;
@@ -549,9 +548,6 @@ public sealed partial class TidyViewModel : ViewModelBase
         // Jev가 확신하지 못한 파일은 한 단계 위 모델에 이어서 묻는다. 동의하지 않으면 버튼으로 나중에 할 수 있다.
         if (!ct.IsCancellationRequested && CanEscalate)
             await EscalateAsync();
-        // 분석용: Jev가 확신한 파일 일부도 agy에 물어 두 모델의 답을 비교한다(화면의 판정은 바뀌지 않는다).
-        if (!ct.IsCancellationRequested)
-            await CompareAsync();
     }
 
     /// <summary>Jev가 확신하지 못한 파일을 agy(한 단계 위 모델)에 다시 묻는다. 큰 파일부터 <see cref="EscalateLimit"/>개까지.</summary>
@@ -642,52 +638,6 @@ public sealed partial class TidyViewModel : ViewModelBase
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Status = $"탐색기를 열지 못했습니다: {ex.Message}";
-        }
-    }
-
-    private static bool CompareCandidate(TidyItemViewModel i) =>
-        i.JevAnswer?.Choice is not null && i.AgyAnswer is null;
-
-    public Func<int, Task<bool>>? ConfirmCompareAsync { get; set; }
-
-    /// <summary>
-    /// 분석용: Jev가 답한 파일 전부를 agy에도 물어 두 모델의 답을 나란히 본다(별도 지시가 있을 때까지). 화면의 판정은 바꾸지 않는다.
-    /// </summary>
-    private async Task CompareAsync()
-    {
-        if (IsBusy || _escalate is not { IsConfigured: true } judge) return;
-        var batch = _all.Where(CompareCandidate).ToList();
-        if (batch.Count == 0) return;
-
-        if (!_compareConsented)
-        {
-            if (ConfirmCompareAsync is null || !await ConfirmCompareAsync(batch.Count)) return;
-            _compareConsented = true;
-        }
-
-        IsJudging = true;
-        foreach (var item in batch) item.IsJudging = true;
-        JudgeProgress = $"비교용으로 agy에 묻는 중… 0/{batch.Count:N0}";
-        _cts = new CancellationTokenSource();
-        try
-        {
-            var progress = new Progress<int>(n => JudgeProgress = $"비교용으로 agy에 묻는 중… {n:N0}/{batch.Count:N0}");
-            var results = await judge.JudgeAsync(batch.Select(i => i.File).ToList(), progress, _cts.Token);
-            for (var i = 0; i < batch.Count; i++)
-                batch[i].RecordComparison(results[i]);
-            var failed = results.Count(r => r.Verdict is null);
-            Status = $"비교용으로 agy에도 {batch.Count - failed:N0}개를 물었습니다." +
-                     (failed > 0 ? $" {failed:N0}개는 실패했습니다." : string.Empty) + " 화면의 판정은 그대로입니다.";
-        }
-        finally
-        {
-            foreach (var item in batch) item.IsJudging = false;
-            _cts.Dispose();
-            _cts = null;
-            JudgeProgress = string.Empty;
-            IsJudging = false;
-            RefreshState();
-            SaveReport();
         }
     }
 

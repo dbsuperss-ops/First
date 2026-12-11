@@ -3,7 +3,7 @@
 ; 더 높은 버전이 이미 설치되어 있으면 낮추지 않는다.
 
 #define AppName "Filewitch"
-#define AppVersion "1.3.0"
+#define AppVersion "1.3.1"
 #define AppPublisher "Antigravity"
 #define AppExeName "DupeFinderPro.exe"
 ; 앱 ID는 DupeFinderPro 때와 같다. 절대 바꾸지 말 것: 바꾸면 구버전이 업데이트되지 않고 따로 설치된다.

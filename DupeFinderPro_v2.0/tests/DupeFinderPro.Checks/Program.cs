@@ -578,14 +578,17 @@ try
             vm4.Load(new DupeFinderPro.Infrastructure.Tidy.TidyScanResult(tfiles, 0, false), t2);
             vm4.ConfirmSendAsync = _ => Task.FromResult(true);
             vm4.ConfirmEscalateAsync = _ => Task.FromResult(true);
-            vm4.ConfirmCompareAsync = _ => Task.FromResult(true);
             await vm4.JudgeCommand.ExecuteAsync(null);
+            var defaultAgy = agy4.Sent;
+            vm4.ConfirmAllAsync = _ => Task.FromResult(true);
+            await vm4.JudgeAllCommand.ExecuteAsync(null);
             var cmpFile = Directory.Exists(cdir) ? Directory.GetFiles(cdir, "비교-*.csv").FirstOrDefault() : null;
             var cmp = cmpFile is null ? string.Empty : File.ReadAllText(cmpFile);
-            Check($"S13-17 every Jev-answered file is also sent to agy for comparison (keep-leaning ones are not escalated) without changing the screen verdict, and a comparison file marks agree/disagree (agy sent={agy4.Sent}, agree={cmp.Split('\n').Count(l => l.StartsWith("일치"))}, disagree={cmp.Split('\n').Count(l => l.StartsWith("불일치"))}, status={vm4.Status})",
-                agy4.Sent == 603
-                && cmp.Split('\n').Count(l => l.StartsWith("일치")) == 301 && /* tool.zip + 짝수 junk 300개 */ cmp.Contains("불일치") && cmp.StartsWith("결과,")
-                && cmp.Split('\n').Any(l => l.StartsWith("일치") && l.Contains("tool.zip")) && vm4.Status.Contains("같은 답"));
+            var agreeN = cmp.Split('\n').Count(l => l.StartsWith("일치"));
+            Check($"S13-17 the default route sends only Jev's unsure files to agy; the test button then asks both about every file and a comparison file marks agree/disagree (default agy={defaultAgy}, after test={agy4.Sent}, agree={agreeN})",
+                defaultAgy == DupeFinderPro.ViewModels.Tidy.TidyViewModel.EscalateLimit
+                && agy4.Sent == defaultAgy + 606 && cmp.StartsWith("결과,") && cmp.Contains("불일치")
+                && cmp.Split('\n').Any(l => l.StartsWith("일치") && l.Contains("tool.zip")));
 
             // S13-18: Jev가 전부 실패해도(예: 키 거부 401) 판정 목록에는 실패 사유가 남는다
             var fdir = Path.Combine(dir, "reports5");
