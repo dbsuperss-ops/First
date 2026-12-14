@@ -38,6 +38,8 @@
                     </Button>
                 </StackPanel>
             </Grid>
+            <TextBlock Text="{Binding Problem}" IsVisible="{Binding HasProblem}"
+                       TextWrapping="Wrap" Foreground="{StaticResource ErrorInkBrush}"/>
 
             <!-- ── 시나리오 표 ── -->
             <StackPanel IsVisible="{Binding !!Scenarios.Count}">

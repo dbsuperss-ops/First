@@ -1,3 +1,4 @@
+using DupeFinderPro.Application;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DupeFinderPro.Domain.Interfaces;
@@ -18,7 +19,13 @@ public sealed partial class StagingViewModel : ViewModelBase
     [ObservableProperty] private bool _isEmpty = true;
     [ObservableProperty] private bool _isBusy;
 
-    public StagingViewModel(IStagingStore store) => _store = store;
+    private readonly OperationGate _gate;
+
+    public StagingViewModel(IStagingStore store, OperationGate? gate = null)
+    {
+        _store = store;
+        _gate = gate ?? new OperationGate();
+    }
 
     /// <summary>메뉴로 다시 열 때: 이전 작업의 결과 문구를 지우고 목록을 새로 읽는다.</summary>
     public void Open()
@@ -49,7 +56,8 @@ public sealed partial class StagingViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            var (restored, skipped) = await _store.RestoreBatchAsync(item.Batch.BatchId);
+            using var turn = await _gate.EnterAsync();
+            var (restored, skipped) = await _store.RestoreBatchAsync(item.Batch);
             StatusMessage = skipped == 0
                 ? $"{restored}개를 원래 위치로 되돌렸습니다."
                 : $"{restored}개를 되돌렸습니다. {skipped}개는 원래 위치에 다른 파일이 있어 보관함에 그대로 두었습니다.";
@@ -75,7 +83,8 @@ public sealed partial class StagingViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            StatusMessage = await _store.PurgeBatchAsync(item.Batch.BatchId)
+            using var turn = await _gate.EnterAsync();
+            StatusMessage = await _store.PurgeBatchAsync(item.Batch)
                 ? "휴지통으로 보냈습니다."
                 : "휴지통에 넣을 수 없어 비우지 않았습니다.";
         }
@@ -107,11 +116,12 @@ public sealed partial class StagingViewModel : ViewModelBase
         var failed = 0;
         try
         {
+            using var turn = await _gate.EnterAsync();
             foreach (var batch in targets)
             {
                 try
                 {
-                    if (await _store.PurgeBatchAsync(batch.BatchId)) done++; else failed++;
+                    if (await _store.PurgeBatchAsync(batch)) done++; else failed++;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -121,6 +131,10 @@ public sealed partial class StagingViewModel : ViewModelBase
             StatusMessage = failed == 0
                 ? $"작업 {done}건을 모두 휴지통으로 보냈습니다."
                 : $"작업 {done}건을 휴지통으로 보냈고, {failed}건은 비우지 못해 보관함에 남겼습니다.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = $"전체 비우기 실패: {ex.Message}";
         }
         finally
         {

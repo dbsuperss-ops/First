@@ -5,11 +5,9 @@ using DupeFinderPro.Domain.Models.Organize;
 
 namespace DupeFinderPro.Infrastructure.Organize;
 
-public sealed class JsonScenarioRepository : IScenarioRepository
+public sealed class JsonScenarioRepository(string? dataFolder = null) : IScenarioRepository
 {
-    private static readonly string DataFolder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro");
-    private static readonly string FilePath = Path.Combine(DataFolder, "scenarios.json");
+    private readonly string FilePath = OrganizeJson.DataFile(dataFolder, "scenarios.json");
     private static readonly JsonSerializerOptions JsonOpt = new()
     {
         WriteIndented = true,
@@ -19,24 +17,28 @@ public sealed class JsonScenarioRepository : IScenarioRepository
 
     public IReadOnlyList<Scenario> GetAll()
     {
-        try
+        try { return ReadScenarios(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NullReferenceException)
         {
-            if (!File.Exists(FilePath)) return GetDefault();
-            var json = File.ReadAllText(FilePath);
-            return JsonSerializer.Deserialize<List<ScenarioDto>>(json, JsonOpt)
-                       ?.Select(ToModel).ToList()
-                   ?? GetDefault();
+            return [];
         }
-        catch { return GetDefault(); }
+    }
+
+    private IReadOnlyList<Scenario> ReadScenarios()
+    {
+        if (!File.Exists(FilePath)) return GetDefault();
+        var stored = JsonSerializer.Deserialize<List<ScenarioDto>>(File.ReadAllText(FilePath), JsonOpt)
+            ?? throw new JsonException("시나리오 목록을 읽을 수 없습니다.");
+        return stored.Select(ToModel).ToList();
     }
 
     public bool Save(IReadOnlyList<Scenario> scenarios)
     {
         try
         {
-            Directory.CreateDirectory(DataFolder);
-            var dtos = scenarios.Select(ToDto).ToList();
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(dtos, JsonOpt));
+            // 읽을 수 없는 기존 설정이 초기값으로 덮이지 않도록 한다.
+            if (File.Exists(FilePath)) _ = ReadScenarios();
+            OrganizeJson.Write(FilePath, scenarios.Select(ToDto).ToList(), JsonOpt);
             return true;
         }
         catch { return false; }
@@ -47,7 +49,7 @@ public sealed class JsonScenarioRepository : IScenarioRepository
     private static IReadOnlyList<Scenario> GetDefault() =>
     [
         new Scenario(
-            Id: Guid.NewGuid(),
+            Id: Guid.Parse("43d5d271-cb63-49d3-bd44-20eb1715a9a4"),
             Name: "기본 분류",
             IsActive: true,
             SourceFolder: Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),

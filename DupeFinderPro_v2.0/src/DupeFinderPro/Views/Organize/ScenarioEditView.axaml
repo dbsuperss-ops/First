@@ -70,7 +70,7 @@
                     <controls:Icon Classes="panel-icon" Data="{StaticResource IconX}" Width="18" Height="18"
                                    VerticalAlignment="Top" Margin="0 2 0 0"/>
                     <TextBlock Grid.Column="1" TextWrapping="Wrap">
-                        <Run Text="저장하지 못했습니다." FontWeight="SemiBold"
+                        <Run Text="설정을 확인하세요." FontWeight="SemiBold"
                              Foreground="{StaticResource ErrorInkBrush}"/>
                         <Run Text=" "/>
                         <Run Text="{Binding ValidationError}" Foreground="{StaticResource Ink2Brush}"/>

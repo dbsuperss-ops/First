@@ -11,7 +11,20 @@ public sealed class WatcherService : IWatcherService
 {
     private readonly IClassifyService _classify;
     private readonly OperationGate _gate;
-    private readonly Dictionary<Guid, List<FileSystemWatcher>> _watchers = new();
+    private sealed class Subscription : IDisposable
+    {
+        public readonly List<FileSystemWatcher> Watchers = [];
+        public readonly CancellationTokenSource Lifetime = new();
+
+        public void Dispose()
+        {
+            Lifetime.Cancel();
+            foreach (var watcher in Watchers) watcher.Dispose();
+            Lifetime.Dispose();
+        }
+    }
+
+    private readonly Dictionary<Guid, Subscription> _watchers = new();
     private readonly Lock _lock = new();
     private readonly AppendOnlyFile _journal;
     private static readonly JsonSerializerOptions JsonOpt = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -40,7 +53,8 @@ public sealed class WatcherService : IWatcherService
             if (sources.Count == 0)
                 return false;
 
-            var made = new List<FileSystemWatcher>();
+            var subscription = new Subscription();
+            var token = subscription.Lifetime.Token;
             try
             {
                 foreach (var src in sources)
@@ -48,18 +62,18 @@ public sealed class WatcherService : IWatcherService
                     var watcher = new FileSystemWatcher(src)
                     {
                         NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite,
-                        IncludeSubdirectories = scenario.IncludeSubfolders,
-                        EnableRaisingEvents = true
+                        IncludeSubdirectories = scenario.IncludeSubfolders
                     };
-                    watcher.Created += (_, e) => OnCreated(e.FullPath, scenario);
-                    made.Add(watcher);
+                    subscription.Watchers.Add(watcher);
+                    watcher.Created += (_, e) => OnCreated(e.FullPath, scenario, token);
+                    watcher.EnableRaisingEvents = true;
                 }
-                _watchers[scenario.Id] = made;
+                _watchers[scenario.Id] = subscription;
                 return true;
             }
             catch
             {
-                foreach (var w in made) w.Dispose();
+                subscription.Dispose();
                 return false;
             }
         }
@@ -69,13 +83,7 @@ public sealed class WatcherService : IWatcherService
     {
         lock (_lock)
         {
-            if (!_watchers.TryGetValue(scenarioId, out var list)) return;
-            foreach (var watcher in list)
-            {
-                watcher.EnableRaisingEvents = false;
-                watcher.Dispose();
-            }
-            _watchers.Remove(scenarioId);
+            if (_watchers.Remove(scenarioId, out var subscription)) subscription.Dispose();
         }
     }
 
@@ -83,12 +91,7 @@ public sealed class WatcherService : IWatcherService
     {
         lock (_lock)
         {
-            foreach (var (_, list) in _watchers)
-                foreach (var watcher in list)
-                {
-                    watcher.EnableRaisingEvents = false;
-                    watcher.Dispose();
-                }
+            foreach (var subscription in _watchers.Values) subscription.Dispose();
             _watchers.Clear();
         }
     }
@@ -122,14 +125,16 @@ public sealed class WatcherService : IWatcherService
         }
     }
 
-    private void OnCreated(string fullPath, Scenario scenario)
+    private void OnCreated(string fullPath, Scenario scenario, CancellationToken token)
     {
         _ = Task.Run(async () =>
         {
-            await Task.Delay(1500);
-            using var turn = await _gate.EnterAsync();
             try
             {
+                if (ClassifyService.IsNestedOutput(fullPath, scenario)) return;
+                await Task.Delay(1500, token);
+                using var turn = await _gate.EnterAsync(token);
+                token.ThrowIfCancellationRequested();
                 if (!File.Exists(fullPath)) return;
                 var fi = new FileInfo(fullPath);
                 foreach (var rule in scenario.Rules)
@@ -143,12 +148,14 @@ public sealed class WatcherService : IWatcherService
                     }
                     var result = new ClassifyResult(fi.Name, fullPath,
                         _classify.BuildTargetPath(fi, rule, scenario.TargetFolder), rule.RuleName, fi.Length);
-                    var run = await _classify.ExecuteAsync([result], scenario);
+                    token.ThrowIfCancellationRequested();
+                    var run = await _classify.ExecuteAsync([result], scenario, ct: token);
                     foreach (var failure in run.Failures)
                         Report(scenario, failure.Path, failure.Reason);
                     break;
                 }
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
                 // 감시는 백그라운드에서 돈다. 삼키지 않고 기록과 화면 알림으로 드러낸다.

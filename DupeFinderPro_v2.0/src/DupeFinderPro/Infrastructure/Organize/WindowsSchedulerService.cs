@@ -35,9 +35,6 @@ public sealed class WindowsSchedulerService(Func<string, bool>? run = null, Func
             var ep = _executable();
             if (string.IsNullOrEmpty(ep)) return false;
 
-            // 예전 이름 기반 작업만 지운다. 새 작업은 ID가 같아 이름을 바꿔도 /F로 교체된다.
-            _run($"/Delete /TN \"{TaskPrefix}{Sanitize(scenario.Name)}\" /F");
-
             var dayMap = new Dictionary<string, string>
             {
                 ["월"] = "MON", ["화"] = "TUE", ["수"] = "WED", ["목"] = "THU",
@@ -50,7 +47,12 @@ public sealed class WindowsSchedulerService(Func<string, bool>? run = null, Func
 
             var time = ValidateTime(scenario.ScheduleTime);
             var safeEp = ep.Replace("\"", "");
-            return _run($"/Create /TN \"{taskName}\" /TR \"\\\"{safeEp}\\\" --run-scenario {scenario.Id:D}\" /SC WEEKLY /D {days} /ST {time} /F");
+            if (!_run($"/Create /TN \"{taskName}\" /TR \"\\\"{safeEp}\\\" --run-scenario {scenario.Id:D}\" /SC WEEKLY /D {days} /ST {time} /F")) return false;
+            // 새 작업을 등록한 뒤에만 이전 이름 기반 작업을 제거한다.
+            var legacy = TaskPrefix + Sanitize(scenario.Name);
+            if (!legacy.Equals(taskName, StringComparison.OrdinalIgnoreCase))
+                _run($"/Delete /TN \"{legacy}\" /F");
+            return true;
         }
         catch { return false; }
     }

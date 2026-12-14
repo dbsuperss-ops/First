@@ -12,7 +12,7 @@
     <AssemblyTitle>Filewitch</AssemblyTitle>
     <Description>Filewitch</Description>
     <Company>Antigravity</Company>
-    <Version>1.3.3</Version>
+    <Version>1.3.4</Version>
 
     <!-- 단일 파일 퍼블리시 및 네이티브 라이브러리 포함 설정 -->
     <PublishSingleFile>true</PublishSingleFile>

@@ -91,7 +91,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         // 시나리오 편집 완료 시 목록으로 복귀
         _scenarioEditVm.SaveCompleted += () => { _scenarioListVm.Refresh(); NavigateTo(AppPage.ScenarioList); };
-        _scenarioEditVm.Cancelled     += () => NavigateTo(AppPage.ScenarioList);
+        _scenarioEditVm.Cancelled     += () => { _scenarioListVm.Refresh(); NavigateTo(AppPage.ScenarioList); };
 
         // 시나리오 목록 → 편집 진입
         _scenarioListVm.NavigateToEdit += scenario =>

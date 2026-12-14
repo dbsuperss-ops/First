@@ -34,7 +34,8 @@ public partial class StagingView : UserControl
 
     private Task<bool> ConfirmPurgeAsync(StagedBatch batch) =>
         ShowPurgeDialogAsync("보관함 비우기 확인", "휴지통으로 비우기",
-            $"{batch.Started:yyyy-MM-dd HH:mm} 작업의 파일 {batch.Files:N0}개를 휴지통으로 보냅니다. " +
+            $"{batch.Started:yyyy-MM-dd HH:mm} 작업에서 선택한 보관 위치의 파일 {batch.Files:N0}개를 휴지통으로 보냅니다.\n" +
+            $"{batch.Folder}\n\n" +
             "휴지통은 Windows 설정에 따라 30일 뒤나 용량이 차면 자동으로 비워져, 그 뒤에는 되돌릴 수 없습니다.");
 
     private static string FormatBytes(long bytes)

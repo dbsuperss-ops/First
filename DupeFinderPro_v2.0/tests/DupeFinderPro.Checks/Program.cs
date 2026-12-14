@@ -150,7 +150,7 @@ try
         await staging.StageAsync(h.FullPath, h.SizeBytes, HashOf(h.FullPath), batch);
         File.WriteAllText(h.FullPath, "someone made a new file here");
         var listed = staging.ListBatches().SingleOrDefault(b => b.BatchId == batch);
-        var (restored, skipped) = await staging.RestoreBatchAsync(batch);
+        var (restored, skipped) = await staging.RestoreBatchAsync(listed!);
         Check($"S5-4 restoring a batch puts files back and never overwrites (listed files={listed?.Files}, restored={restored}, skipped={skipped})",
             listed?.Files == 3 && restored == 2 && skipped == 1 && File.Exists(f.FullPath) && File.Exists(g.FullPath) &&
             File.ReadAllText(h.FullPath) == "someone made a new file here");
@@ -164,7 +164,7 @@ try
         await staging.StageAsync(w1.FullPath, w1.SizeBytes, HashOf(w1.FullPath), whole);
         await staging.StageAsync(w2.FullPath, w2.SizeBytes, HashOf(w2.FullPath), whole);
         var wholeFolder = Path.Combine(dir, "staging-root", whole.ToString("N"));
-        var (wRestored, _) = await staging.RestoreBatchAsync(whole);
+        var (wRestored, _) = await staging.RestoreBatchAsync(staging.ListBatches().Single(b => b.BatchId == whole));
         Check($"S5-4c restoring every file removes the empty batch folder (restored={wRestored}, folder left={Directory.Exists(wholeFolder)})",
             wRestored == 2 && File.Exists(w1.FullPath) && File.Exists(w2.FullPath) && !Directory.Exists(wholeFolder));
 
@@ -174,7 +174,7 @@ try
         var strayFolder = Path.Combine(dir, "staging-root", stray.ToString("N"));
         var strayFile = Path.Combine(strayFolder, "not-in-manifest.txt");
         File.WriteAllText(strayFile, "keep me");
-        await staging.RestoreBatchAsync(stray);
+        await staging.RestoreBatchAsync(staging.ListBatches().Single(b => b.BatchId == stray));
         Check($"S5-4d a file the manifest does not list is never removed with the batch folder (kept={File.Exists(strayFile)})",
             File.Exists(s1.FullPath) && File.Exists(strayFile));
 
@@ -197,7 +197,7 @@ try
         var expired = staging.ListBatches().Where(b => b.Started < DateTime.Now.AddDays(-30)).ToList();
         Check($"S5-6 batches past the retention period are listed but never emptied automatically (expired={expired.Count})",
             expired.Count == 1 && expired[0].BatchId == old && Directory.EnumerateFiles(expired[0].Folder, "stage-e.bin", SearchOption.AllDirectories).Any());
-        var purged = await staging.PurgeBatchAsync(old);
+        var purged = await staging.PurgeBatchAsync(staging.ListBatches().Single(b => b.BatchId == old));
         Check($"S5-6 emptying a batch is a separate, explicit action (purged={purged}, listed after={staging.ListBatches().Any(b => b.BatchId == old)})",
             purged && !staging.ListBatches().Any(b => b.BatchId == old));
     }
@@ -860,6 +860,7 @@ try
 
     await OrganizeChecks.RunAsync(dir, Check);
     await ReviewRegressionChecks.RunAsync(dir, Check);
+    await FileSafetyChecks.RunAsync(dir, Check);
 }
 finally
 {

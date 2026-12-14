@@ -13,6 +13,7 @@ public sealed class ClassifyService : IClassifyService
     private readonly IOrganizeLogRepository _logRepo;
     private readonly IClassifyRecordRepository _recordRepo;
     private readonly IStagingStore _staging;
+    private readonly FileVerifier _verifier = new();
 
     private static readonly string[] DatePatterns =
     [
@@ -111,7 +112,8 @@ public sealed class ClassifyService : IClassifyService
 
         // 원본 폴더가 여럿이면 차례로 훑는다. 폴더가 겹쳐도 같은 파일은 한 번만 센다.
         var files = sources
-            .SelectMany(src => Directory.GetFiles(src, "*", enumOpt))
+            .SelectMany(src => Directory.EnumerateFiles(src, "*", enumOpt))
+            .Where(file => !IsNestedOutput(file, scenario))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var policy = Policy(scenario);
@@ -139,6 +141,7 @@ public sealed class ClassifyService : IClassifyService
             {
                 if (!MatchesRule(fi, rule)) continue;
                 var target = BuildTargetPath(fi, rule, scenario.TargetFolder);
+                if (SamePath(file, target)) break;
                 if (planned.Contains(target))
                     target = FreeName(target, planned);
                 planned.Add(target);
@@ -158,77 +161,108 @@ public sealed class ClassifyService : IClassifyService
         var policy = Policy(scenario);
         var batchId = Guid.NewGuid();
         var logs = new List<OrganizeLogEntry>();
-        var movedFrom = new HashSet<string>();
+        var movedFrom = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var fileMoves = new List<FileMove>();
         var movedTo = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var r in results)
+        int processed = 0;
+        bool canceled = false, historySaved = true;
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            // 미리보기를 거치지 않은 결과(폴더 감시)도 같은 규칙으로 다시 확인한다.
-            var problem = r.Problem ?? SourceProblem(r.SourcePath, policy) ?? TargetProblem(r.TargetPath, scenario, policy);
-            if (problem is not null)
+            for (; processed < results.Count; processed++)
             {
-                failures.Add(new OrganizeFailure(r.SourcePath, problem));
-                continue;
-            }
-            try
-            {
-                if (!File.Exists(r.SourcePath)) continue;
-
-                var dir = Path.GetDirectoryName(r.TargetPath);
-                if (dir == null) continue;
-                Directory.CreateDirectory(dir);
-
-                // 이번 실행에서 옮겨 놓은 파일은 덮어쓰지 않는다(이름 바꾸기).
-                var mode = movedTo.Contains(r.TargetPath) ? ConflictMode.Rename : scenario.ConflictMode;
-                string finalTarget = ResolveConflict(r.TargetPath, mode);
-                if (string.IsNullOrEmpty(finalTarget)) continue;
-
-                // 덮어쓰기: 기존 파일을 지우지 않고 보관함으로 먼저 옮긴다. 옮기지 못하면 이 파일은 건너뛴다.
-                if (mode == ConflictMode.Overwrite && File.Exists(finalTarget))
+                var r = results[processed];
+                ct.ThrowIfCancellationRequested();
+                // 미리보기를 거치지 않은 결과(폴더 감시)도 같은 규칙으로 다시 확인한다.
+                var problem = r.Problem ?? SourceProblem(r.SourcePath, scenario, policy) ?? TargetProblem(r.TargetPath, scenario, policy);
+                if (problem is not null)
                 {
-                    if (StageReplaced(finalTarget, batchId, ct) is not { } staged)
-                    {
-                        failures.Add(new OrganizeFailure(r.SourcePath, "덮어쓸 파일을 보관함으로 옮기지 못해 옮기지 않음"));
-                        continue;
-                    }
-                    logs.Add(new OrganizeLogEntry(batchId, DateTime.Now, Path.GetFileName(finalTarget), finalTarget, staged, "덮어쓰기 전 보관함으로 옮김"));
+                    failures.Add(new OrganizeFailure(r.SourcePath, problem));
+                    continue;
                 }
+                try
+                {
+                    if (!File.Exists(r.SourcePath) || SamePath(r.SourcePath, r.TargetPath)) continue;
 
-                File.Move(r.SourcePath, finalTarget);
-                movedTo.Add(finalTarget);
-                count++;
-                progress?.Report(count);
-                movedFrom.Add(Path.GetDirectoryName(r.SourcePath) ?? "");
+                    var dir = Path.GetDirectoryName(r.TargetPath);
+                    if (dir == null) continue;
+                    Directory.CreateDirectory(dir);
 
-                logs.Add(new OrganizeLogEntry(batchId, DateTime.Now, Path.GetFileName(finalTarget), r.SourcePath, finalTarget, "이동"));
-                fileMoves.Add(new FileMove(r.SourcePath, finalTarget, r.FileName, r.RuleName));
+                    // 이번 실행에서 옮겨 놓은 파일은 덮어쓰지 않는다(이름 바꾸기).
+                    var mode = movedTo.Contains(r.TargetPath) ? ConflictMode.Rename : scenario.ConflictMode;
+                    string finalTarget = ResolveConflict(r.TargetPath, mode);
+                    if (string.IsNullOrEmpty(finalTarget)) continue;
+
+                    // 원본을 잠근 상태에서 지문을 만들고, 이동한 뒤에는 대상 볼륨의 ID를 기록한다.
+                    using var source = _verifier.TryOpenLocked(r.SourcePath, allowDelete: true);
+                    if (source?.Identity is not { } sourceId)
+                        throw new IOException("원본 파일을 열거나 식별할 수 없습니다.");
+                    if (File.Exists(finalTarget) && _verifier.IdentityOf(finalTarget) == sourceId) continue;
+                    var hash = source.ComputeHash(ct);
+                    ct.ThrowIfCancellationRequested();
+                    if (_verifier.IdentityOf(r.SourcePath) != sourceId)
+                        throw new IOException("원본 파일이 변경되었습니다.");
+
+                    // 덮어쓰기: 기존 파일을 지우지 않고 보관함으로 먼저 옮긴다. 옮기지 못하면 이 파일은 건너뛴다.
+                    if (mode == ConflictMode.Overwrite && File.Exists(finalTarget))
+                    {
+                        if (StageReplaced(finalTarget, batchId, ct) is not { } staged)
+                        {
+                            failures.Add(new OrganizeFailure(r.SourcePath, "덮어쓸 파일을 보관함으로 옮기지 못해 옮기지 않음"));
+                            continue;
+                        }
+                        logs.Add(new OrganizeLogEntry(batchId, DateTime.Now, Path.GetFileName(finalTarget), finalTarget, staged, "덮어쓰기 전 보관함으로 옮김"));
+                    }
+
+                    File.Move(r.SourcePath, finalTarget);
+                    movedTo.Add(finalTarget);
+                    count++;
+                    movedFrom.Add(Path.GetDirectoryName(r.SourcePath) ?? "");
+
+                    logs.Add(new OrganizeLogEntry(batchId, DateTime.Now, Path.GetFileName(finalTarget), r.SourcePath, finalTarget, "이동",
+                        _verifier.IdentityOf(finalTarget), hash));
+                    fileMoves.Add(new FileMove(r.SourcePath, finalTarget, r.FileName, r.RuleName));
+                    progress?.Report(count);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+                {
+                    failures.Add(new OrganizeFailure(r.SourcePath, ex.Message));
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            canceled = true;
+        }
+        finally
+        {
+            // 취소 후에도 이미 완료한 이동은 되돌릴 수 있어야 한다.
+            if (logs.Count > 0 && !_logRepo.AddRange(logs))
             {
-                failures.Add(new OrganizeFailure(r.SourcePath, ex.Message));
+                historySaved = false;
+                failures.Add(new OrganizeFailure("", "이동 기록을 저장하지 못해 자동으로 되돌릴 수 없습니다."));
+            }
+
+            if (count > 0)
+            {
+                long totalBytes = fileMoves.Select(f =>
+                {
+                    try { return new FileInfo(f.NewPath).Length; } catch { return 0L; }
+                }).Sum();
+
+                if (!_recordRepo.Add(new ClassifyRecord(Guid.NewGuid(), DateTime.Now, scenario.Name,
+                    scenario.SourceFolder, scenario.TargetFolder, count, totalBytes, fileMoves)))
+                    failures.Add(new OrganizeFailure("", "정리 통계를 저장하지 못했습니다."));
             }
         }
 
-        if (logs.Count > 0) _logRepo.AddRange(logs);
+        if (canceled) throw new OrganizeCanceledException(count, results.Count - processed, historySaved, ct);
 
-        if (count > 0)
+        if (scenario.CleanupEmptyFolders && scenario.IncludeSubfolders)
         {
-            long totalBytes = fileMoves.Select(f =>
+            foreach (var folder in movedFrom.Where(f => !string.IsNullOrEmpty(f)).OrderByDescending(f => f.Length))
             {
-                try { return new FileInfo(f.NewPath).Length; } catch { return 0L; }
-            }).Sum();
-
-            _recordRepo.Add(new ClassifyRecord(Guid.NewGuid(), DateTime.Now, scenario.Name,
-                scenario.SourceFolder, scenario.TargetFolder, count, totalBytes, fileMoves));
-        }
-
-        if (scenario.CleanupEmptyFolders)
-        {
-            foreach (var folder in movedFrom.Where(f => !string.IsNullOrEmpty(f)))
-            {
-                try { DeleteIfEmpty(folder); }
+                try { DeleteIfEmpty(folder, scenario, policy); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     failures.Add(new OrganizeFailure(folder, $"빈 폴더를 지우지 못함: {ex.Message}"));
@@ -269,10 +303,23 @@ public sealed class ClassifyService : IClassifyService
     private static PathPolicy Policy(Scenario scenario) =>
         new(new PathPolicyOptions([], scenario.ExcludeSystemFiles), FileIdentityReader.TryGet);
 
-    private static string? SourceProblem(string source, PathPolicy policy)
+    private static bool SamePath(string a, string b) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsNestedOutput(string file, Scenario scenario) =>
+        PathPolicy.IsUnder(file, scenario.TargetFolder) &&
+        scenario.SourceFolders.Any(src => PathPolicy.IsUnder(scenario.TargetFolder, src));
+
+    private static string? SourceProblem(string source, Scenario scenario, PathPolicy policy)
     {
         try
         {
+            var parent = Path.GetDirectoryName(source);
+            if (parent is null || !scenario.SourceFolders.Any(src =>
+                    scenario.IncludeSubfolders ? PathPolicy.IsUnder(parent, src) : SamePath(parent, src)))
+                return "선택한 원본 폴더 범위 밖입니다.";
+            if (IsNestedOutput(source, scenario)) return "이미 정리된 대상 폴더 안의 파일입니다.";
             return policy.Classify(source, File.GetAttributes(source)) is { Class: PathClass.Excluded } v
                 ? $"{v.Reason}의 파일이라 옮기지 않음"
                 : null;
@@ -311,12 +358,16 @@ public sealed class ClassifyService : IClassifyService
         return result;
     }
 
-    private static void DeleteIfEmpty(string path, int depth = 0)
+    // 이번 작업으로 파일이 빠진 부모만 확인한다. 원본 루트와 다른 하위 트리는 건드리지 않는다.
+    private static void DeleteIfEmpty(string path, Scenario scenario, PathPolicy policy)
     {
-        if (depth > 64 || !Directory.Exists(path)) return;
-        foreach (var sub in Directory.GetDirectories(path)) DeleteIfEmpty(sub, depth + 1);
-        if (!Directory.GetFiles(path).Any() && !Directory.GetDirectories(path).Any())
-            Directory.Delete(path);
+        if (!Directory.Exists(path) || scenario.SourceFolders.Any(src => SamePath(path, src)) ||
+            !scenario.SourceFolders.Any(src => PathPolicy.IsUnder(path, src)) ||
+            policy.ClassifyFolder(path).Class == PathClass.Excluded)
+            return;
+        for (var dir = new DirectoryInfo(path); dir is not null; dir = dir.Parent)
+            if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) return;
+        if (!Directory.EnumerateFileSystemEntries(path).Any()) Directory.Delete(path, recursive: false);
     }
 
     private static bool Eval(FileInfo f, FileCondition c) => c.Type switch

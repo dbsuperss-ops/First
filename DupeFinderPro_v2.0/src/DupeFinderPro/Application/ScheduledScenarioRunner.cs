@@ -32,17 +32,16 @@ public sealed class ScheduledScenarioRunner(IScenarioRepository repository, ICla
             { Note("Skipped", "시나리오 활성화·예약·자동 실행 허용을 모두 켜야 실행합니다."); return 0; }
 
             // 미리보기와 실행을 같은 문 안에서 수행한다. GUI·감시와도 파일 잠금을 공유한다.
+            var requestedSettings = JsonSerializer.Serialize(scenario);
             using var turn = await gate.EnterAsync(ct);
             // 다른 작업을 기다리는 동안 사용자가 시나리오를 끄거나 수정했을 수 있다.
-            scenario = repository.GetById(scenario.Id);
-            if (scenario is null || !scenario.IsActive || !scenario.IsScheduled || !scenario.AllowAutoRun)
-            { Note("Skipped", "대기 중 시나리오가 삭제되거나 자동 실행 허용이 꺼졌습니다."); return 0; }
+            if (JsonSerializer.Serialize(repository.GetById(scenario.Id)) != requestedSettings)
+            { Note("Skipped", "대기 중 시나리오가 삭제되거나 설정이 바뀌었습니다."); return 0; }
             Note("Started", scenario.Name);
-            var previewSettings = JsonSerializer.Serialize(scenario);
             var preview = await classify.PreviewAsync(scenario, ct);
             var latest = repository.GetById(scenario.Id);
             if (latest is null || !latest.IsActive || !latest.IsScheduled || !latest.AllowAutoRun ||
-                JsonSerializer.Serialize(latest) != previewSettings)
+                JsonSerializer.Serialize(latest) != requestedSettings)
             { Note("Skipped", "미리보기 중 시나리오 설정이 바뀌어 이번 실행을 건너뜁니다."); return 0; }
             var result = await classify.ExecuteAsync(preview, scenario, ct: ct);
             Note(result.Failures.Count == 0 ? "Completed" : "Failed",

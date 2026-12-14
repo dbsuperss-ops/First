@@ -1,3 +1,4 @@
+using DupeFinderPro.Application;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -88,25 +89,14 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             Rules.Select(r => r.ToModel()).ToList(),
             IsScheduled, ScheduleTime, [.. ScheduleDays], AllowAutoRun);
 
-        var all = _repo.GetAll().ToList();
-        var idx = all.FindIndex(s => s.Id == id);
-        if (idx >= 0) all[idx] = scenario;
-        else          all.Add(scenario);
-        _repo.Save(all);
-
-        // Sync watcher with updated scenario state
-        if (_watcher.IsWatching(scenario.Id))
+        var (saved, problem) = ScenarioChanges.Save(scenario, _repo, _watcher, _scheduler);
+        if (saved) _editingId = id; // 예약을 재시도해도 같은 항목을 갱신한다.
+        if (problem is not null)
         {
-            _watcher.Stop(scenario.Id);
-            if (scenario.IsActive) _watcher.Start(scenario);
+            HasValidationError = true;
+            ValidationError = problem;
+            return;
         }
-
-        // Sync scheduler
-        if (scenario.IsScheduled)
-            _scheduler.RegisterTask(scenario);
-        else
-            _scheduler.DeleteTask(scenario.Name, scenario.Id);
-
         SaveCompleted?.Invoke();
     }
 
@@ -131,7 +121,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             CleanupEmptyFolders = false;
             ConflictMode       = ConflictMode.Rename;
             IsScheduled        = false;
-        AllowAutoRun       = false;
+            AllowAutoRun       = false;
             ScheduleTime       = "09:00";
         }
         else
@@ -146,7 +136,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             CleanupEmptyFolders = scenario.CleanupEmptyFolders;
             ConflictMode        = scenario.ConflictMode;
             IsScheduled         = scenario.IsScheduled;
-        AllowAutoRun        = scenario.AllowAutoRun;
+            AllowAutoRun        = scenario.AllowAutoRun;
             ScheduleTime        = scenario.ScheduleTime;
             foreach (var day  in scenario.ScheduleDays) ScheduleDays.Add(day);
             foreach (var rule in scenario.Rules)        Rules.Add(new ClassifyRuleViewModel(rule));

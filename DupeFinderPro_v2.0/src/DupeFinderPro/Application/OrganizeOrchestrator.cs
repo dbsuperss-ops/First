@@ -1,7 +1,11 @@
+using System.Text.Json;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models.Organize;
 
 namespace DupeFinderPro.Application;
+
+// 실행할 경로와 그 경로를 만든 설정은 항상 한 쌍으로 보관한다.
+public sealed record OrganizePlan(Scenario Effective, string SavedSettings, IReadOnlyList<ClassifyResult> Results);
 
 public sealed class OrganizeOrchestrator
 {
@@ -16,15 +20,22 @@ public sealed class OrganizeOrchestrator
         _gate = gate;
     }
 
-    public Task<IReadOnlyList<ClassifyResult>> PreviewAsync(Scenario scenario, CancellationToken ct = default)
-        => _classify.PreviewAsync(scenario, ct);
+    public async Task<OrganizePlan> PreviewAsync(Scenario saved, string sourceOverride, CancellationToken ct)
+    {
+        var settings = JsonSerializer.Serialize(saved);
+        var effective = string.IsNullOrWhiteSpace(sourceOverride)
+            ? saved : saved with { SourceFolder = sourceOverride.Trim() };
+        var results = await _classify.PreviewAsync(effective, ct);
+        return new OrganizePlan(effective, settings, results);
+    }
 
-    /// <summary>중복 정리·폴더 감시와 겹치지 않게 차례를 기다린 뒤 실행한다.</summary>
-    public async Task<OrganizeRunResult> ExecuteAsync(IReadOnlyList<ClassifyResult> results, Scenario scenario,
-        IProgress<int>? progress = null, CancellationToken ct = default)
+    public async Task<OrganizeRunResult?> ExecuteAsync(OrganizePlan plan, IProgress<int> progress, CancellationToken ct)
     {
         using var turn = await _gate.EnterAsync(ct);
-        return await _classify.ExecuteAsync(results, scenario, progress, ct);
+        var current = _scenarioRepo.GetById(plan.Effective.Id);
+        if (current is not { IsActive: true } || JsonSerializer.Serialize(current) != plan.SavedSettings)
+            return null;
+        return await _classify.ExecuteAsync(plan.Results, plan.Effective, progress, ct);
     }
 
     public IReadOnlyList<Scenario> GetScenarios() => _scenarioRepo.GetAll();

@@ -75,7 +75,7 @@ internal static class ReviewRegressionChecks
         {
             check("R2 durable intent finds a file after interruption immediately following its move",
                 !File.Exists(recoverSource) && reopened.ListBatches().Any(b => b.BatchId == recoverBatch));
-            var restored = await reopened.RestoreBatchAsync(recoverBatch);
+            var restored = await reopened.RestoreBatchAsync(reopened.ListBatches().Single(b => b.BatchId == recoverBatch));
             check("R4 persisted roots allow restoration after restart without drive enumeration",
                 restored.Restored == 1 && File.ReadAllText(recoverSource) == "recover me");
         }
@@ -89,7 +89,7 @@ internal static class ReviewRegressionChecks
             await store.StageAsync(tailSource, 4, "", tailBatch);
         using (var store = new StagingStore(new TempOps(), _ => remoteRoot, stagingRoot, () => [], index))
         {
-            var restored = await store.RestoreBatchAsync(tailBatch);
+            var restored = await store.RestoreBatchAsync(store.ListBatches().Single(b => b.BatchId == tailBatch));
             check("R2/R4 interrupted journal tails do not hide later durable records", restored.Restored == 1 && File.Exists(tailSource));
         }
         var badIndex = Path.Combine(root, "bad-index"); Directory.CreateDirectory(badIndex);

@@ -6,4 +6,6 @@ public sealed record OrganizeLogEntry(
     string FileName,
     string SourcePath,
     string TargetPath,
-    string Action);
+    string Action,
+    FileIdentity? TargetIdentity = null,
+    string? ContentHash = null);
