@@ -40,5 +40,4 @@ public sealed class OrganizeOrchestrator
 
     public IReadOnlyList<Scenario> GetScenarios() => _scenarioRepo.GetAll();
 
-    public bool SaveScenarios(IReadOnlyList<Scenario> scenarios) => _scenarioRepo.Save(scenarios);
 }

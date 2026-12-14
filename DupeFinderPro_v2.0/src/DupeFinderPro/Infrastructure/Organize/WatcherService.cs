@@ -11,6 +11,7 @@ public sealed class WatcherService : IWatcherService
 {
     private readonly IClassifyService _classify;
     private readonly OperationGate _gate;
+    private readonly IScenarioRepository _scenarios;
     private sealed class Subscription : IDisposable
     {
         public readonly List<FileSystemWatcher> Watchers = [];
@@ -34,10 +35,11 @@ public sealed class WatcherService : IWatcherService
 
     /// <param name="gate">중복 정리 등 다른 파일 작업이 도는 동안에는 기다렸다가 처리한다.</param>
     /// <param name="journalPath">감시 기록(자동 실행이 꺼져 건너뛴 파일, 실패). 기본은 %AppData%\DupeFinderPro\organize-errors.jsonl.</param>
-    public WatcherService(IClassifyService classify, OperationGate gate, string? journalPath = null)
+    public WatcherService(IClassifyService classify, OperationGate gate, IScenarioRepository scenarios, string? journalPath = null)
     {
         _classify = classify;
         _gate = gate;
+        _scenarios = scenarios;
         _journal = new AppendOnlyFile(journalPath ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro", "organize-errors.jsonl"));
     }
@@ -136,6 +138,13 @@ public sealed class WatcherService : IWatcherService
                 using var turn = await _gate.EnterAsync(token);
                 token.ThrowIfCancellationRequested();
                 if (!File.Exists(fullPath)) return;
+                // 다른 프로세스의 저장은 이 감시의 취소 토큰을 바꾸지 않는다.
+                bool Current() => JsonSerializer.Serialize(_scenarios.GetById(scenario.Id)) == JsonSerializer.Serialize(scenario);
+                if (!Current())
+                {
+                    Note(scenario, fullPath, "건너뜀", "저장된 설정이 달라졌습니다. 감시를 다시 시작하세요.");
+                    return;
+                }
                 var fi = new FileInfo(fullPath);
                 foreach (var rule in scenario.Rules)
                 {
@@ -146,10 +155,11 @@ public sealed class WatcherService : IWatcherService
                         Note(scenario, fullPath, "건너뜀", "자동 실행이 꺼져 있어 옮기지 않음");
                         break;
                     }
-                    var result = new ClassifyResult(fi.Name, fullPath,
-                        _classify.BuildTargetPath(fi, rule, scenario.TargetFolder), rule.RuleName, fi.Length);
+                    var target = _classify.BuildTargetPath(fi, rule, scenario.TargetFolder);
+                    var result = ClassifyService.Capture(fi, rule, target, target, scenario, null, token);
+                    if (!Current()) return;
                     token.ThrowIfCancellationRequested();
-                    var run = await _classify.ExecuteAsync([result], scenario, ct: token);
+                    var run = await _classify.ExecuteAsync([result], scenario, ct: token, stillAllowed: Current);
                     foreach (var failure in run.Failures)
                         Report(scenario, failure.Path, failure.Reason);
                     break;

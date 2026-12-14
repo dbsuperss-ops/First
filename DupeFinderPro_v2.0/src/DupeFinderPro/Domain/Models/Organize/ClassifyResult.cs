@@ -7,4 +7,9 @@ public sealed record ClassifyResult(
     string TargetPath,
     string RuleName,
     long FileSize,
-    string? Problem = null);
+    string? Problem = null,
+    FileProof? SourceProof = null,
+    FileProof? OverwriteProof = null,
+    string? RuleTarget = null);
+
+public sealed record FileProof(FileIdentity Identity, string Hash);

@@ -5,6 +5,7 @@ namespace DupeFinderPro.ViewModels.Organize;
 
 public sealed class ScenarioItemViewModel : ViewModelBase
 {
+    internal Scenario Settings { get; }
     public Guid Id { get; }
     public string ScenarioName { get; }
     public bool IsActive { get; }
@@ -16,6 +17,7 @@ public sealed class ScenarioItemViewModel : ViewModelBase
 
     public ScenarioItemViewModel(Scenario scenario, bool isWatching = false)
     {
+        Settings = scenario;
         Id = scenario.Id;
         ScenarioName = scenario.Name;
         IsActive = scenario.IsActive;

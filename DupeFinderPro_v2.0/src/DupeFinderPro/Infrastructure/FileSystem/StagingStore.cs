@@ -18,6 +18,7 @@ public sealed class StagingStore : IStagingStore, IDisposable
     private static readonly JsonSerializerOptions JsonOpt = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly IFileOperationService _fileOp;
+    private readonly FileVerifier _verifier = new();
     private readonly Func<string, string> _rootFor;
     private readonly string _fallbackRoot;
     private readonly Func<IEnumerable<string>> _roots;
@@ -71,7 +72,15 @@ public sealed class StagingStore : IStagingStore, IDisposable
 
         // 먼저 의도를 내구성 있게 기록한다. 기록 실패 시 원본을 옮기지 않고,
         // 이동 직후 앱이 꺼져도 보관함 조회·복원에서 대상 파일을 찾을 수 있다.
-        var line = JsonSerializer.Serialize(new StagedFile(full, target, sizeBytes, contentHash, stagedAt ?? DateTime.Now), JsonOpt);
+        using var source = _verifier.TryOpenLocked(full, allowDelete: true);
+        if (source?.Identity is not { } sourceId)
+            throw new IOException("보관할 파일의 ID를 확인할 수 없습니다.");
+        var hash = await Task.Run(() => source.ComputeHash(ct), ct).ConfigureAwait(false);
+        if (new FileInfo(full).Length != sizeBytes || _verifier.IdentityOf(full) != sourceId ||
+            !string.IsNullOrEmpty(contentHash) && !hash.Equals(contentHash, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("보관할 파일이 변경되었습니다.");
+        var sameVolume = _verifier.IdentityOf(batchFolder)?.VolumeSerial == sourceId.VolumeSerial;
+        var entry = new StagedFile(full, target, sizeBytes, hash, stagedAt ?? DateTime.Now, sameVolume ? sourceId : null);
         AppendOnlyFile manifest;
         lock (_lock)
         {
@@ -79,8 +88,13 @@ public sealed class StagingStore : IStagingStore, IDisposable
                 _manifests[batchFolder] = manifest = new AppendOnlyFile(Path.Combine(batchFolder, ManifestName));
         }
         // 앞의 기록이 중간에 끊겼어도 이번 의도와 붙어서 망가지지 않게 줄을 분리한다.
-        manifest.AppendLine(Environment.NewLine + line);
-        return await _fileOp.MoveToPathAsync(full, target, ct) ? target : null;
+        manifest.AppendLine(Environment.NewLine + JsonSerializer.Serialize(entry, JsonOpt));
+        if (_verifier.IdentityOf(full) != sourceId) throw new IOException("보관할 파일이 교체되었습니다.");
+        if (!await _fileOp.MoveToPathAsync(full, target, ct).ConfigureAwait(false)) return null;
+        // 다른 볼륨으로 복사하면 파일 ID가 바뀐다. 갱신 전 중단되어도 해시가 있는 사전 기록은 남는다.
+        if (_verifier.IdentityOf(target) is { } targetId && entry.Identity != targetId)
+            manifest.AppendLine(Environment.NewLine + JsonSerializer.Serialize(entry with { Identity = targetId }, JsonOpt));
+        return target;
     }
 
     public IReadOnlyList<StagedBatch> ListBatches()
@@ -95,10 +109,56 @@ public sealed class StagingStore : IStagingStore, IDisposable
                 var present = lines.Where(l => File.Exists(l.StagedPath)).ToList();
                 if (present.Count == 0)
                     continue;
-                batches.Add(new StagedBatch(id, lines.Min(l => l.StagedAt), present.Count, present.Sum(l => l.SizeBytes), folder) { Entries = present });
+                batches.Add(new StagedBatch(id, lines.Min(l => l.StagedAt), present.Count, present.Sum(l => new FileInfo(l.StagedPath).Length), folder) { Entries = present });
             }
         }
         return batches.OrderByDescending(b => b.Started).ToList();
+    }
+
+    private ILockedFile Verify(StagedFile entry, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(entry.ContentHash))
+            throw new IOException("이전 보관 기록에 해시가 없습니다. 보관 폴더에서 직접 확인하세요.");
+        var info = new FileInfo(entry.StagedPath);
+        for (var dir = info.Directory; dir is not null; dir = dir.Parent)
+            if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException("보관 경로에 링크가 있습니다.");
+        if (info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.Length != entry.SizeBytes)
+            throw new IOException("보관된 파일이 변경되었습니다.");
+        var file = _verifier.TryOpenLocked(entry.StagedPath, allowDelete: true);
+        try
+        {
+            if (file?.Identity is not { } id || (entry.Identity.HasValue && id != entry.Identity) ||
+                !file.ComputeHash(ct).Equals(entry.ContentHash, StringComparison.OrdinalIgnoreCase) ||
+                _verifier.IdentityOf(entry.StagedPath) != id)
+                throw new IOException("보관된 파일을 확인할 수 없거나 내용이 바뀌었습니다.");
+            return file;
+        }
+        catch { file?.Dispose(); throw; }
+    }
+
+    private async Task<bool> RestoreOneAsync(StagedFile entry, CancellationToken ct)
+    {
+        if (File.Exists(entry.OriginalPath) || Directory.Exists(entry.OriginalPath)) return false;
+        using var file = await Task.Run(() => Verify(entry, ct), ct).ConfigureAwait(false);
+        if (_verifier.IdentityOf(entry.StagedPath) != file.Identity) return false;
+        return await _fileOp.MoveToPathAsync(entry.StagedPath, entry.OriginalPath, ct).ConfigureAwait(false);
+    }
+
+    public async Task<bool> RollbackAsync(Guid batchId, string stagedPath, string originalPath, string hash)
+    {
+        foreach (var root in AllRoots())
+        {
+            var folder = Path.Combine(root, batchId.ToString("N"));
+            if (!stagedPath.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+            var rows = ReadManifest(folder);
+            var entry = rows?.SingleOrDefault(e => e.StagedPath == stagedPath &&
+                e.OriginalPath.Equals(Path.GetFullPath(originalPath), StringComparison.OrdinalIgnoreCase) && e.ContentHash == hash);
+            if (entry is null || !await RestoreOneAsync(entry, CancellationToken.None).ConfigureAwait(false)) return false;
+            if (rows!.All(e => !File.Exists(e.StagedPath))) RemoveEmptyBatchFolder(folder);
+            return true;
+        }
+        return false;
     }
 
     public async Task<(int Restored, int Skipped)> RestoreBatchAsync(StagedBatch batch, CancellationToken ct = default)
@@ -108,10 +168,12 @@ public sealed class StagingStore : IStagingStore, IDisposable
         foreach (var line in batch.Entries)
         {
             ct.ThrowIfCancellationRequested();
-            if (File.Exists(line.OriginalPath) || !await _fileOp.MoveToPathAsync(line.StagedPath, line.OriginalPath, ct))
-                skipped++;
-            else
-                restored++;
+            try
+            {
+                if (await RestoreOneAsync(line, ct).ConfigureAwait(false)) restored++;
+                else skipped++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { skipped++; }
         }
         if (skipped == 0) RemoveEmptyBatchFolder(batch.Folder);
         return (restored, skipped);
@@ -152,9 +214,8 @@ public sealed class StagingStore : IStagingStore, IDisposable
         }
     }
 
-    public async Task<bool> PurgeBatchAsync(StagedBatch batch, CancellationToken ct = default)
+    private static void CheckContents(StagedBatch batch, CancellationToken ct)
     {
-        RequireCurrent(batch);
         // 폴더 전체를 비우므로 기록에 없는 파일과 링크가 있으면 중단한다.
         var expected = batch.Entries.Select(e => e.StagedPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         expected.Add(Path.Combine(batch.Folder, ManifestName));
@@ -168,8 +229,32 @@ public sealed class StagingStore : IStagingStore, IDisposable
                 throw new IOException("보관 목록에 없는 파일이나 링크가 있어 비우지 않았습니다.");
         }
         if (expected.Count != 0) throw new IOException("보관 내용이 바뀌었습니다. 다시 확인하세요.");
-        CloseManifest(batch.Folder);
-        return await _fileOp.MoveToRecycleBinAsync(batch.Folder, ct) == RecycleOutcome.Recycled;
+    }
+
+    public async Task<bool> PurgeBatchAsync(StagedBatch batch, CancellationToken ct = default)
+    {
+        RequireCurrent(batch);
+        var handles = new List<ILockedFile>();
+        try
+        {
+            await Task.Run(() =>
+            {
+                foreach (var entry in batch.Entries)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    handles.Add(Verify(entry, ct));
+                }
+                // 큰 파일의 해시를 계산하는 동안 기록이나 디렉터리가 바뀌었을 수 있다.
+                RequireCurrent(batch);
+                CheckContents(batch, ct);
+            }, ct).ConfigureAwait(false);
+            for (int i = 0; i < handles.Count; i++)
+                if (_verifier.IdentityOf(batch.Entries[i].StagedPath) != handles[i].Identity)
+                    throw new IOException("보관 파일이 교체되었습니다.");
+            CloseManifest(batch.Folder);
+            return await _fileOp.MoveToRecycleBinAsync(batch.Folder, ct).ConfigureAwait(false) == RecycleOutcome.Recycled;
+        }
+        finally { foreach (var handle in handles) handle.Dispose(); }
     }
 
     private void CloseManifest(string batchFolder)

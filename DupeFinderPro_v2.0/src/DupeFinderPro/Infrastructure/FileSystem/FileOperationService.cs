@@ -82,6 +82,7 @@ public sealed class FileOperationService : IFileOperationService
     private static void CopyVerifiedThenRemove(string filePath, string dest, CancellationToken ct)
     {
         var partial = dest + ".dfp-partial";
+        FileIdentity? ownedPartial = null;
         // 복사하는 동안 원본에 쓰지 못하게 한다. 삭제는 허용해야 확인 뒤 이 핸들을 연 채로 지울 수 있다.
         using var source = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.SequentialScan);
         try
@@ -90,6 +91,8 @@ public sealed class FileOperationService : IFileOperationService
             using (var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
             {
+                ownedPartial = FileIdentityReader.TryGet(output.SafeFileHandle)
+                    ?? throw new IOException("임시 복사본의 파일 ID를 확인하지 못했습니다.");
                 var buffer = new byte[1 << 20];
                 int read;
                 while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
@@ -109,11 +112,18 @@ public sealed class FileOperationService : IFileOperationService
             if (copyHash != sourceHash)
                 throw new IOException("복사본 내용이 원본과 달라 옮기지 않음");
 
+            if (FileIdentityReader.TryGet(partial) != ownedPartial)
+                throw new IOException("임시 복사본이 교체되었습니다.");
             File.Move(partial, dest);
         }
         catch
         {
-            try { File.Delete(partial); } catch (IOException) { }
+            // CreateNew 자체가 실패했거나 파일이 교체됐으면 기존 파일을 절대 정리하지 않는다.
+            try
+            {
+                if (ownedPartial is { } id && FileIdentityReader.TryGet(partial) == id) File.Delete(partial);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             throw;
         }
 

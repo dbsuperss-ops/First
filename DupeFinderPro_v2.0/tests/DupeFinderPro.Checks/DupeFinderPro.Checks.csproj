@@ -14,7 +14,7 @@
     <Src>..\..\src\DupeFinderPro</Src>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Program.cs;EnvChecks.cs;PerfChecks.cs;OrganizeChecks.cs;IoPerfChecks.cs;ReviewRegressionChecks.cs;FileSafetyChecks.cs" />
+    <Compile Include="Program.cs;EnvChecks.cs;PerfChecks.cs;OrganizeChecks.cs;IoPerfChecks.cs;ReviewRegressionChecks.cs;FileSafetyChecks.cs;FollowUpChecks.cs" />
     <Compile Include="$(Src)\Application\OrganizeOrchestrator.cs;$(Src)\Application\ScenarioChanges.cs" />
     <Compile Include="$(Src)\Infrastructure\Organize\OrganizeJson.cs;$(Src)\Infrastructure\Organize\Json*Repository.cs" />
     <Compile Include="$(Src)\ViewModels\Organize\OrganizeRunViewModel.cs;$(Src)\ViewModels\Organize\ClassifyResultItemViewModel.cs" />

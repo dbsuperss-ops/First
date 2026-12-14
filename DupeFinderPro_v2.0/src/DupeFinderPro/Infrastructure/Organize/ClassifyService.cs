@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using DupeFinderPro.Application;
 using DupeFinderPro.Domain.Interfaces;
@@ -33,8 +32,8 @@ public sealed class ClassifyService : IClassifyService
         => Task.Run(() => Preview(scenario, ct), ct);
 
     public Task<OrganizeRunResult> ExecuteAsync(IReadOnlyList<ClassifyResult> results, Scenario scenario,
-        IProgress<int>? progress = null, CancellationToken ct = default)
-        => Task.Run(() => Execute(results, scenario, progress, ct), ct);
+        IProgress<int>? progress = null, CancellationToken ct = default, Func<bool>? stillAllowed = null)
+        => Task.Run(() => Execute(results, scenario, progress, ct, stillAllowed), ct);
 
     public bool MatchesRule(FileInfo file, ClassifyRule rule)
     {
@@ -140,12 +139,13 @@ public sealed class ClassifyService : IClassifyService
             foreach (var rule in scenario.Rules)
             {
                 if (!MatchesRule(fi, rule)) continue;
-                var target = BuildTargetPath(fi, rule, scenario.TargetFolder);
+                var ruleTarget = BuildTargetPath(fi, rule, scenario.TargetFolder);
+                var target = ruleTarget;
                 if (SamePath(file, target)) break;
                 if (planned.Contains(target))
                     target = FreeName(target, planned);
                 planned.Add(target);
-                results.Add(new ClassifyResult(fi.Name, file, target, rule.RuleName, fi.Length, TargetProblem(target, scenario, policy)));
+                results.Add(Capture(fi, rule, target, ruleTarget, scenario, TargetProblem(target, scenario, policy), ct));
                 break;
             }
         }
@@ -153,8 +153,34 @@ public sealed class ClassifyService : IClassifyService
         return results;
     }
 
+    // 미리보기와 폴더 감시 모두 최초로 확인한 파일에만 작업을 적용한다.
+    internal static ClassifyResult Capture(FileInfo file, ClassifyRule rule, string target, string ruleTarget,
+        Scenario scenario, string? problem, CancellationToken ct)
+    {
+        var result = new ClassifyResult(file.Name, file.FullName, target, rule.RuleName, 0, problem);
+        try
+        {
+            result = result with { FileSize = file.Length };
+            if (problem is not null) return result;
+            var verifier = new FileVerifier();
+            FileProof Read(string path)
+            {
+                using var handle = verifier.TryOpenLocked(path, allowDelete: false);
+                if (handle?.Identity is not { } id) throw new IOException("파일을 확인할 수 없습니다.");
+                return new FileProof(id, handle.ComputeHash(ct));
+            }
+            return result with
+            {
+                SourceProof = Read(file.FullName),
+                RuleTarget = ruleTarget,
+                OverwriteProof = scenario.ConflictMode == ConflictMode.Overwrite && File.Exists(target) ? Read(target) : null
+            };
+        }
+        catch (Exception ex) when (FileScanner.IsFileAccessError(ex)) { return result with { Problem = ex.Message }; }
+    }
+
     private OrganizeRunResult Execute(IReadOnlyList<ClassifyResult> results, Scenario scenario,
-        IProgress<int>? progress, CancellationToken ct)
+        IProgress<int>? progress, CancellationToken ct, Func<bool>? stillAllowed)
     {
         int count = 0;
         var failures = new List<OrganizeFailure>();
@@ -182,11 +208,11 @@ public sealed class ClassifyService : IClassifyService
                 }
                 try
                 {
-                    if (!File.Exists(r.SourcePath) || SamePath(r.SourcePath, r.TargetPath)) continue;
+                    if (SamePath(r.SourcePath, r.TargetPath)) continue;
+                    if (!File.Exists(r.SourcePath)) throw new IOException("미리 본 파일이 없습니다.");
 
                     var dir = Path.GetDirectoryName(r.TargetPath);
                     if (dir == null) continue;
-                    Directory.CreateDirectory(dir);
 
                     // 이번 실행에서 옮겨 놓은 파일은 덮어쓰지 않는다(이름 바꾸기).
                     var mode = movedTo.Contains(r.TargetPath) ? ConflictMode.Rename : scenario.ConflictMode;
@@ -198,23 +224,23 @@ public sealed class ClassifyService : IClassifyService
                     if (source?.Identity is not { } sourceId)
                         throw new IOException("원본 파일을 열거나 식별할 수 없습니다.");
                     if (File.Exists(finalTarget) && _verifier.IdentityOf(finalTarget) == sourceId) continue;
+                    var info = new FileInfo(r.SourcePath);
+                    var rule = scenario.Rules.FirstOrDefault(candidate => MatchesRule(info, candidate));
+                    if (r.SourceProof?.Identity != sourceId || r.FileSize != info.Length || rule is null ||
+                        rule.RuleName != r.RuleName || r.RuleTarget is null ||
+                        !SamePath(BuildTargetPath(info, rule, scenario.TargetFolder), r.RuleTarget))
+                        throw new IOException("파일 또는 분류 조건이 바뀌었습니다. 다시 미리보세요.");
                     var hash = source.ComputeHash(ct);
                     ct.ThrowIfCancellationRequested();
-                    if (_verifier.IdentityOf(r.SourcePath) != sourceId)
-                        throw new IOException("원본 파일이 변경되었습니다.");
-
-                    // 덮어쓰기: 기존 파일을 지우지 않고 보관함으로 먼저 옮긴다. 옮기지 못하면 이 파일은 건너뛴다.
-                    if (mode == ConflictMode.Overwrite && File.Exists(finalTarget))
+                    if (hash != r.SourceProof.Hash || _verifier.IdentityOf(r.SourcePath) != sourceId)
+                        throw new IOException("미리 본 원본 파일이 변경되었습니다.");
+                    if (stillAllowed?.Invoke() == false)
                     {
-                        if (StageReplaced(finalTarget, batchId, ct) is not { } staged)
-                        {
-                            failures.Add(new OrganizeFailure(r.SourcePath, "덮어쓸 파일을 보관함으로 옮기지 못해 옮기지 않음"));
-                            continue;
-                        }
-                        logs.Add(new OrganizeLogEntry(batchId, DateTime.Now, Path.GetFileName(finalTarget), finalTarget, staged, "덮어쓰기 전 보관함으로 옮김"));
+                        failures.Add(new OrganizeFailure(r.SourcePath, "설정이 바뀌어 실행을 중단했습니다."));
+                        break;
                     }
-
-                    File.Move(r.SourcePath, finalTarget);
+                    Directory.CreateDirectory(dir);
+                    MoveWithRollback(r, sourceId, finalTarget, mode, batchId, logs, stillAllowed, ct);
                     movedTo.Add(finalTarget);
                     count++;
                     movedFrom.Add(Path.GetDirectoryName(r.SourcePath) ?? "");
@@ -273,19 +299,42 @@ public sealed class ClassifyService : IClassifyService
         return new OrganizeRunResult(count, failures);
     }
 
-    private string? StageReplaced(string path, Guid batchId, CancellationToken ct)
+    private void MoveWithRollback(ClassifyResult result, FileIdentity sourceId, string target, ConflictMode mode,
+        Guid batchId, List<OrganizeLogEntry> logs, Func<bool>? stillAllowed, CancellationToken ct)
     {
+        string? staged = null;
+        var proof = result.OverwriteProof;
+        if (mode == ConflictMode.Overwrite && File.Exists(target))
+        {
+            using var old = _verifier.TryOpenLocked(target, allowDelete: true);
+            if (proof is null || old?.Identity != proof.Identity)
+                throw new IOException("미리보기 후 대상 파일이 생기거나 교체되었습니다.");
+            // 보관함은 이동 전에 전달받은 해시와 기존 파일 내용을 대조한다.
+            staged = _staging.StageAsync(target, new FileInfo(target).Length, proof.Hash, batchId, ct: ct)
+                .GetAwaiter().GetResult() ?? throw new IOException("대상 파일을 보관하지 못했습니다.");
+        }
+
         try
         {
-            string hash;
-            using (var stream = File.OpenRead(path))
-                hash = Convert.ToHexString(SHA256.HashData(stream));
-            return _staging.StageAsync(path, new FileInfo(path).Length, hash, batchId, ct: ct).GetAwaiter().GetResult();
+            ct.ThrowIfCancellationRequested();
+            if (staged is not null && stillAllowed?.Invoke() == false)
+                throw new IOException("자동 실행 설정이 바뀌었습니다.");
+            if (_verifier.IdentityOf(result.SourcePath) != sourceId)
+                throw new IOException("원본 파일이 교체되었습니다.");
+            File.Move(result.SourcePath, target);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (staged is not null)
         {
-            return null;
+            bool restored;
+            try { restored = _staging.RollbackAsync(batchId, staged, target, proof!.Hash).GetAwaiter().GetResult(); }
+            catch (Exception error) when (FileScanner.IsFileAccessError(error)) { restored = false; }
+            if (restored) throw;
+            logs.Add(new OrganizeLogEntry(batchId, DateTime.Now, Path.GetFileName(target), target, staged, "복구 보류"));
+            throw new IOException($"이동 실패 후 기존 파일 복구를 보류했습니다. 보관 위치 {staged}", ex);
         }
+
+        if (staged is not null)
+            logs.Add(new OrganizeLogEntry(batchId, DateTime.Now, Path.GetFileName(target), target, staged, "덮어쓰기 전 보관함으로 옮김"));
     }
 
     /// <summary>대상 폴더에 없고 이번 계획에도 없는 이름(name_1.ext, name_2.ext …).</summary>

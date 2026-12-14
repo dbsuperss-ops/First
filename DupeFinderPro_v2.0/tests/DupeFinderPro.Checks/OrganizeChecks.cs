@@ -17,9 +17,11 @@ static class OrganizeChecks
             var gate = new OperationGate();
             using var watchStaging = Staging(dir, "org-staging-watch");
             var classify = new ClassifyService(new MemoryOrganizeLog(), new MemoryClassifyRecords(), watchStaging);
-            using var watcher = new WatcherService(classify, gate, Path.Combine(dir, "org-watch-journal.jsonl"));
+            var settings = new JsonScenarioRepository(Path.Combine(dir, "org-watch-settings"));
+            using var watcher = new WatcherService(classify, gate, settings, Path.Combine(dir, "org-watch-journal.jsonl"));
             var scenario = Scenario("watch", source, target) with { AllowAutoRun = true };
             var held = await gate.EnterAsync();
+            settings.Save([scenario]);
             watcher.Start(scenario);
             var file = Path.Combine(source, "a.txt");
             File.WriteAllText(file, "watch me");
@@ -147,7 +149,8 @@ static class OrganizeChecks
         using var staging = Staging(dir, "org-staging-auto");
         var classify = new ClassifyService(new MemoryOrganizeLog(), new MemoryClassifyRecords(), staging);
         var journal = Path.Combine(dir, "org-auto-journal.jsonl");
-        using var watcher = new WatcherService(classify, new OperationGate(), journal);
+        var settings = new JsonScenarioRepository(Path.Combine(dir, "org-auto-settings"));
+        using var watcher = new WatcherService(classify, new OperationGate(), settings, journal);
         string? alert = null;
         watcher.Problem += m => alert = m;
 
@@ -155,6 +158,7 @@ static class OrganizeChecks
         var dst = Path.Combine(dir, "org-auto-dst");
         Directory.CreateDirectory(src);
         var off = Scenario("auto-off", src, dst);
+        settings.Save([off]);
         watcher.Start(off);
         var file = Path.Combine(src, "a.txt");
         File.WriteAllText(file, "stay");
@@ -168,6 +172,7 @@ static class OrganizeChecks
         var src2 = Path.Combine(dir, "org-auto-src2");
         Directory.CreateDirectory(src2);
         var bad = Scenario("auto-bad", src2, Path.Combine(repo, "inbox")) with { AllowAutoRun = true };
+        settings.Save([bad]);
         watcher.Start(bad);
         var file2 = Path.Combine(src2, "b.txt");
         File.WriteAllText(file2, "refused");
@@ -216,7 +221,15 @@ sealed class MemoryOrganizeLog : IOrganizeLogRepository
     public bool AddRange(IReadOnlyList<OrganizeLogEntry> entries) { lock (Entries) Entries.AddRange(entries); return true; }
     public (int success, int fail) UndoBatch(Guid batchId) => (0, 0);
     public Guid GetLastBatchId() => Guid.Empty;
-    public void Clear() { lock (Entries) Entries.Clear(); }
+    public bool ClearIfUnchanged(IReadOnlyList<OrganizeLogEntry> confirmed)
+    {
+        lock (Entries)
+        {
+            if (!Entries.SequenceEqual(confirmed)) return false;
+            Entries.Clear();
+            return true;
+        }
+    }
 }
 
 sealed class MemoryClassifyRecords : IClassifyRecordRepository

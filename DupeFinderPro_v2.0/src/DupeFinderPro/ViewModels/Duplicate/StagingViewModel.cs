@@ -60,7 +60,7 @@ public sealed partial class StagingViewModel : ViewModelBase
             var (restored, skipped) = await _store.RestoreBatchAsync(item.Batch);
             StatusMessage = skipped == 0
                 ? $"{restored}개를 원래 위치로 되돌렸습니다."
-                : $"{restored}개를 되돌렸습니다. {skipped}개는 원래 위치에 다른 파일이 있어 보관함에 그대로 두었습니다.";
+                : $"{restored}개를 되돌렸습니다. {skipped}개는 경로 충돌, 파일 변경 또는 확인 정보 부족으로 보류했습니다. 보관 폴더를 확인하세요.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models.Organize;
 
@@ -5,45 +6,57 @@ namespace DupeFinderPro.Application;
 
 internal static class ScenarioChanges
 {
-    // 등록 요청과 실제 등록을 구분한다. 예약을 끈 상태로 먼저 저장해야 예전 작업이 새 설정을 실행하지 않는다.
-    public static (bool Saved, string? Problem) Save(Scenario scenario, IScenarioRepository repo,
-        IWatcherService watcher, ISchedulerService scheduler)
+    public static bool TrySchedule(Scenario scenario, out string time, out string days)
     {
-        var all = repo.GetAll().ToList();
-        int index = all.FindIndex(s => s.Id == scenario.Id);
-        bool wasScheduled = index >= 0 && all[index].IsScheduled;
-        if (index < 0)
+        time = days = "";
+        if (!TimeOnly.TryParseExact(scenario.ScheduleTime?.Trim(), ["H:mm", "HH:mm"],
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+            return false;
+        var selected = scenario.ScheduleDays.Select(day => day switch
         {
-            index = all.Count;
-            all.Add(scenario);
-        }
-        all[index] = scenario with { IsScheduled = false };
-        if (!repo.Save(all))
-            return (false, "설정을 저장하지 못했습니다. 기존 감시와 예약 설정이 계속 적용됩니다. 파일 접근 권한을 확인하고 다시 저장하세요.");
+            "월" => "MON", "화" => "TUE", "수" => "WED", "목" => "THU",
+            "금" => "FRI", "토" => "SAT", "일" => "SUN", _ => ""
+        }).Distinct().ToList();
+        if (selected.Count == 0 || selected.Contains("")) return false;
+        time = parsed.ToString("HH:mm", CultureInfo.InvariantCulture);
+        days = string.Join(",", selected);
+        return true;
+    }
 
-        bool watchFailed = false;
-        if (watcher.IsWatching(scenario.Id))
+    public static (Scenario? Saved, string? Problem) Save(Scenario? previous, Scenario scenario,
+        IScenarioRepository repo, IWatcherService watcher, ISchedulerService scheduler)
+    {
+        if (scenario.IsScheduled)
         {
-            watcher.Stop(scenario.Id);
-            watchFailed = scenario.IsActive && !watcher.Start(scenario);
+            if (!TrySchedule(scenario, out var time, out _))
+                return (null, "올바른 실행 시각을 입력하고 실행 요일을 하나 이상 선택하세요.");
+            scenario = scenario with { ScheduleTime = time };
         }
 
+        using var edit = repo.TryBeginEdit(scenario.Id);
+        var saved = scenario with { IsScheduled = false };
+        if (edit is null || !repo.TryChange(previous, saved))
+            return (null, "다른 창에서 변경했거나 설정 파일을 쓸 수 없습니다. 기존 감시와 예약이 유지됩니다. 목록을 다시 확인하세요.");
+
+        bool watching = watcher.IsWatching(scenario.Id);
+        if (watching) watcher.Stop(scenario.Id);
+        string? problem = null;
         if (scenario.IsScheduled)
         {
             if (!scheduler.RegisterTask(scenario))
-                return (true, "설정은 저장했지만 Windows 예약 등록에 실패해 예약을 껐습니다. 작업 스케줄러를 확인한 뒤 다시 저장하세요.");
-            all[index] = scenario;
-            if (!repo.Save(all))
+                problem = "Windows 예약 등록에 실패해 예약을 껐습니다. 작업 스케줄러를 확인한 뒤 다시 저장하세요.";
+            else if (!repo.TryChange(saved, scenario))
             {
                 scheduler.DeleteTask(scenario.Name, scenario.Id);
-                return (true, "예약 활성화 상태를 저장하지 못해 예약을 껐습니다. 다시 저장하세요.");
+                problem = "예약 활성화 상태를 저장하지 못해 예약을 껐습니다. 설정을 확인하세요.";
             }
+            else saved = scenario;
         }
-        else if (wasScheduled && !scheduler.DeleteTask(scenario.Name, scenario.Id))
-        {
-            return (true, "예약을 껐지만 Windows 작업 제거를 확인하지 못했습니다. 기존 작업은 파일을 옮기지 않습니다.");
-        }
+        else if (previous?.IsScheduled == true && !scheduler.DeleteTask(scenario.Name, scenario.Id))
+            problem = "예약을 껐지만 Windows 작업 제거를 확인하지 못했습니다.";
 
-        return (true, watchFailed ? "설정은 저장했지만 감시를 다시 시작하지 못했습니다. 원본 폴더를 확인하세요." : null);
+        if (watching && saved.IsActive && !watcher.Start(saved))
+            problem = (problem is null ? "" : problem + " ") + "감시를 다시 시작하지 못했습니다. 원본 폴더를 확인하세요.";
+        return (saved, problem);
     }
 }

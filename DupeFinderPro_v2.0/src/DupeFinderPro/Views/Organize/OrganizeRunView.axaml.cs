@@ -1,4 +1,3 @@
-#pragma warning disable CS0618 // DragEventArgs.Data / DataFormats.Files obsolete in Avalonia 11 preview
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -53,7 +52,7 @@ public partial class OrganizeRunView : UserControl
 
     private void OnDragEnter(object? sender, DragEventArgs e)
     {
-        if (e.Data.Contains(DataFormats.Files))
+        if (e.DataTransfer.Contains(DataFormat.File))
         {
             e.DragEffects = DragDropEffects.Copy;
             DropZone.Classes.Set("over", true);
@@ -65,9 +64,9 @@ public partial class OrganizeRunView : UserControl
     private void OnDrop(object? sender, DragEventArgs e)
     {
         DropZone.Classes.Set("over", false);
-        if (!e.Data.Contains(DataFormats.Files)) return;
+        if (!e.DataTransfer.Contains(DataFormat.File)) return;
 
-        var files = e.Data.GetFiles();
+        var files = e.DataTransfer.TryGetFiles();
         if (files is null) return;
 
         foreach (var item in files)

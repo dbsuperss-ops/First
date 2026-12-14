@@ -161,7 +161,7 @@
                                              Text="{Binding ScheduleTime}" Watermark="09:00"/>
                                 </StackPanel>
                                 <StackPanel>
-                                    <TextBlock Classes="field" Text="실행 요일"/>
+                                    <TextBlock Classes="field" Text="실행 요일 (하나 이상)"/>
                                     <WrapPanel ItemSpacing="6" LineSpacing="6">
                                         <CheckBox Classes="pill" Content="월" IsChecked="{Binding IsMon}"/>
                                         <CheckBox Classes="pill" Content="화" IsChecked="{Binding IsTue}"/>

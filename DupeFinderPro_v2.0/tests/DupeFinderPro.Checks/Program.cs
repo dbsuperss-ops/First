@@ -861,6 +861,7 @@ try
     await OrganizeChecks.RunAsync(dir, Check);
     await ReviewRegressionChecks.RunAsync(dir, Check);
     await FileSafetyChecks.RunAsync(dir, Check);
+    await FollowUpChecks.RunAsync(dir, Check);
 }
 finally
 {

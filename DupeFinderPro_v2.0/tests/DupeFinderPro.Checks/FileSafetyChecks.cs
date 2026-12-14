@@ -155,9 +155,10 @@ static class FileSafetyChecks
         var repo = new JsonScenarioRepository(data);
         var service = new ClassifyService(new MemoryOrganizeLog(), new MemoryClassifyRecords(), store);
         var gate = new OperationGate();
-        using var watcher = new WatcherService(service, gate, Path.Combine(root, "watch.jsonl"));
+        using var watcher = new WatcherService(service, gate, repo, Path.Combine(root, "watch.jsonl"));
         var s = Make(root, "watched");
         var held = await gate.EnterAsync();
+        repo.Save([s]);
         bool started = watcher.Start(s);
         var file = Put(s.SourceFolder);
         await Task.Delay(1900);

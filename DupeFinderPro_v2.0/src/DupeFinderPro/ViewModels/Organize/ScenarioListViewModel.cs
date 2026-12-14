@@ -63,8 +63,8 @@ public sealed partial class ScenarioListViewModel : ViewModelBase
     {
         if (ConfirmDeleteAsync is null || !await ConfirmDeleteAsync(item))
             return;
-        var all = _repo.GetAll().Where(s => s.Id != item.Id).ToList();
-        if (!_repo.Save(all))
+        using var edit = _repo.TryBeginEdit(item.Id);
+        if (edit is null || !_repo.TryChange(item.Settings, null))
         {
             Problem = "삭제하지 못했습니다. 기존 감시와 예약 설정이 계속 적용됩니다.";
             return;
@@ -96,7 +96,7 @@ public sealed partial class ScenarioListViewModel : ViewModelBase
         if (scenario is null) return;
 
         var updated = scenario with { IsScheduled = !scenario.IsScheduled };
-        var result = ScenarioChanges.Save(updated, _repo, _watcher, _scheduler);
+        var result = ScenarioChanges.Save(item.Settings, updated, _repo, _watcher, _scheduler);
         Problem = result.Problem ?? string.Empty;
         LoadScenarios();
     }

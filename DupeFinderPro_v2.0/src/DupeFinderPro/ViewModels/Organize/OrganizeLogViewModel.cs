@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DupeFinderPro.Domain.Interfaces;
+using DupeFinderPro.Domain.Models.Organize;
 using DupeFinderPro.ViewModels;
 
 namespace DupeFinderPro.ViewModels.Organize;
@@ -10,6 +11,7 @@ namespace DupeFinderPro.ViewModels.Organize;
 public sealed partial class OrganizeLogViewModel : ViewModelBase
 {
     private readonly IOrganizeLogRepository _repo;
+    private IReadOnlyList<OrganizeLogEntry> _displayed = [];
 
     public ObservableCollection<OrganizeLogEntryViewModel> Entries { get; } = [];
 
@@ -68,18 +70,27 @@ public sealed partial class OrganizeLogViewModel : ViewModelBase
     [RelayCommand]
     private async Task ClearLogAsync()
     {
-        if (ConfirmClearAsync is null || !await ConfirmClearAsync())
-            return;
-        using var turn = await _gate.EnterAsync();
-        _repo.Clear();
-        LoadEntries();
-        StatusText = "로그가 삭제되었습니다.";
+        var confirmed = _displayed;
+        if (confirmed.Count == 0 || ConfirmClearAsync is null || !await ConfirmClearAsync()) return;
+        try
+        {
+            using var turn = await _gate.EnterAsync();
+            StatusText = _repo.ClearIfUnchanged(confirmed)
+                ? "로그가 삭제되었습니다."
+                : "기록이 변경되어 삭제하지 않았습니다. 새 목록을 확인하세요.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            StatusText = $"기록을 삭제하지 못했습니다. {ex.Message}";
+        }
+        finally { LoadEntries(); }
     }
 
     private void LoadEntries()
     {
         Entries.Clear();
-        foreach (var entry in _repo.GetAll().OrderByDescending(e => e.Timestamp))
+        _displayed = _repo.GetAll().ToArray();
+        foreach (var entry in _displayed.OrderByDescending(e => e.Timestamp))
             Entries.Add(new OrganizeLogEntryViewModel(entry));
         HasEntries = Entries.Count > 0;
     }

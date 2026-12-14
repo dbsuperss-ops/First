@@ -81,12 +81,12 @@ public partial class TidyView : UserControl
     }
 
     private static void OnFolderDragOver(object? sender, DragEventArgs e) =>
-        e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
 
     /// <summary>폴더를 끌어다 놓으면 칸에 더한다. 폴더가 아닌 파일은 무시한다.</summary>
     private void OnFolderDrop(object? sender, DragEventArgs e)
     {
-        if (DataContext is not TidyViewModel vm || e.Data.GetFiles() is not { } items) return;
+        if (DataContext is not TidyViewModel vm || e.DataTransfer.TryGetFiles() is not { } items) return;
         var dropped = items.OfType<IStorageFolder>().Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
         if (dropped.Count == 0) return;
         var all = TidyViewModel.SplitFolders(vm.FolderPath).ToList();

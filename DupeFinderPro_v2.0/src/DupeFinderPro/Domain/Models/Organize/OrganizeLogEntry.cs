@@ -8,4 +8,5 @@ public sealed record OrganizeLogEntry(
     string TargetPath,
     string Action,
     FileIdentity? TargetIdentity = null,
-    string? ContentHash = null);
+    string? ContentHash = null,
+    string? PendingRestorePath = null);

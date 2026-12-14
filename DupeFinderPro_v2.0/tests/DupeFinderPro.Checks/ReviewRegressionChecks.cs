@@ -179,7 +179,8 @@ internal static class ReviewRegressionChecks
     {
         public IReadOnlyList<Scenario> Items = scenarios;
         public IReadOnlyList<Scenario> GetAll() => Items;
-        public bool Save(IReadOnlyList<Scenario> items) { Items = items; return true; }
+        public IDisposable? TryBeginEdit(Guid id) => throw new NotSupportedException();
+        public bool TryChange(Scenario? expected, Scenario? replacement) => throw new NotSupportedException();
         public Scenario? GetById(Guid id) => Items.FirstOrDefault(s => s.Id == id);
     }
     private sealed class ScheduledClassifier : IClassifyService
@@ -188,7 +189,7 @@ internal static class ReviewRegressionChecks
         public Action? BeforePreview;
         public Task<IReadOnlyList<ClassifyResult>> PreviewAsync(Scenario s, CancellationToken ct = default)
         { Previews++; BeforePreview?.Invoke(); return Task.FromResult<IReadOnlyList<ClassifyResult>>([]); }
-        public Task<OrganizeRunResult> ExecuteAsync(IReadOnlyList<ClassifyResult> results, Scenario s, IProgress<int>? progress = null, CancellationToken ct = default)
+        public Task<OrganizeRunResult> ExecuteAsync(IReadOnlyList<ClassifyResult> results, Scenario s, IProgress<int>? progress = null, CancellationToken ct = default, Func<bool>? stillAllowed = null)
         { Executions++; return Task.FromResult(new OrganizeRunResult(0, [])); }
         public bool MatchesRule(FileInfo f, ClassifyRule r) => false;
         public string BuildTargetPath(FileInfo f, ClassifyRule r, string b) => throw new NotSupportedException();

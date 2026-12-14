@@ -14,7 +14,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
     private readonly IWatcherService     _watcher;
     private readonly ISchedulerService   _scheduler;
 
-    private Guid _editingId = Guid.Empty;
+    private Scenario? _previous;
 
     public event Action? SaveCompleted;
     public event Action? Cancelled;
@@ -82,15 +82,19 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
     {
         if (!Validate()) return;
 
-        var id = _editingId == Guid.Empty ? Guid.NewGuid() : _editingId;
+        var id = _previous?.Id ?? Guid.NewGuid();
         var scenario = new Scenario(
             id, Name.Trim(), IsActive, SourceFolder.Trim(), TargetFolder.Trim(),
             IncludeSubfolders, ExcludeSystemFiles, CleanupEmptyFolders, ConflictMode,
             Rules.Select(r => r.ToModel()).ToList(),
             IsScheduled, ScheduleTime, [.. ScheduleDays], AllowAutoRun);
 
-        var (saved, problem) = ScenarioChanges.Save(scenario, _repo, _watcher, _scheduler);
-        if (saved) _editingId = id; // 예약을 재시도해도 같은 항목을 갱신한다.
+        var (saved, problem) = ScenarioChanges.Save(_previous, scenario, _repo, _watcher, _scheduler);
+        if (saved is not null)
+        {
+            _previous = saved;
+            ScheduleTime = saved.ScheduleTime;
+        }
         if (problem is not null)
         {
             HasValidationError = true;
@@ -106,12 +110,12 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
     // ── Private helpers ──────────────────────────────────────────────────
     private void Initialize(Scenario? scenario)
     {
+        _previous = scenario;
         Rules.Clear();
         ScheduleDays.Clear();
 
         if (scenario is null)
         {
-            _editingId         = Guid.Empty;
             Name               = string.Empty;
             IsActive           = true;
             SourceFolder       = string.Empty;
@@ -126,7 +130,6 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
         }
         else
         {
-            _editingId          = scenario.Id;
             Name                = scenario.Name;
             IsActive            = scenario.IsActive;
             SourceFolder        = scenario.SourceFolder;
