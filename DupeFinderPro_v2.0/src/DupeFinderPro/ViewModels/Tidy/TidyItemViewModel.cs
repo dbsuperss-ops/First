@@ -37,6 +37,8 @@ public sealed partial class TidyItemViewModel : ObservableObject
     /// <summary>같은 파일 묶음 번호. 0이면 묶음에 들지 않는다.</summary>
     public int GroupId { get; private set; }
 
+    public string GroupHash { get; private set; } = string.Empty;
+
     /// <summary>묶음에 든 파일 수(처음 찾았을 때).</summary>
     public int GroupSize { get; private set; }
 
@@ -81,9 +83,10 @@ public sealed partial class TidyItemViewModel : ObservableObject
     }
 
     /// <summary>같은 파일 묶음에 넣는다. 사본은 규칙이 보호하지 않는 한 "지워도 됨"으로 바뀐다.</summary>
-    public void JoinGroup(int groupId, int size, bool keeper, string keeperPath)
+    public void JoinGroup(int groupId, int size, bool keeper, string keeperPath, string contentHash = "")
     {
         GroupId = groupId;
+        GroupHash = contentHash;
         GroupSize = size;
         IsGroupKeeper = keeper;
         if (keeper)
@@ -110,6 +113,7 @@ public sealed partial class TidyItemViewModel : ObservableObject
     public void LeaveGroup()
     {
         GroupId = 0;
+        GroupHash = string.Empty;
         GroupSize = 0;
         IsGroupKeeper = false;
         GroupText = string.Empty;

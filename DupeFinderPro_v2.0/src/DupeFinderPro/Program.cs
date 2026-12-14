@@ -1,4 +1,6 @@
 using Avalonia;
+using DupeFinderPro.Application;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DupeFinderPro;
 
@@ -16,6 +18,14 @@ internal static class Program
 
         try
         {
+            if (args.Contains("--run-scenario"))
+            {
+                if (args.Length != 2 || args[0] != "--run-scenario") { Environment.ExitCode = 2; return; }
+                using var services = App.BuildServices();
+                Environment.ExitCode = services.GetRequiredService<ScheduledScenarioRunner>()
+                    .RunAsync(args[1]).GetAwaiter().GetResult();
+                return;
+            }
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         catch (Exception ex)

@@ -1,9 +1,9 @@
-﻿; Filewitch Inno Setup Script (C# + Avalonia)
+; Filewitch Inno Setup Script (C# + Avalonia)
 ; 업데이트 방식: 앱 ID가 같으면 같은 폴더에 덮어 설치하고, 설정·기록·보관함 같은 사용자 데이터는 건드리지 않는다.
 ; 더 높은 버전이 이미 설치되어 있으면 낮추지 않는다.
 
 #define AppName "Filewitch"
-#define AppVersion "1.3.2"
+#define AppVersion "1.3.3"
 #define AppPublisher "Antigravity"
 #define AppExeName "DupeFinderPro.exe"
 ; 앱 ID는 DupeFinderPro 때와 같다. 절대 바꾸지 말 것: 바꾸면 구버전이 업데이트되지 않고 따로 설치된다.

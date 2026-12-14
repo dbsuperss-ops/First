@@ -48,7 +48,7 @@ public sealed class WindowsSchedulerService : ISchedulerService
 
             var time = ValidateTime(scenario.ScheduleTime);
             var safeEp = ep.Replace("\"", "");
-            return Run($"/Create /TN \"{taskName}\" /TR \"\\\"{safeEp}\\\" --run-scenario \\\"{safeName}\\\"\" /SC WEEKLY /D {days} /ST {time} /F");
+            return Run($"/Create /TN \"{taskName}\" /TR \"\\\"{safeEp}\\\" --run-scenario {scenario.Id:D}\" /SC WEEKLY /D {days} /ST {time} /F");
         }
         catch { return false; }
     }

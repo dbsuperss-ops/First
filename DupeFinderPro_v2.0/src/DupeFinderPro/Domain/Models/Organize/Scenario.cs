@@ -1,6 +1,6 @@
 namespace DupeFinderPro.Domain.Models.Organize;
 
-/// <param name="AllowAutoRun">폴더 감시가 사용자 확인 없이 파일을 옮겨도 되는지. 기본은 꺼짐(감시는 기록만 남긴다).</param>
+/// <param name="AllowAutoRun">폴더 감시·예약 실행이 사용자 확인 없이 파일을 옮겨도 되는지. 기본은 꺼짐.</param>
 public sealed record Scenario(
     Guid Id,
     string Name,

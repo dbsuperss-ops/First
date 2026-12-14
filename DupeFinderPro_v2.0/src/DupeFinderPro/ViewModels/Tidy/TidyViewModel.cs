@@ -26,6 +26,7 @@ public sealed partial class TidyViewModel : ViewModelBase
     private readonly IStagingStore _staging;
     private readonly IFileOperationService? _fileOp;
     private readonly OperationGate _gate;
+    private readonly DuplicateRemovalGuard _removalGuard;
     private readonly string _reportDir;
     private string? _reportStamp;
     private string? _reportFile;
@@ -57,8 +58,9 @@ public sealed partial class TidyViewModel : ViewModelBase
     public TidyViewModel(ITidyJudge judge, IStagingStore staging, OperationGate gate,
         Func<string, CancellationToken, TidyScanResult>? scan = null, ITidyJudge? escalate = null,
         IFileOperationService? fileOp = null, string? reportDir = null,
-        IDuplicateDetector? detector = null, IScanJobRepository? history = null)
+        IDuplicateDetector? detector = null, IScanJobRepository? history = null, IFileVerifier? verifier = null)
     {
+        _removalGuard = new DuplicateRemovalGuard(verifier);
         _detector = detector;
         _history = history;
         _reportDir = reportDir ?? TidyJudgementReport.DefaultRoot;
@@ -335,7 +337,7 @@ public sealed partial class TidyViewModel : ViewModelBase
                          ?? (suggested is not null && members.Contains(suggested) ? suggested : members[0]);
             var id = nextId++;
             foreach (var m in members)
-                m.JoinGroup(id, members.Count, m == keeper, keeper.File.FullPath);
+                m.JoinGroup(id, members.Count, m == keeper, keeper.File.FullPath, g.Hash);
         }
         RebuildSummary();
         RebuildVisible();
@@ -674,6 +676,11 @@ public sealed partial class TidyViewModel : ViewModelBase
     private bool OtherCopyStays(TidyItemViewModel item, HashSet<TidyItemViewModel> goneNow) =>
         !item.InGroup || _all.Any(i => i.GroupId == item.GroupId && i != item && !goneNow.Contains(i) && !ChangedSinceScan(i));
 
+    private Task<IDisposable?> LockDuplicateAsync(TidyItemViewModel item, IReadOnlyCollection<TidyItemViewModel> picked) =>
+        _removalGuard.TryLockAsync(item.File.FullPath,
+            _all.Where(i => i.GroupId == item.GroupId && i != item && !picked.Contains(i))
+                .Select(i => i.File.FullPath).ToList(), item.GroupHash);
+
     /// <summary>처리한 항목을 목록에서 빼고, 사본이 모두 빠져 하나만 남은 묶음은 묶음 표시를 거둔다.</summary>
     private void Remove(TidyItemViewModel item)
     {
@@ -809,6 +816,8 @@ public sealed partial class TidyViewModel : ViewModelBase
                 }
                 try
                 {
+                    using var duplicateLock = item.InGroup ? await LockDuplicateAsync(item, picked) : null;
+                    if (item.InGroup && duplicateLock is null) { lastCopyKept++; continue; }
                     if (await _staging.StageAsync(item.File.FullPath, item.File.SizeBytes, string.Empty, batchId) is not null)
                     {
                         moved++;
@@ -893,6 +902,8 @@ public sealed partial class TidyViewModel : ViewModelBase
                 }
                 try
                 {
+                    using var duplicateLock = item.InGroup ? await LockDuplicateAsync(item, picked) : null;
+                    if (item.InGroup && duplicateLock is null) { lastCopyKept++; continue; }
                     switch (await _fileOp.MoveToRecycleBinAsync(item.File.FullPath))
                     {
                         case RecycleOutcome.Recycled:

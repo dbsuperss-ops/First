@@ -47,7 +47,7 @@ public sealed partial class App : AvaloniaApp
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static IServiceProvider BuildServices()
+    internal static ServiceProvider BuildServices()
     {
         var sc = new ServiceCollection();
 
@@ -57,7 +57,8 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<IDuplicateDetector,    DuplicateDetector>();
         sc.AddSingleton<IFileOperationService, FileOperationService>();
         sc.AddSingleton<IFileVerifier,         FileVerifier>();
-        sc.AddSingleton<OperationGate>();
+        sc.AddSingleton(_ => new OperationGate(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro", "file-operations.lock")));
         sc.AddSingleton<ICleanupLog>(_ => new JsonlCleanupLog());
         sc.AddSingleton<IStagingStore>(sp => new StagingStore(sp.GetRequiredService<IFileOperationService>()));
         sc.AddSingleton<IAutoSelectStrategy,   KeeperRanker>();
@@ -78,6 +79,7 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<CleanupOrchestrator>();
         sc.AddSingleton<ScanJobService>();
         sc.AddSingleton<OrganizeOrchestrator>();
+        sc.AddSingleton<ScheduledScenarioRunner>();
         sc.AddSingleton<HomeStatsService>();
 
         // ── ViewModels: organize (core) ──────────────────────────────────

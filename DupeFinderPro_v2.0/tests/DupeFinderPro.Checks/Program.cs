@@ -859,6 +859,7 @@ try
     }
 
     await OrganizeChecks.RunAsync(dir, Check);
+    await ReviewRegressionChecks.RunAsync(dir, Check);
 }
 finally
 {

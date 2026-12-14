@@ -21,6 +21,8 @@ public sealed class StagingStore : IStagingStore, IDisposable
     private readonly Func<string, string> _rootFor;
     private readonly string _fallbackRoot;
     private readonly Func<IEnumerable<string>> _roots;
+    private readonly string? _rootIndexPath;
+    private readonly HashSet<string> _knownRoots = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
     // 배치마다 manifest를 열어 둔 채로 쓴다. 되돌리기·비우기 전에는 닫는다.
     private readonly Dictionary<string, AppendOnlyFile> _manifests = new(StringComparer.OrdinalIgnoreCase);
@@ -35,15 +37,18 @@ public sealed class StagingStore : IStagingStore, IDisposable
     /// <param name="rootFor">파일 경로에 맞는 보관함 루트.</param>
     /// <param name="fallbackRoot">보관함 루트를 쓸 수 없을 때의 보관함.</param>
     /// <param name="roots">배치를 찾을 보관함 루트들. 없으면 고정 드라이브의 루트와 <paramref name="fallbackRoot"/>.</param>
-    public StagingStore(IFileOperationService fileOp, Func<string, string> rootFor, string fallbackRoot, Func<IEnumerable<string>>? roots)
+    public StagingStore(IFileOperationService fileOp, Func<string, string> rootFor, string fallbackRoot, Func<IEnumerable<string>>? roots,
+        string? rootIndexPath = null)
     {
         _fileOp = fileOp;
         _rootFor = rootFor;
         _fallbackRoot = fallbackRoot;
         _roots = roots ?? (() => DriveInfo.GetDrives()
-            .Where(d => d.DriveType == DriveType.Fixed && d.IsReady)
+            .Where(d => d.IsReady && d.DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Network)
             .Select(d => Path.Combine(d.RootDirectory.FullName, FolderName))
             .Append(fallbackRoot));
+        _rootIndexPath = rootIndexPath ?? (roots is null ? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro", "staging-roots.jsonl") : null);
     }
 
     public async Task<string?> StageAsync(string filePath, long sizeBytes, string contentHash, Guid batchId,
@@ -54,6 +59,7 @@ public sealed class StagingStore : IStagingStore, IDisposable
 
         var root = PrepareRoot(_rootFor(filePath)) ?? PrepareRoot(_fallbackRoot)
                    ?? throw new IOException("보관함 폴더를 만들 수 없어 옮기지 않음");
+        RememberRoot(root);
         var batchFolder = Path.Combine(root, batchId.ToString("N"));
         var full = Path.GetFullPath(filePath);
         var drive = Path.GetPathRoot(full)!;
@@ -63,9 +69,8 @@ public sealed class StagingStore : IStagingStore, IDisposable
             target = Path.Combine(Path.GetDirectoryName(target)!,
                 $"{Path.GetFileNameWithoutExtension(target)}_{Guid.NewGuid():N}{Path.GetExtension(target)}");
 
-        if (!await _fileOp.MoveToPathAsync(full, target, ct))
-            return null;
-
+        // 먼저 의도를 내구성 있게 기록한다. 기록 실패 시 원본을 옮기지 않고,
+        // 이동 직후 앱이 꺼져도 보관함 조회·복원에서 대상 파일을 찾을 수 있다.
         var line = JsonSerializer.Serialize(new ManifestLine(full, target, sizeBytes, contentHash, stagedAt ?? DateTime.Now), JsonOpt);
         AppendOnlyFile manifest;
         lock (_lock)
@@ -73,14 +78,15 @@ public sealed class StagingStore : IStagingStore, IDisposable
             if (!_manifests.TryGetValue(batchFolder, out manifest!))
                 _manifests[batchFolder] = manifest = new AppendOnlyFile(Path.Combine(batchFolder, ManifestName));
         }
-        manifest.AppendLine(line);
-        return target;
+        // 앞의 기록이 중간에 끊겼어도 이번 의도와 붙어서 망가지지 않게 줄을 분리한다.
+        manifest.AppendLine(Environment.NewLine + line);
+        return await _fileOp.MoveToPathAsync(full, target, ct) ? target : null;
     }
 
     public IReadOnlyList<StagedBatch> ListBatches()
     {
         var batches = new List<StagedBatch>();
-        foreach (var root in _roots().Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists))
+        foreach (var root in AllRoots().Where(Directory.Exists))
         {
             foreach (var folder in Directory.EnumerateDirectories(root))
             {
@@ -186,10 +192,45 @@ public sealed class StagingStore : IStagingStore, IDisposable
     }
 
     private IEnumerable<string> BatchFolders(Guid batchId) =>
-        _roots().Distinct(StringComparer.OrdinalIgnoreCase)
+        AllRoots()
             .Select(r => Path.Combine(r, batchId.ToString("N")))
             .Where(Directory.Exists)
             .ToList();
+
+    private void RememberRoot(string root)
+    {
+        root = Path.GetFullPath(root);
+        lock (_lock)
+        {
+            if (_knownRoots.Contains(root)) return;
+            if (_rootIndexPath is not null)
+            {
+                using var index = new AppendOnlyFile(_rootIndexPath);
+                index.AppendLine(Environment.NewLine + JsonSerializer.Serialize(root));
+            }
+            _knownRoots.Add(root);
+        }
+    }
+
+    private IReadOnlyList<string> AllRoots()
+    {
+        var roots = _roots().ToList();
+        lock (_lock) roots.AddRange(_knownRoots);
+        if (_rootIndexPath is not null)
+        {
+            foreach (var line in AppendOnlyFile.ReadLines(_rootIndexPath))
+            {
+                try
+                {
+                    if (JsonSerializer.Deserialize<string>(line) is { } root && Path.IsPathFullyQualified(root))
+                        roots.Add(root);
+                }
+                // 앱이 기록 도중 꺼져 남은 마지막 줄은 다른 보관함을 가리지 않는다.
+                catch (JsonException) { }
+            }
+        }
+        return roots.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     /// <summary>보관함 루트를 만들고 격리 표식을 남긴다(검사에서 항상 빠진다). 만들 수 없으면 null.</summary>
     private static string? PrepareRoot(string root)
@@ -216,9 +257,20 @@ public sealed class StagingStore : IStagingStore, IDisposable
         var path = Path.Combine(batchFolder, ManifestName);
         if (!File.Exists(path))
             return null;
-        return AppendOnlyFile.ReadLines(path)
-            .Select(l => JsonSerializer.Deserialize<ManifestLine>(l, JsonOpt))
-            .OfType<ManifestLine>()
+        var valid = new List<ManifestLine>();
+        foreach (var line in AppendOnlyFile.ReadLines(path))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<ManifestLine>(line, JsonOpt) is { } entry &&
+                    !string.IsNullOrWhiteSpace(entry.OriginalPath) && !string.IsNullOrWhiteSpace(entry.StagedPath))
+                    valid.Add(entry);
+            }
+            catch (JsonException) { } // 이동 전 저장이 끊긴 의도는 건너뛰고, 앞서 보관한 파일은 계속 복원한다.
+        }
+        return valid
+            .GroupBy(l => l.StagedPath, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Last())
             .ToList();
     }
 
