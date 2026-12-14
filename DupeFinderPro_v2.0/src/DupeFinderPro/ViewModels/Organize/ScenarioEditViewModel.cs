@@ -105,7 +105,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
         if (scenario.IsScheduled)
             _scheduler.RegisterTask(scenario);
         else
-            _scheduler.DeleteTask(scenario.Name);
+            _scheduler.DeleteTask(scenario.Name, scenario.Id);
 
         SaveCompleted?.Invoke();
     }

@@ -4,6 +4,7 @@ using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models;
 using DupeFinderPro.Domain.Models.Organize;
 using DupeFinderPro.Infrastructure.FileSystem;
+using DupeFinderPro.Infrastructure.Organize;
 using DupeFinderPro.Infrastructure.Tidy;
 using DupeFinderPro.ViewModels.Tidy;
 
@@ -142,6 +143,15 @@ internal static class ReviewRegressionChecks
         repo.Items = [scenario];
         classifier.BeforePreview = () => repo.Items = [scenario with { TargetFolder = Path.Combine(root, "new-target") }];
         check("R3 editing scenario settings during preview invalidates the old plan", await runner.RunAsync(scenario.Id.ToString()) == 0 && classifier.Executions == calls);
+        var commands = new List<string>();
+        var scheduler = new WindowsSchedulerService(command => { commands.Add(command); return true; }, () => @"C:\Program Files\Filewitch\DupeFinderPro.exe");
+        scheduler.RegisterTask(scenario);
+        scheduler.RegisterTask(scenario with { Name = "바꾼 이름" });
+        var creates = commands.Where(c => c.StartsWith("/Create")).ToList();
+        check("R3 renaming a scenario reuses the same stable task ID", creates.Count == 2 && creates[0] == creates[1] && creates[0].Contains($"--run-scenario {scenario.Id:D}"));
+        commands.Clear();
+        scheduler.DeleteTask("바꾼 이름", scenario.Id);
+        check("R3 disabling or deleting a renamed scenario removes its ID-based task", commands.Any(c => c.Contains($"DupeFinderPro_{scenario.Id:N}")));
     }
 
     private sealed class NoJudge : ITidyJudge

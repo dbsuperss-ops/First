@@ -5,9 +5,11 @@ using DupeFinderPro.Domain.Models.Organize;
 
 namespace DupeFinderPro.Infrastructure.Organize;
 
-public sealed class WindowsSchedulerService : ISchedulerService
+public sealed class WindowsSchedulerService(Func<string, bool>? run = null, Func<string>? executable = null) : ISchedulerService
 {
     private const string TaskPrefix = "DupeFinderPro_";
+    private readonly Func<string, bool> _run = run ?? Run;
+    private readonly Func<string> _executable = executable ?? (() => Process.GetCurrentProcess().MainModule?.FileName ?? "");
 
     // 영문/한글/숫자/하이픈만 허용 — 인수 주입 방지
     private static string Sanitize(string name) =>
@@ -29,12 +31,12 @@ public sealed class WindowsSchedulerService : ISchedulerService
     {
         try
         {
-            var safeName = Sanitize(scenario.Name);
-            var taskName = TaskPrefix + safeName;
-            var ep = Process.GetCurrentProcess().MainModule?.FileName ?? "";
+            var taskName = TaskPrefix + scenario.Id.ToString("N");
+            var ep = _executable();
             if (string.IsNullOrEmpty(ep)) return false;
 
-            DeleteTask(scenario.Name);
+            // 예전 이름 기반 작업만 지운다. 새 작업은 ID가 같아 이름을 바꿔도 /F로 교체된다.
+            _run($"/Delete /TN \"{TaskPrefix}{Sanitize(scenario.Name)}\" /F");
 
             var dayMap = new Dictionary<string, string>
             {
@@ -48,14 +50,19 @@ public sealed class WindowsSchedulerService : ISchedulerService
 
             var time = ValidateTime(scenario.ScheduleTime);
             var safeEp = ep.Replace("\"", "");
-            return Run($"/Create /TN \"{taskName}\" /TR \"\\\"{safeEp}\\\" --run-scenario {scenario.Id:D}\" /SC WEEKLY /D {days} /ST {time} /F");
+            return _run($"/Create /TN \"{taskName}\" /TR \"\\\"{safeEp}\\\" --run-scenario {scenario.Id:D}\" /SC WEEKLY /D {days} /ST {time} /F");
         }
         catch { return false; }
     }
 
-    public bool DeleteTask(string scenarioName)
+    public bool DeleteTask(string scenarioName, Guid? scenarioId = null)
     {
-        try { return Run($"/Delete /TN \"{TaskPrefix}{Sanitize(scenarioName)}\" /F"); }
+        try
+        {
+            var legacy = _run($"/Delete /TN \"{TaskPrefix}{Sanitize(scenarioName)}\" /F");
+            var current = scenarioId is { } id && _run($"/Delete /TN \"{TaskPrefix}{id:N}\" /F");
+            return legacy || current;
+        }
         catch { return false; }
     }
 

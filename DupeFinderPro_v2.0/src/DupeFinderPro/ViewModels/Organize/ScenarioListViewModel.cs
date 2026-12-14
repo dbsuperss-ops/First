@@ -57,7 +57,7 @@ public sealed partial class ScenarioListViewModel : ViewModelBase
         var all = _repo.GetAll().Where(s => s.Id != item.Id).ToList();
         _repo.Save(all);
         _watcher.Stop(item.Id);
-        _scheduler.DeleteTask(item.ScenarioName);
+        _scheduler.DeleteTask(item.ScenarioName, item.Id);
         LoadScenarios();
     }
 
@@ -88,7 +88,7 @@ public sealed partial class ScenarioListViewModel : ViewModelBase
         if (updated.IsScheduled)
             _scheduler.RegisterTask(updated);
         else
-            _scheduler.DeleteTask(updated.Name);
+            _scheduler.DeleteTask(updated.Name, updated.Id);
 
         LoadScenarios();
     }
