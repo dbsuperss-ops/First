@@ -1,15 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DupeFinderPro.Infrastructure.FileSystem;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Domain.Models.Organize;
 
 namespace DupeFinderPro.Infrastructure.Organize;
 
-public sealed class JsonOrganizeLogRepository : IOrganizeLogRepository
+public sealed class JsonOrganizeLogRepository(string? dataFolder = null) : IOrganizeLogRepository
 {
-    private static readonly string DataFolder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro");
-    private static readonly string FilePath = Path.Combine(DataFolder, "organize-logs.json");
+    private readonly string FilePath = OrganizeJson.DataFile(dataFolder, "organize-logs.json");
     private const int MaxLogCount = 2000;
     private static readonly JsonSerializerOptions JsonOpt = new()
     {
@@ -18,26 +17,27 @@ public sealed class JsonOrganizeLogRepository : IOrganizeLogRepository
         Converters = { new JsonStringEnumConverter() }
     };
 
+    private List<OrganizeLogEntry> ReadEntries() =>
+        !File.Exists(FilePath) ? [] :
+            JsonSerializer.Deserialize<List<OrganizeLogEntry>>(File.ReadAllText(FilePath), JsonOpt)
+                ?? throw new JsonException("정리 기록을 읽을 수 없습니다.");
+
     public IReadOnlyList<OrganizeLogEntry> GetAll()
     {
-        try
-        {
-            if (!File.Exists(FilePath)) return [];
-            return JsonSerializer.Deserialize<List<OrganizeLogEntry>>(File.ReadAllText(FilePath), JsonOpt) ?? [];
-        }
-        catch { return []; }
+        try { return ReadEntries(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return []; }
     }
 
     public bool AddRange(IReadOnlyList<OrganizeLogEntry> entries)
     {
         try
         {
-            var logs = GetAll().ToList();
+            var logs = ReadEntries();
             logs.AddRange(entries);
-            if (logs.Count > MaxLogCount)
-                logs = logs.Skip(logs.Count - MaxLogCount).ToList();
-            Directory.CreateDirectory(DataFolder);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(logs, JsonOpt));
+            // 이번 작업이 2,000건을 넘더라도 되돌리기 기록을 중간에서 자르지 않는다.
+            var keep = Math.Max(MaxLogCount, entries.Count);
+            if (logs.Count > keep) logs.RemoveRange(0, logs.Count - keep);
+            OrganizeJson.Write(FilePath, logs, JsonOpt);
             return true;
         }
         catch { return false; }
@@ -45,38 +45,63 @@ public sealed class JsonOrganizeLogRepository : IOrganizeLogRepository
 
     public (int success, int fail) UndoBatch(Guid batchId)
     {
-        var logs = GetAll().ToList();
-        var batch = logs.Where(l => l.BatchId == batchId && l.Action == "이동").ToList();
-        int success = 0, fail = 0;
+        var logs = ReadEntries();
+        var verifier = new FileVerifier();
+        var batch = Enumerable.Range(0, logs.Count)
+            .Where(i => logs[i].BatchId == batchId && logs[i].Action == "이동").ToArray();
+        if (batch.Length == 0) return (0, 0);
 
-        foreach (var entry in batch)
+        // 충돌로 이름이 바뀔 수 있으므로 이동 전에 실제 복원 예정 경로를 내구성 있게 기록한다.
+        // 여기서 쓰기에 실패하면 어떤 파일도 옮기지 않는다.
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var index in batch)
         {
+            var entry = logs[index];
+            if (entry.TargetIdentity is null || string.IsNullOrEmpty(entry.ContentHash)) continue;
+            var path = entry.PendingRestorePath;
+            // 보류 중 목적지가 새로 사용된 경우, 원본이 아직 이동 전임을 확인한 뒤 새 이름을 예약한다.
+            if (path is null || ((File.Exists(path) || Directory.Exists(path)) &&
+                verifier.IdentityOf(entry.TargetPath) == entry.TargetIdentity))
+                path = GetNonConflict(entry.SourcePath, reserved);
+            reserved.Add(path);
+            logs[index] = entry with { PendingRestorePath = path };
+        }
+        if (reserved.Count == 0) return (0, batch.Length);
+        OrganizeJson.Write(FilePath, logs, JsonOpt);
+
+        var restored = new List<int>();
+        foreach (var index in batch)
+        {
+            var entry = logs[index];
+            if (entry.PendingRestorePath is not { } destination || entry.TargetIdentity is not { } expected ||
+                string.IsNullOrEmpty(entry.ContentHash)) continue;
             try
             {
-                if (File.Exists(entry.TargetPath))
+                // 이동 직후 앱이 중단됐으면 복원 경로의 ID와 내용까지 확인하고 남은 기록만 정리한다.
+                bool completed = !File.Exists(entry.TargetPath);
+                var path = completed ? destination : entry.TargetPath;
+                using var current = verifier.TryOpenLocked(path, allowDelete: !completed);
+                if (current?.Identity != expected ||
+                    !current.ComputeHash(CancellationToken.None).Equals(entry.ContentHash, StringComparison.OrdinalIgnoreCase) ||
+                    verifier.IdentityOf(path) != expected) continue;
+                if (!completed)
                 {
-                    var dir = Path.GetDirectoryName(entry.SourcePath);
-                    if (dir != null) Directory.CreateDirectory(dir);
-                    File.Move(entry.TargetPath, GetNonConflict(entry.SourcePath));
-                    success++;
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                    File.Move(entry.TargetPath, destination, overwrite: false);
                 }
-                else fail++;
+                restored.Add(index);
             }
-            catch { fail++; }
-        }
-
-        if (success > 0)
-        {
-            var remaining = logs.Where(l => l.BatchId != batchId).ToList();
-            try
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                Directory.CreateDirectory(DataFolder);
-                File.WriteAllText(FilePath, JsonSerializer.Serialize(remaining, JsonOpt));
+                // 이 항목은 예정 경로와 함께 남겨 두고 다음 파일을 처리한다.
             }
-            catch { }
         }
-
-        return (success, fail);
+        if (restored.Count != 0)
+        {
+            for (int i = restored.Count - 1; i >= 0; i--) logs.RemoveAt(restored[i]);
+            OrganizeJson.Write(FilePath, logs, JsonOpt);
+        }
+        return (restored.Count, batch.Length - restored.Count);
     }
 
     public Guid GetLastBatchId() =>
@@ -86,22 +111,24 @@ public sealed class JsonOrganizeLogRepository : IOrganizeLogRepository
             .Select(l => l.BatchId)
             .FirstOrDefault();
 
-    public void Clear()
+    public bool ClearIfUnchanged(IReadOnlyList<OrganizeLogEntry> confirmed)
     {
-        try { File.Delete(FilePath); }
-        catch { }
+        if (confirmed.Count == 0 || !ReadEntries().SequenceEqual(confirmed)) return false;
+        File.Delete(FilePath);
+        return true;
     }
 
-    private static string GetNonConflict(string path)
+    private static string GetNonConflict(string path, HashSet<string> reserved)
     {
-        if (!File.Exists(path)) return path;
+        bool Taken(string name) => reserved.Contains(name) || File.Exists(name) || Directory.Exists(name);
+        if (!Taken(path)) return path;
         var dir = Path.GetDirectoryName(path) ?? "";
         var name = Path.GetFileNameWithoutExtension(path);
         var ext = Path.GetExtension(path);
         int i = 1;
         string result;
         do { result = Path.Combine(dir, $"{name}_{i++}{ext}"); }
-        while (File.Exists(result));
+        while (Taken(result));
         return result;
     }
 }

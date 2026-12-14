@@ -7,13 +7,25 @@ namespace DupeFinderPro.Views.Organize;
 
 public partial class ScenarioEditView : UserControl
 {
-    public ScenarioEditView() => InitializeComponent();
+    /// <summary>본문(좌우 여백 40씩을 뺀 폭)이 이보다 좁으면 분류 규칙 칸을 기본 정보 아래로 내린다.</summary>
+    private const double TwoColumnMinContentWidth = 1100;
+    private const double PageSideMargins = 80;
+
+    public ScenarioEditView()
+    {
+        InitializeComponent();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty)
+                Classes.Set("narrow", Bounds.Width - PageSideMargins < TwoColumnMinContentWidth);
+        };
+    }
 
     private async void BrowseSourceFolder_Click(object? sender, RoutedEventArgs e)
     {
-        var path = await PickFolderAsync();
-        if (path is not null && DataContext is ScenarioEditViewModel vm)
-            vm.SourceFolder = path;
+        var paths = await PickFoldersAsync(allowMultiple: true);
+        if (paths.Count > 0 && DataContext is ScenarioEditViewModel vm)
+            vm.SourceFolder = string.Join("; ", paths);
     }
 
     private async void BrowseTargetFolder_Click(object? sender, RoutedEventArgs e)
@@ -23,20 +35,24 @@ public partial class ScenarioEditView : UserControl
             vm.TargetFolder = path;
     }
 
-    private async Task<string?> PickFolderAsync()
+    private async Task<string?> PickFolderAsync() =>
+        (await PickFoldersAsync(allowMultiple: false)) is [var first, ..] ? first : null;
+
+    private async Task<IReadOnlyList<string>> PickFoldersAsync(bool allowMultiple)
     {
         try
         {
             var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel is null) return null;
+            if (topLevel is null) return [];
 
             var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(
-                new FolderPickerOpenOptions { Title = "폴더 선택", AllowMultiple = false });
+                new FolderPickerOpenOptions { Title = allowMultiple ? "폴더 선택 (여러 개 선택 가능)" : "폴더 선택", AllowMultiple = allowMultiple });
 
-            if (folders.Count == 0) return null;
-            var uri = folders[0].Path;
-            return uri?.IsAbsoluteUri == true ? uri.LocalPath : uri?.OriginalString;
+            return folders
+                .Select(f => f.Path?.IsAbsoluteUri == true ? f.Path.LocalPath : f.Path?.OriginalString)
+                .OfType<string>()
+                .ToList();
         }
-        catch { return null; }
+        catch { return []; }
     }
 }

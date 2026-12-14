@@ -8,5 +8,5 @@ public interface IOrganizeLogRepository
     bool AddRange(IReadOnlyList<OrganizeLogEntry> entries);
     (int success, int fail) UndoBatch(Guid batchId);
     Guid GetLastBatchId();
-    void Clear();
+    bool ClearIfUnchanged(IReadOnlyList<OrganizeLogEntry> confirmed);
 }

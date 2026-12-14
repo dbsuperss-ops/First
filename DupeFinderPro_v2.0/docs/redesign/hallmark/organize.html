@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>파일 정리 실행 | Filewitch</title>
+<meta name="description" content="시나리오를 고르고 미리본 뒤 파일을 정리합니다.">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=chillax@500,600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+<header class="side"><a class="brand" href="home.html" aria-label="Filewitch 홈"><img src="../sprites/filewitch_idle_still.png" width="34" height="42" alt="">Filewitch</a><nav aria-label="주 메뉴"><div class="navgroup"><a class="navlink" href="home.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M9 21v-8h6v8"/></svg>홈</a></div><div class="navgroup"><p>파일 분류</p><a class="navlink" href="scenarios.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>시나리오</a><a class="navlink" href="organize.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l14 9-14 9Z"/></svg>파일 정리</a><a class="navlink" href="organize-log.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>정리 기록</a><a class="navlink" href="organize-stats.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-3"/></svg>정리 통계</a></div><hr><div class="navgroup"><p>중복 파일 탐지</p><a class="navlink" href="scan.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>새 스캔</a><a class="navlink" href="results.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>스캔 결과</a><a class="navlink" href="history.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>스캔 기록</a><a class="navlink" href="staging.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/></svg>보관함</a></div></nav><details class="menu"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>메뉴</summary><nav aria-label="주 메뉴"><div class="navgroup"><a class="navlink" href="home.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M9 21v-8h6v8"/></svg>홈</a></div><div class="navgroup"><p>파일 분류</p><a class="navlink" href="scenarios.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>시나리오</a><a class="navlink" href="organize.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l14 9-14 9Z"/></svg>파일 정리</a><a class="navlink" href="organize-log.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>정리 기록</a><a class="navlink" href="organize-stats.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-3"/></svg>정리 통계</a></div><hr><div class="navgroup"><p>중복 파일 탐지</p><a class="navlink" href="scan.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>새 스캔</a><a class="navlink" href="results.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>스캔 결과</a><a class="navlink" href="history.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>스캔 기록</a><a class="navlink" href="staging.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/></svg>보관함</a></div></nav></details></header>
+<main class="main">
+<div class="proto" role="group" aria-label="시안 상태 고르기"><span>시안 상태</span><div class="pills"><input type="radio" name="st" id="st-full" checked><label for="st-full">미리보기 전</label><input type="radio" name="st" id="st-preview"><label for="st-preview">미리보기 후</label><input type="radio" name="st" id="st-running"><label for="st-running">실행 중</label><input type="radio" name="st" id="st-done"><label for="st-done">완료</label></div></div>
+
+<div class="page">
+  <div class="head"><div><h1>파일 정리 실행</h1><p class="sub">시나리오를 선택하고 파일을 정리합니다.</p></div></div>
+  <div class="split" style="grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.6fr)">
+    <div class="stack lockable">
+      <section class="sheet stack" aria-labelledby="h-pick"><h2 class="sec" id="h-pick">시나리오</h2>
+        <label class="field">시나리오 선택<select class="select" name="scenario"><option>다운로드 정리 (C:\Users\사용자\Downloads)</option><option>사진 연도별 (D:\사진\미분류)</option></select></label>
+        <div class="rule-top stack" style="gap: var(--space-xs)"><p class="small" style="font-weight: 600">폴더 오버라이드 (선택)</p>
+          <p class="help">이번 한 번만 시나리오의 원본 폴더 대신 이 폴더를 정리합니다.</p>
+          <div class="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="grow">폴더를 끌어 놓거나</span><button type="button" class="btn btn--sm">폴더 선택…</button></div></div>
+        <div class="row rule-top"><button type="button" class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12c3-6 7-8 10-8s7 2 10 8c-3 6-7 8-10 8s-7-2-10-8Z"/><circle cx="12" cy="12" r="3"/></svg>미리보기</button>
+          <button type="button" class="btn btn--primary" data-show="preview done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l14 9-14 9Z"/></svg>실행</button>
+          <button type="button" class="btn btn--primary" disabled data-show="full"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l14 9-14 9Z"/></svg>실행</button></div>
+        <p class="help" data-show="full">실행은 미리보기를 거친 뒤에만 켜집니다.</p>
+      </section>
+    </div>
+    <section class="stack" aria-labelledby="h-prev">
+      <div class="row"><h2 class="sec grow" id="h-prev">미리보기</h2>
+        <button type="button" class="btn btn--danger btn--sm" data-show="running"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>중단</button></div>
+      <div class="well empty" data-show="full"><p>미리보기를 누르면 옮길 파일과 대상 경로가 여기에 나옵니다. 옮기지 않는 파일은 이유와 함께 표시합니다.</p></div>
+      <div class="stack" data-show="running" aria-live="polite"><p class="small"><strong>정리하는 중</strong> 120개 중 48개</p><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="120" aria-valuenow="48" aria-label="정리 진행"><i style="transform: scaleX(0.4)"></i></div></div>
+      <p class="small" role="status" data-show="done"><strong>완료: 118개를 정리했습니다.</strong> 2개는 옮기지 않았습니다. 이유는 아래 표에 있습니다.</p>
+      <table class="table" data-show="preview running done"><thead><tr><th>파일</th><th>대상 경로</th><th>문제</th></tr></thead><tbody><tr><td class="name">견적서_1128.pdf</td><td><span class="path">D:\정리됨\pdf\2026\11\견적서_1128.pdf</span></td>
+<td></td></tr><tr><td class="name">회의록.docx</td><td><span class="path">D:\정리됨\docx\2026\11\회의록.docx</span></td>
+<td></td></tr><tr><td class="name">setup_v2.msi</td><td><span class="path">D:\정리됨\설치 파일\2026\setup_v2.msi</span></td>
+<td></td></tr><tr><td class="name">보고서.pdf</td><td><span class="path">D:\정리됨\pdf\2026\11\보고서.pdf</span></td>
+<td><span class='tag tag--warn'>이름 충돌: 같은 이름의 파일이 있어 “보고서 (2).pdf”로 옮깁니다</span></td></tr><tr><td class="name">build.zip</td><td><span class="path">옮기지 않음</span></td>
+<td><span class='tag tag--warn'>옮기지 않음: Git 저장소 안에 있습니다</span></td></tr></tbody></table>
+    </section>
+  </div>
+</div>
+
+</main>
+</div>
+</body>
+</html>

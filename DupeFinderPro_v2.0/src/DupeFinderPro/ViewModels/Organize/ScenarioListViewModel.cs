@@ -1,3 +1,4 @@
+using DupeFinderPro.Application;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -18,6 +19,10 @@ public sealed partial class ScenarioListViewModel : ViewModelBase
     public event Action?           NavigateToCreate;
     public event Action?           NavigateToOrganize;
 
+    [ObservableProperty] private string _problem = string.Empty;
+    public bool HasProblem => !string.IsNullOrWhiteSpace(Problem);
+    partial void OnProblemChanged(string value) => OnPropertyChanged(nameof(HasProblem));
+
     public ObservableCollection<ScenarioItemViewModel> Scenarios { get; } = [];
 
     public ScenarioListViewModel(
@@ -31,7 +36,11 @@ public sealed partial class ScenarioListViewModel : ViewModelBase
         LoadScenarios();
     }
 
-    public void Refresh() => LoadScenarios();
+    public void Refresh()
+    {
+        Problem = string.Empty;
+        LoadScenarios();
+    }
 
     [RelayCommand]
     private void NewScenario() => NavigateToCreate?.Invoke();
@@ -46,13 +55,23 @@ public sealed partial class ScenarioListViewModel : ViewModelBase
     [RelayCommand]
     private void RunOrganize() => NavigateToOrganize?.Invoke();
 
+    /// <summary>View가 설정한다. 지우기 전에 동의를 묻는다. 없으면 지우지 않는다.</summary>
+    public Func<ScenarioItemViewModel, Task<bool>>? ConfirmDeleteAsync { get; set; }
+
     [RelayCommand]
-    private void DeleteScenario(ScenarioItemViewModel item)
+    private async Task DeleteScenarioAsync(ScenarioItemViewModel item)
     {
-        var all = _repo.GetAll().Where(s => s.Id != item.Id).ToList();
-        _repo.Save(all);
+        if (ConfirmDeleteAsync is null || !await ConfirmDeleteAsync(item))
+            return;
+        using var edit = _repo.TryBeginEdit(item.Id);
+        if (edit is null || !_repo.TryChange(item.Settings, null))
+        {
+            Problem = "삭제하지 못했습니다. 기존 감시와 예약 설정이 계속 적용됩니다.";
+            return;
+        }
+        Problem = string.Empty;
         _watcher.Stop(item.Id);
-        _scheduler.DeleteTask(item.ScenarioName);
+        _scheduler.DeleteTask(item.ScenarioName, item.Id);
         LoadScenarios();
     }
 
@@ -77,14 +96,8 @@ public sealed partial class ScenarioListViewModel : ViewModelBase
         if (scenario is null) return;
 
         var updated = scenario with { IsScheduled = !scenario.IsScheduled };
-        var all     = _repo.GetAll().Select(s => s.Id == updated.Id ? updated : s).ToList();
-        _repo.Save(all);
-
-        if (updated.IsScheduled)
-            _scheduler.RegisterTask(updated);
-        else
-            _scheduler.DeleteTask(updated.Name);
-
+        var result = ScenarioChanges.Save(item.Settings, updated, _repo, _watcher, _scheduler);
+        Problem = result.Problem ?? string.Empty;
         LoadScenarios();
     }
 

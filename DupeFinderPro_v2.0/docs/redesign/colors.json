@@ -1,0 +1,17 @@
+{
+ "error": "#BE2323",
+ "success": "#21763C",
+ "paper": "#D2C9B9",
+ "paper-2": "#C6BBA8",
+ "paper-3": "#E2DCCF",
+ "ink": "#14110E",
+ "ink-2": "#2A2522",
+ "muted": "#4B433E",
+ "rule": "#83786C",
+ "accent": "#1949C5",
+ "accent-2": "#D93411",
+ "accent-2-deep": "#B71C07",
+ "accent-3": "#F4C929",
+ "accent-ink": "#F6F1E9",
+ "focus": "#1949C5"
+}

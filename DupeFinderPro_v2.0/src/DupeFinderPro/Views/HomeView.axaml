@@ -1,144 +1,120 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DupeFinderPro.ViewModels"
+             xmlns:controls="using:DupeFinderPro.Controls"
              x:Class="DupeFinderPro.Views.HomeView"
              x:DataType="vm:HomeViewModel">
 
-    <ScrollViewer Padding="32 28">
-        <StackPanel Spacing="28">
+    <!-- 홈: 숫자 칸 대시보드 대신 한 문장 + 한 버튼 + 두 줄짜리 표.
+         상자는 두지 않는다. 굵은 선은 표 머리 한 곳에만. -->
+    <UserControl.Styles>
+        <Style Selector="TextBlock.statement">
+            <Setter Property="FontFamily"   Value="{DynamicResource DisplayFont}"/>
+            <Setter Property="FontSize"     Value="48"/>
+            <Setter Property="FontWeight"   Value="Bold"/>
+            <Setter Property="LineHeight"   Value="56"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground"   Value="{DynamicResource InkBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.sub">
+            <Setter Property="FontSize"     Value="{StaticResource TextBody}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground"   Value="{DynamicResource Ink2Brush}"/>
+            <Setter Property="MaxWidth"     Value="560"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+        <Style Selector="Button.big">
+            <Setter Property="MinHeight" Value="52"/>
+            <Setter Property="Padding"   Value="28 0"/>
+            <Setter Property="FontSize"  Value="{StaticResource TextBody}"/>
+        </Style>
+        <!-- 표 -->
+        <Style Selector="Border.row">
+            <Setter Property="BorderBrush"     Value="{DynamicResource RuleBrush}"/>
+            <Setter Property="BorderThickness" Value="0 0 0 1"/>
+            <Setter Property="Padding"         Value="0 16"/>
+        </Style>
+        <Style Selector="TextBlock.rowname">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize"   Value="{StaticResource TextBody}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.rowtext">
+            <Setter Property="Foreground"   Value="{DynamicResource Ink2Brush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Styles>
 
-            <!-- ── 헤더 ── -->
-            <StackPanel Spacing="4">
-                <TextBlock Classes="page-title" Text="홈"/>
-                <TextBlock Classes="muted" Text="파일 분류 현황 및 중복 탐지 요약을 확인합니다."/>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <!-- 왼쪽 정렬, 폭은 880까지만: 큰 창에서는 오른쪽 여백만 늘어난다 -->
+      <Grid Classes="page">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1000*" MaxWidth="880"/>
+            <ColumnDefinition Width="1*"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Spacing="0">
+
+            <!-- ── 확인할 일 (있을 때만) ── -->
+            <StackPanel Spacing="8" Margin="0 0 0 32">
+                <StackPanel.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                        <Binding Path="HasUnfinishedBatches"/>
+                        <Binding Path="HasExpiredStaging"/>
+                    </MultiBinding>
+                </StackPanel.IsVisible>
+                <Border Classes="panel warn" IsVisible="{Binding HasUnfinishedBatches}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Classes="secondary sm" Content="정리 기록 열기"
+                                VerticalAlignment="Top" Margin="12 0 0 0" Command="{Binding GoToOrganizeLogCommand}"/>
+                        <SelectableTextBlock TextWrapping="Wrap" Text="{Binding UnfinishedBatchSummary}"/>
+                    </DockPanel>
+                </Border>
+                <Border Classes="panel" IsVisible="{Binding HasExpiredStaging}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Classes="secondary sm" Content="보관함 열기"
+                                VerticalAlignment="Top" Margin="12 0 0 0" Command="{Binding GoToStagingCommand}"/>
+                        <TextBlock TextWrapping="Wrap" Text="{Binding ExpiredStagingSummary}"/>
+                    </DockPanel>
+                </Border>
             </StackPanel>
 
-            <!-- ══════════ 파일 분류 섹션 ══════════ -->
-            <StackPanel Spacing="16">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Classes="section-title" Text="📁 파일 분류 현황"/>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                        <Button Classes="secondary" Content="시나리오 관리"
-                                Command="{Binding GoToScenariosCommand}"/>
-                        <Button Classes="primary"   Content="▶ 파일 정리 실행"
-                                Command="{Binding GoToOrganizeCommand}"/>
+            <!-- ── 한 문장, 한 버튼 ── -->
+            <TextBlock Classes="statement" Text="{Binding Headline}" Margin="0 24 0 0"/>
+            <TextBlock Classes="sub" Text="{Binding SubLine}" Margin="0 16 0 0"/>
+            <StackPanel Orientation="Horizontal" Spacing="16" Margin="0 32 0 0">
+                <Button Classes="primary big" Content="정리 후보 찾기" Command="{Binding GoToTidyCommand}"/>
+                <Button Classes="quiet" Content="스캔 기록 보기" VerticalAlignment="Center"
+                        IsVisible="{Binding HasScans}" Command="{Binding GoToHistoryCommand}"/>
+            </StackPanel>
+
+            <!-- ── 두 줄짜리 표 ── -->
+            <Border BorderBrush="{DynamicResource Rule2Brush}" BorderThickness="0 0 0 1"
+                    Margin="0 72 0 0" Padding="0 0 0 8">
+                <TextBlock Classes="th" Text="지금 상태"/>
+            </Border>
+
+            <Border Classes="row">
+                <Grid ColumnDefinitions="160,*,Auto" ColumnSpacing="24">
+                    <TextBlock Classes="rowname" Text="정리 후보"/>
+                    <TextBlock Grid.Column="1" Classes="rowtext" Text="{Binding ScanLine}"/>
+                    <Button Grid.Column="2" Classes="secondary sm" Content="스캔 기록"
+                            Command="{Binding GoToHistoryCommand}" IsVisible="{Binding HasScans}"/>
+                </Grid>
+            </Border>
+
+            <Border Classes="row">
+                <Grid ColumnDefinitions="160,*,Auto" ColumnSpacing="24">
+                    <TextBlock Classes="rowname" Text="파일 정리"/>
+                    <TextBlock Grid.Column="1" Classes="rowtext" Text="{Binding OrganizeLine}"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                        <Button Classes="quiet sm" Content="시나리오" Command="{Binding GoToScenariosCommand}"/>
+                        <Button Classes="secondary sm" Content="정리 실행" Command="{Binding GoToOrganizeCommand}"/>
                     </StackPanel>
                 </Grid>
-
-                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="16">
-
-                    <!-- 활성 시나리오 -->
-                    <Border Classes="stat-card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="muted" Text="활성 시나리오"/>
-                            <TextBlock FontSize="32" FontWeight="Bold"
-                                       Foreground="{StaticResource AccentTealBrush}"
-                                       Text="{Binding ActiveScenarioCount}"/>
-                            <TextBlock Classes="muted"
-                                       Text="{Binding TotalScenariosCount, StringFormat='전체 {0}개'}"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 정리된 파일 수 -->
-                    <Border Classes="stat-card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="muted" Text="정리된 파일"/>
-                            <TextBlock FontSize="32" FontWeight="Bold"
-                                       Foreground="{StaticResource AccentTealBrush}"
-                                       Text="{Binding TotalFilesOrganized}"/>
-                            <TextBlock Classes="muted" Text="개 파일"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 정리된 용량 -->
-                    <Border Classes="stat-card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="muted" Text="정리된 용량"/>
-                            <TextBlock FontSize="28" FontWeight="Bold"
-                                       Foreground="{StaticResource AccentTealBrush}"
-                                       Text="{Binding TotalBytesOrganized}"/>
-                            <TextBlock Classes="muted" Text="누적 처리"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 마지막 정리 -->
-                    <Border Classes="stat-card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="muted" Text="마지막 정리"/>
-                            <TextBlock FontSize="14" FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                       Text="{Binding LastOrganizeTime}"
-                                       TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-
-                </Grid>
-            </StackPanel>
-
-            <!-- ══════════ 구분선 ══════════ -->
-            <Border Height="1" Background="{StaticResource BorderBrush}"/>
-
-            <!-- ══════════ 중복 탐지 섹션 ══════════ -->
-            <StackPanel Spacing="16">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Classes="section-title" Text="🔍 중복 파일 탐지"/>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                        <Button Classes="secondary" Content="결과 보기"
-                                Command="{Binding GoToDuplicateResultsCommand}"/>
-                        <Button Classes="secondary" Content="새 스캔"
-                                Command="{Binding GoToDuplicateScanCommand}"/>
-                    </StackPanel>
-                </Grid>
-
-                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="16">
-
-                    <!-- 중복 그룹 수 -->
-                    <Border Classes="stat-card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="muted" Text="발견된 중복"/>
-                            <TextBlock FontSize="32" FontWeight="Bold"
-                                       Foreground="{StaticResource StatusOrangeBrush}"
-                                       Text="{Binding TotalDuplicatesFound}"/>
-                            <TextBlock Classes="muted" Text="그룹"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 낭비 공간 -->
-                    <Border Classes="stat-card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="muted" Text="낭비 공간"/>
-                            <TextBlock FontSize="28" FontWeight="Bold"
-                                       Foreground="{StaticResource StatusRedBrush}"
-                                       Text="{Binding TotalWastedBytes}"/>
-                            <TextBlock Classes="muted" Text="절약 가능"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 총 스캔 횟수 -->
-                    <Border Classes="stat-card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="muted" Text="총 스캔 횟수"/>
-                            <TextBlock FontSize="32" FontWeight="Bold"
-                                       Foreground="{StaticResource StatusBlueBrush}"
-                                       Text="{Binding TotalScansRun}"/>
-                            <TextBlock Classes="muted" Text="회"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 마지막 스캔 -->
-                    <Border Classes="stat-card">
-                        <StackPanel Spacing="8">
-                            <TextBlock Classes="muted" Text="마지막 스캔"/>
-                            <TextBlock FontSize="14" FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                       Text="{Binding LastScanTime}"
-                                       TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-
-                </Grid>
-            </StackPanel>
+            </Border>
 
         </StackPanel>
+      </Grid>
     </ScrollViewer>
 </UserControl>

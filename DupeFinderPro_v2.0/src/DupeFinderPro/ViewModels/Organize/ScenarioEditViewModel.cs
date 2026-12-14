@@ -1,3 +1,4 @@
+using DupeFinderPro.Application;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,7 +14,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
     private readonly IWatcherService     _watcher;
     private readonly ISchedulerService   _scheduler;
 
-    private Guid _editingId = Guid.Empty;
+    private Scenario? _previous;
 
     public event Action? SaveCompleted;
     public event Action? Cancelled;
@@ -30,6 +31,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
 
     // ── Schedule ─────────────────────────────────────────────────────────
     [ObservableProperty] private bool _isScheduled;
+    [ObservableProperty] private bool _allowAutoRun;
     [ObservableProperty] private string _scheduleTime = "09:00";
 
     public ObservableCollection<string>              ScheduleDays { get; } = [];
@@ -80,32 +82,25 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
     {
         if (!Validate()) return;
 
-        var id = _editingId == Guid.Empty ? Guid.NewGuid() : _editingId;
+        var id = _previous?.Id ?? Guid.NewGuid();
         var scenario = new Scenario(
             id, Name.Trim(), IsActive, SourceFolder.Trim(), TargetFolder.Trim(),
             IncludeSubfolders, ExcludeSystemFiles, CleanupEmptyFolders, ConflictMode,
             Rules.Select(r => r.ToModel()).ToList(),
-            IsScheduled, ScheduleTime, [.. ScheduleDays]);
+            IsScheduled, ScheduleTime, [.. ScheduleDays], AllowAutoRun);
 
-        var all = _repo.GetAll().ToList();
-        var idx = all.FindIndex(s => s.Id == id);
-        if (idx >= 0) all[idx] = scenario;
-        else          all.Add(scenario);
-        _repo.Save(all);
-
-        // Sync watcher with updated scenario state
-        if (_watcher.IsWatching(scenario.Id))
+        var (saved, problem) = ScenarioChanges.Save(_previous, scenario, _repo, _watcher, _scheduler);
+        if (saved is not null)
         {
-            _watcher.Stop(scenario.Id);
-            if (scenario.IsActive) _watcher.Start(scenario);
+            _previous = saved;
+            ScheduleTime = saved.ScheduleTime;
         }
-
-        // Sync scheduler
-        if (scenario.IsScheduled)
-            _scheduler.RegisterTask(scenario);
-        else
-            _scheduler.DeleteTask(scenario.Name);
-
+        if (problem is not null)
+        {
+            HasValidationError = true;
+            ValidationError = problem;
+            return;
+        }
         SaveCompleted?.Invoke();
     }
 
@@ -115,12 +110,12 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
     // ── Private helpers ──────────────────────────────────────────────────
     private void Initialize(Scenario? scenario)
     {
+        _previous = scenario;
         Rules.Clear();
         ScheduleDays.Clear();
 
         if (scenario is null)
         {
-            _editingId         = Guid.Empty;
             Name               = string.Empty;
             IsActive           = true;
             SourceFolder       = string.Empty;
@@ -130,11 +125,11 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             CleanupEmptyFolders = false;
             ConflictMode       = ConflictMode.Rename;
             IsScheduled        = false;
+            AllowAutoRun       = false;
             ScheduleTime       = "09:00";
         }
         else
         {
-            _editingId          = scenario.Id;
             Name                = scenario.Name;
             IsActive            = scenario.IsActive;
             SourceFolder        = scenario.SourceFolder;
@@ -144,6 +139,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             CleanupEmptyFolders = scenario.CleanupEmptyFolders;
             ConflictMode        = scenario.ConflictMode;
             IsScheduled         = scenario.IsScheduled;
+            AllowAutoRun        = scenario.AllowAutoRun;
             ScheduleTime        = scenario.ScheduleTime;
             foreach (var day  in scenario.ScheduleDays) ScheduleDays.Add(day);
             foreach (var rule in scenario.Rules)        Rules.Add(new ClassifyRuleViewModel(rule));
@@ -192,7 +188,7 @@ public sealed partial class ScenarioEditViewModel : ViewModelBase
             HasValidationError = true;
             return false;
         }
-        if (string.Equals(SourceFolder.Trim(), TargetFolder.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (Scenario.SplitSources(SourceFolder).Any(src => string.Equals(src, TargetFolder.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
             ValidationError    = "원본 폴더와 대상 폴더가 같을 수 없습니다.";
             HasValidationError = true;

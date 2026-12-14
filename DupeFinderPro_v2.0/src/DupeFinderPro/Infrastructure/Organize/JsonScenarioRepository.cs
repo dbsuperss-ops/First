@@ -5,11 +5,9 @@ using DupeFinderPro.Domain.Models.Organize;
 
 namespace DupeFinderPro.Infrastructure.Organize;
 
-public sealed class JsonScenarioRepository : IScenarioRepository
+public sealed class JsonScenarioRepository(string? dataFolder = null) : IScenarioRepository
 {
-    private static readonly string DataFolder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro");
-    private static readonly string FilePath = Path.Combine(DataFolder, "scenarios.json");
+    private readonly string FilePath = OrganizeJson.DataFile(dataFolder, "scenarios.json");
     private static readonly JsonSerializerOptions JsonOpt = new()
     {
         WriteIndented = true,
@@ -19,24 +17,67 @@ public sealed class JsonScenarioRepository : IScenarioRepository
 
     public IReadOnlyList<Scenario> GetAll()
     {
-        try
+        try { return ReadScenarios(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NullReferenceException)
         {
-            if (!File.Exists(FilePath)) return GetDefault();
-            var json = File.ReadAllText(FilePath);
-            return JsonSerializer.Deserialize<List<ScenarioDto>>(json, JsonOpt)
-                       ?.Select(ToModel).ToList()
-                   ?? GetDefault();
+            return [];
         }
-        catch { return GetDefault(); }
     }
 
+    private IReadOnlyList<Scenario> ReadScenarios()
+    {
+        if (!File.Exists(FilePath)) return GetDefault();
+        var stored = JsonSerializer.Deserialize<List<ScenarioDto>>(File.ReadAllText(FilePath), JsonOpt)
+            ?? throw new JsonException("시나리오 목록을 읽을 수 없습니다.");
+        return stored.Select(ToModel).ToList();
+    }
+
+    private FileStream? TryLock(string suffix)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            return new FileStream(FilePath + suffix, FileMode.OpenOrCreate, FileAccess.ReadWrite,
+                FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public IDisposable? TryBeginEdit(Guid id) => TryLock($".{id:N}.lock");
+
+    public bool TryChange(Scenario? expected, Scenario? replacement)
+    {
+        if (expected is null && replacement is null ||
+            expected is not null && replacement is not null && expected.Id != replacement.Id) return false;
+        using var lease = TryLock(".lock");
+        if (lease is null) return false;
+        try
+        {
+            // 스케줄러 호출 중에도 다른 프로세스가 저장할 수 있으므로 매번 최신 목록에 한 건만 반영한다.
+            var all = ReadScenarios().ToList();
+            var id = (expected ?? replacement!).Id;
+            var current = all.SingleOrDefault(s => s.Id == id);
+            if (JsonSerializer.Serialize(current) != JsonSerializer.Serialize(expected)) return false;
+            if (current is null) all.Add(replacement!);
+            else if (replacement is null) all.Remove(current);
+            else all[all.IndexOf(current)] = replacement;
+            OrganizeJson.Write(FilePath, all.Select(ToDto).ToList(), JsonOpt);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or
+                                   InvalidOperationException or NullReferenceException) { return false; }
+    }
+
+    // 검사에서 초기 데이터 파일을 만들 때 사용한다. 화면의 편집은 TryChange로 한 건만 변경한다.
     public bool Save(IReadOnlyList<Scenario> scenarios)
     {
         try
         {
-            Directory.CreateDirectory(DataFolder);
-            var dtos = scenarios.Select(ToDto).ToList();
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(dtos, JsonOpt));
+            using var lease = TryLock(".lock");
+            if (lease is null) return false;
+            // 읽을 수 없는 기존 설정이 초기값으로 덮이지 않도록 한다.
+            if (File.Exists(FilePath)) _ = ReadScenarios();
+            OrganizeJson.Write(FilePath, scenarios.Select(ToDto).ToList(), JsonOpt);
             return true;
         }
         catch { return false; }
@@ -47,7 +88,7 @@ public sealed class JsonScenarioRepository : IScenarioRepository
     private static IReadOnlyList<Scenario> GetDefault() =>
     [
         new Scenario(
-            Id: Guid.NewGuid(),
+            Id: Guid.Parse("43d5d271-cb63-49d3-bd44-20eb1715a9a4"),
             Name: "기본 분류",
             IsActive: true,
             SourceFolder: Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
@@ -86,6 +127,7 @@ public sealed class JsonScenarioRepository : IScenarioRepository
         public bool IsScheduled { get; set; }
         public string ScheduleTime { get; set; } = "09:00";
         public List<string> ScheduleDays { get; set; } = [];
+        public bool AllowAutoRun { get; set; }
     }
 
     private sealed class ClassifyRuleDto
@@ -114,7 +156,7 @@ public sealed class JsonScenarioRepository : IScenarioRepository
             r.RuleName,
             r.Conditions.Select(c => new FileCondition(c.Type, c.Operator, c.Value, c.Unit)).ToList(),
             r.Logic, r.TargetPath, r.Destination, r.DestinationMode)).ToList(),
-        d.IsScheduled, d.ScheduleTime, d.ScheduleDays);
+        d.IsScheduled, d.ScheduleTime, d.ScheduleDays, d.AllowAutoRun);
 
     private static ScenarioDto ToDto(Scenario s) => new()
     {
@@ -130,6 +172,7 @@ public sealed class JsonScenarioRepository : IScenarioRepository
                 { Type = c.Type, Operator = c.Operator, Value = c.Value, Unit = c.Unit }).ToList()
         }).ToList(),
         IsScheduled = s.IsScheduled, ScheduleTime = s.ScheduleTime,
-        ScheduleDays = s.ScheduleDays.ToList()
+        ScheduleDays = s.ScheduleDays.ToList(),
+        AllowAutoRun = s.AllowAutoRun
     };
 }

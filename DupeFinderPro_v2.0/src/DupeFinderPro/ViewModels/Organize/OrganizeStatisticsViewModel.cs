@@ -25,9 +25,14 @@ public sealed partial class OrganizeStatisticsViewModel : ViewModelBase
 
     public void Refresh() => LoadStats();
 
+    /// <summary>View가 설정한다. 통계를 초기화하기 전에 동의를 묻는다. 없으면 지우지 않는다.</summary>
+    public Func<Task<bool>>? ConfirmClearAsync { get; set; }
+
     [RelayCommand]
-    private void ClearHistory()
+    private async Task ClearHistoryAsync()
     {
+        if (ConfirmClearAsync is null || !await ConfirmClearAsync())
+            return;
         _repo.Clear();
         LoadStats();
     }

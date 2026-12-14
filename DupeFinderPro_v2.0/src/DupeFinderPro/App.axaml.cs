@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
+using Avalonia.Platform;
 using DupeFinderPro.Application;
 using DupeFinderPro.Domain.Interfaces;
 using DupeFinderPro.Infrastructure.Detection;
@@ -21,7 +23,12 @@ public sealed partial class App : AvaloniaApp
 {
     private IServiceProvider? _services;
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        // 글꼴은 Styles/Tokens.axaml 의 BodyFont·DisplayFont·MonoFont 가 정한다(Pretendard, 숫자·경로는 JetBrains Mono).
+        // 내장 글꼴 파일이 없으면 Windows 기본 맑은 고딕으로 이어진다.
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
@@ -40,7 +47,7 @@ public sealed partial class App : AvaloniaApp
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static IServiceProvider BuildServices()
+    internal static ServiceProvider BuildServices()
     {
         var sc = new ServiceCollection();
 
@@ -49,8 +56,15 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<IFileScanner,          FileScanner>();
         sc.AddSingleton<IDuplicateDetector,    DuplicateDetector>();
         sc.AddSingleton<IFileOperationService, FileOperationService>();
-        sc.AddSingleton<IAutoSelectStrategy,   PriorityAutoSelectStrategy>();
-        sc.AddSingleton<IScanJobRepository,    InMemoryScanJobRepository>();
+        sc.AddSingleton<IFileVerifier,         FileVerifier>();
+        sc.AddSingleton(_ => new OperationGate(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DupeFinderPro", "file-operations.lock")));
+        sc.AddSingleton<ICleanupLog>(_ => new JsonlCleanupLog());
+        sc.AddSingleton<IStagingStore>(sp => new StagingStore(sp.GetRequiredService<IFileOperationService>()));
+        sc.AddSingleton<IAutoSelectStrategy,   KeeperRanker>();
+        sc.AddSingleton<IScanJobRepository,    JsonScanJobRepository>();
+        sc.AddSingleton<DupeFinderPro.Infrastructure.Tidy.JevTidyJudge>();
+        sc.AddSingleton<ITidyJudge>(sp => sp.GetRequiredService<DupeFinderPro.Infrastructure.Tidy.JevTidyJudge>());
 
         // ── Infrastructure: organize ─────────────────────────────────────
         sc.AddSingleton<IScenarioRepository,       JsonScenarioRepository>();
@@ -65,6 +79,7 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<CleanupOrchestrator>();
         sc.AddSingleton<ScanJobService>();
         sc.AddSingleton<OrganizeOrchestrator>();
+        sc.AddSingleton<ScheduledScenarioRunner>();
         sc.AddSingleton<HomeStatsService>();
 
         // ── ViewModels: organize (core) ──────────────────────────────────
@@ -74,11 +89,16 @@ public sealed partial class App : AvaloniaApp
         sc.AddSingleton<OrganizeRunViewModel>();
         sc.AddSingleton<OrganizeLogViewModel>();
         sc.AddSingleton<OrganizeStatisticsViewModel>();
+        sc.AddSingleton(sp => new DupeFinderPro.ViewModels.Tidy.TidyViewModel(
+            sp.GetRequiredService<ITidyJudge>(), sp.GetRequiredService<IStagingStore>(), sp.GetRequiredService<OperationGate>(),
+            escalate: new DupeFinderPro.Infrastructure.Tidy.AgyTidyJudge(),
+            fileOp: sp.GetRequiredService<IFileOperationService>(),
+            detector: sp.GetRequiredService<IDuplicateDetector>(),
+            history: sp.GetRequiredService<IScanJobRepository>()));
 
-        // ── ViewModels: duplicate detection (secondary) ──────────────────
-        sc.AddSingleton<ResultsViewModel>();
-        sc.AddSingleton<DuplicateScanViewModel>();
+        // ── ViewModels: 스캔 기록·보관함 ──────────────────────────────────
         sc.AddSingleton<ScanHistoryViewModel>();
+        sc.AddSingleton<StagingViewModel>();
 
         sc.AddSingleton<MainWindowViewModel>();
 

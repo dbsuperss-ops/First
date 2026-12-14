@@ -1,91 +1,132 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DupeFinderPro.ViewModels.Organize"
+             xmlns:controls="using:DupeFinderPro.Controls"
              x:Class="DupeFinderPro.Views.Organize.OrganizeStatisticsView"
              x:DataType="vm:OrganizeStatisticsViewModel">
 
-    <ScrollViewer Padding="32 28">
-        <StackPanel Spacing="24">
+    <UserControl.Resources>
+        <!-- 숫자 띠 칸 사이 세로 가는 선: accent-ink 22% (시안 .figures > div) -->
+        <SolidColorBrush x:Key="FigureRuleBrush" Color="{StaticResource AccentInkColor}" Opacity="0.22"/>
+    </UserControl.Resources>
 
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="4">
+    <UserControl.Styles>
+        <Style Selector="Border.fig">
+            <Setter Property="BorderBrush"     Value="{DynamicResource FigureRuleBrush}"/>
+            <Setter Property="BorderThickness" Value="1 0 0 0"/>
+            <Setter Property="Padding"         Value="24 0"/>
+        </Style>
+        <Style Selector="Border.fig.first">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding"         Value="0 0 24 0"/>
+        </Style>
+        <Style Selector="Border.fig TextBlock.figure">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Border.fig TextBlock.figure-label">
+            <Setter Property="Margin" Value="0 4 0 0"/>
+        </Style>
+        <Style Selector="TextBlock.status">
+            <Setter Property="FontSize"     Value="{StaticResource TextSm}"/>
+            <Setter Property="Foreground"   Value="{DynamicResource Ink2Brush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="StackPanel.empty TextBlock">
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.th.right, TextBlock.td.right">
+            <Setter Property="TextAlignment" Value="Right"/>
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="page" Spacing="24">
+
+            <!-- ── 머리 + 도구 모음 ── -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel VerticalAlignment="Bottom">
                     <TextBlock Classes="page-title" Text="정리 통계"/>
-                    <TextBlock Classes="muted" Text="파일 분류 실행 기록 및 통계입니다."/>
+                    <TextBlock Classes="sub" Text="시나리오별 실행 횟수와 옮긴 양입니다." TextWrapping="Wrap"/>
                 </StackPanel>
-                <Button Grid.Column="1" Classes="danger" Content="기록 초기화"
-                        VerticalAlignment="Center"
-                        Command="{Binding ClearHistoryCommand}"/>
+                <Button Grid.Column="1" Classes="danger" VerticalAlignment="Bottom"
+                        Command="{Binding ClearHistoryCommand}"
+                        IsEnabled="{Binding !!Records.Count}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:Icon Data="{StaticResource IconTrash}"/>
+                        <TextBlock Text="기록 초기화…"/>
+                    </StackPanel>
+                </Button>
             </Grid>
 
-            <!-- Summary cards -->
-            <Grid ColumnDefinitions="*,*,*,*" Height="100">
-                <Border Grid.Column="0" Classes="stat-card" Margin="0 0 8 0">
-                    <StackPanel Spacing="6">
-                        <TextBlock Classes="muted" Text="총 실행 횟수"/>
-                        <TextBlock Text="{Binding TotalExecutions}"
-                                   FontSize="32" FontWeight="Bold"
-                                   Foreground="{StaticResource AccentTealBrush}"/>
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="1" Classes="stat-card" Margin="4 0">
-                    <StackPanel Spacing="6">
-                        <TextBlock Classes="muted" Text="총 이동 파일"/>
-                        <TextBlock Text="{Binding TotalFilesMoved}"
-                                   FontSize="32" FontWeight="Bold"
-                                   Foreground="{StaticResource StatusGreenBrush}"/>
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="2" Classes="stat-card" Margin="4 0">
-                    <StackPanel Spacing="6">
-                        <TextBlock Classes="muted" Text="총 이동 용량"/>
-                        <TextBlock Text="{Binding TotalBytesMovedText}"
-                                   FontSize="24" FontWeight="Bold"
-                                   Foreground="{StaticResource StatusOrangeBrush}"/>
-                    </StackPanel>
-                </Border>
-                <Border Grid.Column="3" Classes="stat-card" Margin="8 0 0 0">
-                    <StackPanel Spacing="6">
-                        <TextBlock Classes="muted" Text="마지막 실행"/>
-                        <TextBlock Text="{Binding LastExecutedAt}"
-                                   FontSize="16" FontWeight="Bold"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Border>
-            </Grid>
+            <!-- ── 숫자 띠 (pear). 좁으면 2×2 로 바꾼다 (코드 뒤) ── -->
+            <Border Classes="figures" IsVisible="{Binding !!Records.Count}">
+                <Grid x:Name="FiguresGrid" ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto">
+                    <Border x:Name="Fig0" Classes="fig first">
+                        <StackPanel>
+                            <TextBlock Classes="figure">
+                                <Run Text="{Binding TotalExecutions}"/><Run Text=" 회" FontSize="{StaticResource TextBody}" FontWeight="Medium"/>
+                            </TextBlock>
+                            <TextBlock Classes="figure-label" Text="총 실행 횟수"/>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="Fig1" Grid.Column="1" Classes="fig">
+                        <StackPanel>
+                            <TextBlock Classes="figure" Text="{Binding TotalFilesMoved, StringFormat={}{0:N0}}"/>
+                            <TextBlock Classes="figure-label" Text="총 이동 파일"/>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="Fig2" Grid.Column="2" Classes="fig">
+                        <StackPanel>
+                            <TextBlock Classes="figure" Text="{Binding TotalBytesMovedText}"/>
+                            <TextBlock Classes="figure-label" Text="총 이동 용량"/>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="Fig3" Grid.Column="3" Classes="fig">
+                        <StackPanel>
+                            <TextBlock Classes="figure" Text="{Binding LastExecutedAt}"/>
+                            <TextBlock Classes="figure-label" Text="마지막 실행"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
 
-            <!-- History table -->
-            <Border Classes="card">
-                <StackPanel Spacing="0">
-                    <Grid ColumnDefinitions="*,160,80,100" Margin="16 8">
-                        <TextBlock Grid.Column="0" Classes="label" Text="시나리오"/>
-                        <TextBlock Grid.Column="1" Classes="label" Text="실행 시각"/>
-                        <TextBlock Grid.Column="2" Classes="label" Text="파일 수"/>
-                        <TextBlock Grid.Column="3" Classes="label" Text="용량"/>
+            <!-- ── 표: 시나리오 · 실행 시각 · 파일 수 · 용량 (숫자는 오른쪽 정렬) ── -->
+            <StackPanel IsVisible="{Binding !!Records.Count}">
+                <Border Classes="thead">
+                    <Grid ColumnDefinitions="*,150,90,100" ColumnSpacing="16">
+                        <TextBlock Classes="th" Text="시나리오"/>
+                        <TextBlock Grid.Column="1" Classes="th right" Text="실행 시각"/>
+                        <TextBlock Grid.Column="2" Classes="th right" Text="파일 수"/>
+                        <TextBlock Grid.Column="3" Classes="th right" Text="용량"/>
                     </Grid>
-
-                    <ItemsControl ItemsSource="{Binding Records}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:StatRecordViewModel">
-                                <Grid ColumnDefinitions="*,160,80,100"
-                                      Margin="16 6">
-                                    <TextBlock Grid.Column="0" Classes="label"
-                                               Text="{Binding ScenarioName}"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Grid.Column="1" Classes="muted" FontSize="12"
+                </Border>
+                <ItemsControl ItemsSource="{Binding Records}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StatRecordViewModel">
+                            <Border Classes="trow">
+                                <Grid ColumnDefinitions="*,150,90,100" ColumnSpacing="16">
+                                    <TextBlock Classes="td-name" TextWrapping="Wrap"
+                                               Text="{Binding ScenarioName}"/>
+                                    <TextBlock Grid.Column="1" Classes="td num right"
                                                Text="{Binding ExecutedAt}"/>
-                                    <TextBlock Grid.Column="2" Classes="muted" FontSize="12"
-                                               Text="{Binding FileCount}"/>
-                                    <TextBlock Grid.Column="3" Classes="muted" FontSize="12"
+                                    <TextBlock Grid.Column="2" Classes="td num right"
+                                               Text="{Binding FileCount, StringFormat={}{0:N0}개}"/>
+                                    <TextBlock Grid.Column="3" Classes="td num right"
                                                Text="{Binding TotalBytesText}"/>
                                 </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
 
-                    <TextBlock Classes="muted" Padding="16"
-                               Text="실행 기록이 없습니다."
-                               IsVisible="{Binding !Records.Count}"/>
+            <!-- 빈 상태 -->
+            <Border Classes="well" IsVisible="{Binding !Records.Count}">
+                <StackPanel Classes="empty">
+                    <TextBlock Classes="section-title" Text="실행 기록이 없습니다."/>
+                    <TextBlock Classes="status" Text="시나리오로 파일 정리를 실행하면 횟수와 옮긴 양이 쌓입니다."/>
                 </StackPanel>
             </Border>
 
