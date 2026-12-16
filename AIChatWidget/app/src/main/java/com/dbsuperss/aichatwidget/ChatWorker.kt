@@ -163,16 +163,6 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         private fun quietRequest(agent: Agent) = workDataOf(KEY_AGENT to agent.name, KEY_QUIET to true)
         private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-        /** 알림이 온 직후: 몇 초 기다렸다가(서버 반영 시간) 조용히 새로고침. 연달아 오면 하나로 합친다. */
-        fun refreshSoon(context: Context, agent: Agent) {
-            val req = OneTimeWorkRequestBuilder<ChatWorker>()
-                .setInputData(quietRequest(agent))
-                .setInitialDelay(3, java.util.concurrent.TimeUnit.SECONDS)
-                .setConstraints(online)
-                .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("notify-${agent.name}", ExistingWorkPolicy.REPLACE, req)
-        }
-
         /** 15분마다(안드로이드 최소 주기) 두 에이전트를 조용히 새로고침. 여러 번 불러도 하나만 유지된다. */
         fun schedulePeriodic(context: Context) {
             Agent.values().forEach { agent ->

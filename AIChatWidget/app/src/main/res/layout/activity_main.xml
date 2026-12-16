@@ -261,26 +261,11 @@
             android:text="자동 갱신" />
 
         <TextView
-            android:id="@+id/sync_state"
-            style="@style/Hall.Body"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp" />
-
-        <Button
-            android:id="@+id/notify_access"
-            style="@style/Hall.Button.Secondary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="알림 접근 허용하기" />
-
-        <TextView
             style="@style/Hall.Note"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
             android:lineBreakWordStyle="phrase"
-            android:text="위젯은 15분마다 스스로 새로고침해요. 알림 접근을 허용하면 Claude나 ChatGPT 앱에 알림이 올 때 바로 갱신해요. 알림 내용은 읽지 않고 어느 앱에서 왔는지만 봐요." />
+            android:text="위젯은 15분마다 스스로 새로고침해요. 메시지를 보내거나 ↻를 누르거나 대화창을 열면 바로 갱신돼요." />
 
         <TextView
             style="@style/Hall.Section"
