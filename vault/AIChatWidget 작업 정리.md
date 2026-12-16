@@ -88,6 +88,44 @@ tags: [android, widget, claude-duet, chatgpt-dots, 프로젝트]
 - **알림 접근 권한을 넣으면 설치가 막힌다.** Play 스토어 밖에서 받은 앱이 '알림 접근'을 요청하면 Play 프로텍트가 "기기 보호를 위해 앱 차단됨"으로 설치를 막는다. 우회 버튼도 없다. 그래서 1.5.1에서 뺐다. PC에 연결해 `adb install`로 설치하면 될 수도 있다(미확인).
 - **위젯 안의 진짜 흐림도 사실상 어렵다.** 흐린 배경화면을 이미지로 깔려면 배경화면을 읽어야 하는데, 최신 안드로이드는 이를 민감한 권한으로 막는 것으로 안다. 넣으면 설치 차단 위험이 크다.
 
+## 리서치: 유리(Glass) UI
+
+안드로이드에서 유리 효과를 내는 라이브러리. **모두 Compose 전용**이라, 기존 View 방식으로 만든 이 앱에는 바로 못 쓴다. 그래서 1.6에서는 안드로이드 12의 내장 창 흐림 기능(`windowBlurBehindEnabled`)으로 구현했다.
+
+| 이름 | 특징 | 비고 |
+|---|---|---|
+| [Haze](https://chrisbanes.github.io/haze/) (Chris Banes) | 가장 널리 쓰이는 흐림 라이브러리. 2.0에 리퀴드 글래스 모듈 | 2.0은 아직 알파 |
+| [Cloudy](https://github.com/skydoves/cloudy) (skydoves) | 흐림 + 리퀴드 글래스, 오래된 폰은 CPU로 대체 처리 | 안드로이드 12 미만도 지원 |
+| [KMP Liquid Glass](https://github.com/Kashif-E/KMPLiquidGlass) | iOS 26 스타일 굴절·반사 하이라이트 | Kyant의 AndroidLiquidGlass 기반 |
+| [liquid-glass](https://klibs.io/project/NadeemIqbal/liquid-glass) | 기기 성능에 따라 품질 3단계 자동 조절 | 저사양 폰 메모리 부족 대응 |
+| [glassmorphism-compose](https://klibs.io/project/neilyich/glassmorphism-compose) | 가볍게 `BlurEffect`만 사용 | 단순함 |
+
+- 아이폰식 굴절까지 원하면 대화창을 Compose로 다시 만들어야 한다. 작업이 크다.
+- 공식 권장값: 창 흐림 반경 80px 정도가 보기 좋고, 150px을 넘기면 성능이 떨어진다([Window blurs](https://source.android.com/docs/core/display/window-blurs)).
+- impeccable 기준: **유리는 장식이 아니라 깊이·집중을 보여줄 때만** 쓴다.
+
+## 리서치: 안드로이드 위젯 (GitHub)
+
+### 비슷한 오픈소스
+- [DeepSeekWidget](https://github.com/rajit2004/DeepSeekWidget): AI 대화 위젯. Kotlin, minSdk 26으로 우리와 같은 구성이다. 채팅·음성·카메라 버튼만 있고 **위젯 안에서 타이핑은 못 한다**. 위젯 입력 불가라는 한계를 다시 확인했다. ([소개 글](https://dev.to/ranesh_rajit/i-built-a-1-mb-android-widget-for-deepseek-ai-heres-how-it-works-and-why-you-might-want-it-4mbe))
+- [glance-appwidget 주제 목록](https://www.github.com/topics/glance-appwidget): 할 일, 달력, 명언 위젯 등 단순한 예제 위주였다. 대화형 위젯을 제대로 만든 사례는 없었다.
+- 공식 예제: Glance AppWidgets 샘플, [android/socialite](https://github.com/android/socialite) 코드랩([Glance 샘플 목록](https://Developer.android.com/develop/ui/compose/glance/additional-resources)).
+
+### 이 앱에 쓸 만한 것
+| 아이디어 | 효과 | 권한 | 난이도 |
+|---|---|---|---|
+| **배경화면 색 따라가기** (Material You) | Android 12+에서 위젯·대화창 색이 배경화면 색에 맞춰진다. `?attr/colorPrimaryContainer` 같은 시스템 색을 쓰고, 12 미만은 기본 테마로 대체 ([문서](https://developer.android.com/develop/ui/views/appwidgets/enhance)) | 불필요 | 쉬움 |
+| **위젯 미리보기** | 위젯 고르는 화면에 실제 모습이 보인다. Android 15+는 생성 미리보기 가능. 다만 미리보기 갱신은 시간당 약 2회로 제한 ([문서](https://developer.android.com/develop/ui/views/appwidgets/previews), [생성 미리보기](https://developer.android.com/develop/ui/compose/glance/generated-previews)) | 불필요 | 쉬움 |
+| **새 목록 방식** (`RemoteCollectionItems`) | 위젯 목록이 늦게 뜨거나 깜빡이는 걸 줄인다. 예전 방식은 점차 지원 중단 예정. Android 12+만 지원 | 불필요 | 보통 |
+| 실행 중 색 바꾸기 (`setColorStateList`) | Android 12+에서 위젯 색을 코드로 즉시 바꾼다 | 불필요 | 보통 |
+
+### 추천하지 않는 것
+- **위젯 안의 진짜 흐림:** 배경화면을 잘라 흐린 뒤 이미지로 까는 방법이 있다(예: [EtsyBlur](https://github.com/goroshevsky/EtsyBlur), [androidBlur](https://github.com/hustwyz/androidBlur)). iOS에는 같은 일을 하는 라이브러리도 있다([translucent](https://github.com/kasimok/translucent), [Widget-Blur](https://github.com/mzeryck/Widget-Blur)). 하지만 다음 이유로 추천하지 않는다.
+  - 최신 안드로이드는 배경화면 읽기를 민감한 권한으로 막는 것으로 안다(미확인). 넣으면 설치 차단 위험이 크다.
+  - 사용자가 배경화면을 잘라 쓰면 위치가 어긋나는 문제도 있다.
+- **Jetpack Glance로 다시 만들기:** 위젯의 기본 한계가 같아서 이득이 적다.
+- **흐림 View 라이브러리**([BlurView](https://github.com/Dimezis/BlurView)): 앱 화면용이라 위젯에는 못 쓴다.
+
 ## 다음에 해볼 것
 
 - [ ] 실제 폰에서 전체 흐름 확인: 로그인 → 보내기 → 답장 → 첨부 → Glass 흐림
