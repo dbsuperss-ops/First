@@ -22,7 +22,23 @@ class ScreensTest {
         ChatMessage("4", false, "3시 30분으로 옮기면 참석자 두 명이 겹쳐요. 정리한 표를 붙였어요.", "", listOf(Attachment("오후_일정표.xlsx", "f1"))),
     )
 
-    private fun themes() = listOf(UiTheme.REFRACT to "Theme.Hall.Refract", UiTheme.MIDNIGHT to "Theme.Hall.Midnight")
+    private fun themes() = listOf(
+        UiTheme.REFRACT to "Theme.Hall.Refract",
+        UiTheme.MIDNIGHT to "Theme.Hall.Midnight",
+        UiTheme.GLASS to "Theme.Hall.Glass",
+    )
+
+    /** 배경화면 대신: 밝은 곳과 어두운 곳이 섞인 그라데이션(유리 대비 확인용, 흐림은 기기에서만). */
+    private fun wallpaper(theme: UiTheme, content: View): View {
+        if (theme != UiTheme.GLASS) return content
+        val wall = FrameLayout(paparazzi.context)
+        wall.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF2E5E73.toInt(), 0xFFE9DCCB.toInt(), 0xFFD39C7A.toInt()),
+        )
+        wall.addView(content)
+        return wall
+    }
 
     @Test
     fun widget() {
@@ -39,7 +55,10 @@ class ScreensTest {
             sample.forEach { m -> column.addView(ChatWidgetProvider.item(ctx, theme, m).apply(ctx, column)) }
             parent.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM))
             val wall = FrameLayout(ctx)
-            wall.setBackgroundColor(0xFF8A9BA8.toInt())
+            if (theme == UiTheme.GLASS) wall.background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF2E5E73.toInt(), 0xFFE9DCCB.toInt(), 0xFFD39C7A.toInt()),
+            ) else wall.setBackgroundColor(0xFF8A9BA8.toInt())
             wall.setPadding((16 * d).toInt(), (40 * d).toInt(), (16 * d).toInt(), (40 * d).toInt())
             wall.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (360 * d).toInt()))
             paparazzi.snapshot(wall, "widget-${theme.name.lowercase()}")
@@ -56,7 +75,7 @@ class ScreensTest {
             ind.layoutParams = ind.layoutParams.apply { width = (150 * paparazzi.context.resources.displayMetrics.density).toInt() }
             val list = root.findViewById<LinearLayout>(R.id.messages)
             sample.forEach { m -> list.addView(ChatBubbles.create(paparazzi.context, m) {}) }
-            paparazzi.snapshot(root, "popup-${theme.name.lowercase()}")
+            paparazzi.snapshot(wallpaper(theme, root), "popup-${theme.name.lowercase()}")
         }
     }
 
@@ -65,13 +84,20 @@ class ScreensTest {
         for ((theme, style) in themes()) {
             paparazzi.unsafeUpdateConfig(theme = style)
             val root = paparazzi.inflate<View>(R.layout.activity_main)
-            root.findViewById<View>(if (theme == UiTheme.REFRACT) R.id.theme_refract else R.id.theme_midnight).isSelected = true
-            root.findViewById<View>(if (theme == UiTheme.REFRACT) R.id.check_midnight else R.id.check_refract).visibility = View.INVISIBLE
+            val tiles = mapOf(
+                UiTheme.REFRACT to (R.id.theme_refract to R.id.check_refract),
+                UiTheme.MIDNIGHT to (R.id.theme_midnight to R.id.check_midnight),
+                UiTheme.GLASS to (R.id.theme_glass to R.id.check_glass),
+            )
+            tiles.forEach { (t, ids) ->
+                root.findViewById<View>(ids.first).isSelected = t == theme
+                root.findViewById<View>(ids.second).visibility = if (t == theme) View.VISIBLE else View.INVISIBLE
+            }
             root.findViewById<View>(R.id.logout_duet).visibility = View.GONE
             root.findViewById<View>(R.id.login_dots).visibility = View.GONE
             root.findViewById<android.widget.TextView>(R.id.state_duet).text = "로그인이 필요해요"
             root.findViewById<android.widget.TextView>(R.id.state_dots).text = "로그인됨"
-            paparazzi.snapshot(root, "settings-${theme.name.lowercase()}")
+            paparazzi.snapshot(wallpaper(theme, root), "settings-${theme.name.lowercase()}")
         }
     }
 }

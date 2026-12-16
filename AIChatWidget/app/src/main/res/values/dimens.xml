@@ -3,4 +3,6 @@
     <dimen name="refract_inner">14dp</dimen>
     <dimen name="pill">999dp</dimen>
     <dimen name="square">0dp</dimen>
+    <dimen name="glass_card">26dp</dimen>
+    <dimen name="glass_inner">16dp</dimen>
 </resources>

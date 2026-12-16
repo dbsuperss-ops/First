@@ -75,6 +75,48 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
+    <!-- ===== Glass =====
+         배경화면이 비치고(windowShowWallpaper), Android 12+에서는 뒤를 흐린다.
+         흐림이 꺼진 기기(절전 모드 등)에서도 유리 농도만으로 글자가 읽힌다. -->
+    <style name="Theme.Hall.Glass" parent="android:Theme.Material.NoActionBar">
+        <item name="hBg">@color/glass_bg</item>
+        <item name="hSurface">@color/glass_surface</item>
+        <item name="hSurface2">@color/glass_surface2</item>
+        <item name="hLine">@color/glass_line</item>
+        <item name="hText">@color/glass_text</item>
+        <item name="hMuted">@color/glass_muted</item>
+        <item name="hAccent">@color/glass_accent</item>
+        <item name="hAccentPressed">@color/glass_accent_pressed</item>
+        <item name="hOnAccent">@color/glass_on_accent</item>
+        <item name="hMeBubble">@color/glass_me_bubble</item>
+        <item name="hScrim">@color/glass_scrim</item>
+        <item name="hFocus">@color/glass_focus</item>
+        <item name="rCard">@dimen/glass_card</item>
+        <item name="rInner">@dimen/glass_inner</item>
+        <item name="rPill">@dimen/pill</item>
+        <item name="android:colorAccent">@color/glass_accent</item>
+        <item name="android:colorPrimary">@color/glass_accent</item>
+        <item name="android:colorControlActivated">@color/glass_accent</item>
+        <item name="android:textColorPrimary">@color/glass_text</item>
+        <item name="android:textColorSecondary">@color/glass_muted</item>
+        <item name="android:textColorHint">@color/glass_muted</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBlurBehindEnabled" tools:targetApi="31">true</item>
+        <item name="android:windowBlurBehindRadius" tools:targetApi="31">48dp</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement" tools:targetApi="35">true</item>
+    </style>
+
+    <!-- 팝업: 배경화면 대신 홈 화면 자체를 흐린다 -->
+    <style name="Theme.Hall.Popup.Glass" parent="Theme.Hall.Glass">
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowBlurBehindRadius" tools:targetApi="31">28dp</item>
+    </style>
+
     <!-- ===== 공통 부품 ===== -->
     <style name="Hall" />
     <style name="Hall.Title">

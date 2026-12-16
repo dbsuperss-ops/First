@@ -157,7 +157,7 @@ class ChatActivity : Activity() {
                     tracker?.recycle()
                     tracker = null
                     if (card.translationY > card.height * 0.28f || vy > 1800f) dismiss(vy)
-                    else Motion.spring(card, DynamicAnimation.TRANSLATION_Y, 0f, SpringForce.STIFFNESS_MEDIUM, 0.55f, vy)
+                    else Motion.spring(card, DynamicAnimation.TRANSLATION_Y, 0f, SpringForce.STIFFNESS_MEDIUM, 0.7f, vy)
                 }
             }
             true
@@ -277,7 +277,7 @@ class ChatActivity : Activity() {
             indicator.layoutParams = lp
         }
         val x = tab.left.toFloat()
-        if (animate) Motion.spring(indicator, DynamicAnimation.TRANSLATION_X, x, 600f, 0.62f)
+        if (animate) Motion.spring(indicator, DynamicAnimation.TRANSLATION_X, x, 600f, 0.75f)
         else indicator.translationX = x
     }
 

@@ -26,4 +26,20 @@
     <color name="midnight_me_bubble">#FF0F1C37</color>
     <color name="midnight_scrim">#99000000</color>
     <color name="midnight_focus">#FF6BDAFF</color>
+
+    <!-- Glass: 흐린 배경화면 위의 연기빛 유리, 민트 신호 하나.
+         밝은 배경화면 위에서도 글자 대비 4.5:1 이상이 나오도록 유리 농도를 78%로 둔다 -->
+    <color name="glass_bg">#C70A0F1A</color>
+    <color name="glass_surface">#1AFFFFFF</color>
+    <color name="glass_surface2">#2BFFFFFF</color>
+    <color name="glass_line">#33FFFFFF</color>
+    <color name="glass_sheen">#1FFFFFFF</color>
+    <color name="glass_text">#FFF4F7FB</color>
+    <color name="glass_muted">#FFBAC4D2</color>
+    <color name="glass_accent">#FF8FE6D1</color>
+    <color name="glass_accent_pressed">#FFB3F0E2</color>
+    <color name="glass_on_accent">#FF04211A</color>
+    <color name="glass_me_bubble">#3D8FE6D1</color>
+    <color name="glass_scrim">#40000000</color>
+    <color name="glass_focus">#FFB3F0E2</color>
 </resources>

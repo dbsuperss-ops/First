@@ -27,7 +27,13 @@ class MainActivity : Activity() {
         logout.forEach { (agent, id) -> findViewById<Button>(id).setOnClickListener { logout(agent) } }
 
         // 테마 고르기: 바로 위젯과 화면에 반영
-        for ((theme, id) in listOf(UiTheme.REFRACT to R.id.theme_refract, UiTheme.MIDNIGHT to R.id.theme_midnight)) {
+        val tiles = listOf(
+            Triple(UiTheme.REFRACT, R.id.theme_refract, R.id.check_refract),
+            Triple(UiTheme.MIDNIGHT, R.id.theme_midnight, R.id.check_midnight),
+            Triple(UiTheme.GLASS, R.id.theme_glass, R.id.check_glass),
+        )
+        for ((theme, id, check) in tiles) {
+            findViewById<View>(check).visibility = if (store.theme == theme) View.VISIBLE else View.INVISIBLE
             val tile = findViewById<View>(id)
             tile.isSelected = store.theme == theme
             tile.contentDescription = "${theme.label} 테마"
@@ -39,8 +45,6 @@ class MainActivity : Activity() {
             }
             Motion.pressable(tile, depth = 0.96f)
         }
-        findViewById<View>(R.id.check_refract).visibility = if (store.theme == UiTheme.REFRACT) View.VISIBLE else View.INVISIBLE
-        findViewById<View>(R.id.check_midnight).visibility = if (store.theme == UiTheme.MIDNIGHT) View.VISIBLE else View.INVISIBLE
 
         val channelInput = findViewById<EditText>(R.id.duet_channel)
         channelInput.setText(store.duetManualChannel?.let { "https://claude.ai/duet/$it" } ?: "")

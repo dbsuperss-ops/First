@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><gradient android:angle="315" android:startColor="#FF2E5E73" android:centerColor="#FF7A6A8C" android:endColor="#FFD39C7A" /><corners android:radius="16dp" /></shape></item>
+    <item android:left="6dp" android:top="6dp" android:right="6dp" android:bottom="6dp"><shape android:shape="rectangle"><solid android:color="@color/glass_bg" /><stroke android:width="1dp" android:color="@color/glass_line" /><corners android:radius="12dp" /></shape></item>
+    <item android:left="14dp" android:top="14dp" android:width="40dp" android:height="12dp"><shape android:shape="rectangle"><solid android:color="@color/glass_accent" /><corners android:radius="6dp" /></shape></item>
+    <item android:left="58dp" android:top="14dp" android:width="36dp" android:height="12dp"><shape android:shape="rectangle"><solid android:color="@color/glass_surface2" /><corners android:radius="6dp" /></shape></item>
+    <item android:left="14dp" android:top="34dp" android:right="34dp" android:height="7dp"><shape android:shape="rectangle"><solid android:color="@color/glass_surface2" /><corners android:radius="4dp" /></shape></item>
+    <item android:left="14dp" android:top="47dp" android:right="54dp" android:height="7dp"><shape android:shape="rectangle"><solid android:color="@color/glass_surface2" /><corners android:radius="4dp" /></shape></item>
+</layer-list>

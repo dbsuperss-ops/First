@@ -13,6 +13,10 @@ import androidx.dynamicanimation.animation.SpringForce
  * transform(크기, 위치)과 투명도만 움직이고, 시스템에서 애니메이션을 끄면(동작 줄이기) 바로 최종 상태로 간다.
  */
 object Motion {
+    // 반동은 한 번 살짝만: 출렁임이 길면 반응이 느린 것처럼 느껴진다
+    private const val SETTLE = 0.5f
+    private const val ARRIVE = 0.72f
+
     /** 시스템 '애니메이션 제거'·배율 0이면 false */
     fun enabled(): Boolean = ValueAnimator.areAnimatorsEnabled()
 
@@ -64,7 +68,7 @@ object Motion {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> scale(view, depth, SpringForce.STIFFNESS_HIGH, SpringForce.DAMPING_RATIO_NO_BOUNCY)
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                        scale(view, 1f, SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_HIGH_BOUNCY)
+                        scale(view, 1f, SpringForce.STIFFNESS_MEDIUM, SETTLE)
                 }
                 false
             }
@@ -80,8 +84,8 @@ object Motion {
         view.scaleY = 0.94f
         view.postDelayed({
             view.animate().alpha(1f).setDuration(160).start()
-            spring(view, DynamicAnimation.TRANSLATION_Y, 0f, SpringForce.STIFFNESS_LOW, SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY)
-            scale(view, 1f, SpringForce.STIFFNESS_LOW, SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY)
+            spring(view, DynamicAnimation.TRANSLATION_Y, 0f, SpringForce.STIFFNESS_LOW, ARRIVE)
+            scale(view, 1f, SpringForce.STIFFNESS_LOW, ARRIVE)
         }, delayMs)
     }
 
@@ -90,7 +94,7 @@ object Motion {
         if (!enabled()) return
         view.scaleX = 0.78f
         view.scaleY = 0.78f
-        scale(view, 1f, SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_HIGH_BOUNCY)
-        spring(view, DynamicAnimation.TRANSLATION_Y, 0f, SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_HIGH_BOUNCY, velocity = -1400f)
+        scale(view, 1f, SpringForce.STIFFNESS_MEDIUM, SETTLE)
+        spring(view, DynamicAnimation.TRANSLATION_Y, 0f, SpringForce.STIFFNESS_MEDIUM, SETTLE, velocity = -1400f)
     }
 }

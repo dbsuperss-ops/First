@@ -28,6 +28,15 @@ enum class UiTheme(
             bubbleMe = R.drawable.w_bubble_me_m, bubbleAgent = R.drawable.w_bubble_agent_m,
             text = R.color.midnight_text, muted = R.color.midnight_muted, accent = R.color.midnight_accent, onAccent = R.color.midnight_on_accent,
         ),
+    ),
+    GLASS(
+        "Glass", R.style.Theme_Hall_Glass, R.style.Theme_Hall_Popup_Glass,
+        WidgetSkin(
+            bg = R.drawable.w_bg_g, track = R.drawable.w_track_g, selected = R.drawable.w_sel_g, idle = R.drawable.w_idle_g,
+            input = R.drawable.w_input_g, send = R.drawable.w_send_g, icon = R.drawable.w_icon_g,
+            bubbleMe = R.drawable.w_bubble_me_g, bubbleAgent = R.drawable.w_bubble_agent_g,
+            text = R.color.glass_text, muted = R.color.glass_muted, accent = R.color.glass_accent, onAccent = R.color.glass_on_accent,
+        ),
     );
 }
 

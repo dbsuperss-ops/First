@@ -151,7 +151,7 @@
 
                 <ImageView
                     android:layout_width="match_parent"
-                    android:layout_height="68dp"
+                    android:layout_height="60dp"
                     android:importantForAccessibility="no"
                     android:scaleType="fitXY"
                     android:src="@drawable/swatch_refract" />
@@ -182,7 +182,7 @@
             </LinearLayout>
 
             <View
-                android:layout_width="12dp"
+                android:layout_width="10dp"
                 android:layout_height="1dp" />
 
             <LinearLayout
@@ -198,7 +198,7 @@
 
                 <ImageView
                     android:layout_width="match_parent"
-                    android:layout_height="68dp"
+                    android:layout_height="60dp"
                     android:importantForAccessibility="no"
                     android:scaleType="fitXY"
                     android:src="@drawable/swatch_midnight" />
@@ -220,6 +220,53 @@
 
                     <ImageView
                         android:id="@+id/check_midnight"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_check"
+                        android:tint="?attr/hAccent" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="10dp"
+                android:layout_height="1dp" />
+
+            <LinearLayout
+                android:id="@+id/theme_glass"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/tile_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:padding="10dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/swatch_glass" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Hall.Body"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Glass"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:id="@+id/check_glass"
                         android:layout_width="18dp"
                         android:layout_height="18dp"
                         android:importantForAccessibility="no"
