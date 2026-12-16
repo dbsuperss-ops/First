@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AI 대화 위젯</string>
+    <string name="widget_description">Claude Duet과 ChatGPT Dots를 번갈아 바로 대화하는 위젯</string>
+</resources>

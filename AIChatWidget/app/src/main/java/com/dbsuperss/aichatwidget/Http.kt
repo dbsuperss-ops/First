@@ -1,0 +1,62 @@
+package com.dbsuperss.aichatwidget
+
+import android.content.Context
+import android.webkit.CookieManager
+import android.webkit.WebSettings
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+class HttpError(val status: Int, val cloudflare: Boolean, message: String) : IOException(message)
+
+/**
+ * 로그인 화면(WebView)과 같은 쿠키·User-Agent로 요청을 보낸다.
+ * 그래서 별도 API 키 없이, 직접 로그인한 계정으로 동작한다.
+ */
+class Http(context: Context) {
+    private val userAgent: String = WebSettings.getDefaultUserAgent(context)
+    private val cookies: CookieManager = CookieManager.getInstance()
+
+    fun hasCookie(url: String, name: String): Boolean =
+        cookies.getCookie(url)?.split(';')?.any { it.trim().startsWith("$name=") } == true
+
+    fun request(
+        method: String,
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        body: String? = null,
+    ): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = method
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 30_000
+            conn.setRequestProperty("User-Agent", userAgent)
+            conn.setRequestProperty("Accept", "application/json")
+            cookies.getCookie(url)?.let { conn.setRequestProperty("Cookie", it) }
+            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val status = conn.responseCode
+            // 서버가 세션 쿠키를 갱신하면 WebView 쪽에도 반영
+            conn.headerFields.entries
+                .filter { it.key.equals("Set-Cookie", ignoreCase = true) }
+                .flatMap { it.value }
+                .forEach { cookies.setCookie(url, it) }
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (status !in 200..299) {
+                val cf = conn.getHeaderField("cf-mitigated") == "challenge"
+                throw HttpError(status, cf, "HTTP $status ${URL(url).path}")
+            }
+            return text
+        } finally {
+            conn.disconnect()
+            cookies.flush()
+        }
+    }
+}

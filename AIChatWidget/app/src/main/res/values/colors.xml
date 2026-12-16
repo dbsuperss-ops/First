@@ -1,0 +1,11 @@
+<resources>
+    <color name="bg">#FFFAF8F5</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="line">#FFE6E1DA</color>
+    <color name="text_main">#FF1F1D1A</color>
+    <color name="text_muted">#FF7A746C</color>
+    <color name="accent">#FFC96442</color>
+    <color name="me_bubble">#FFF1EBE3</color>
+    <color name="tab_text_selected">#FFFFFFFF</color>
+    <color name="tab_text_idle">#FF5A554E</color>
+</resources>

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="1. 두 서비스에 로그인"
+            android:textColor="@color/text_main"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/state_duet"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/text_main" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/login_duet"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Claude 로그인" />
+
+            <Button
+                android:id="@+id/logout_duet"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="로그아웃" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/state_dots"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/text_main" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/login_dots"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ChatGPT 로그인" />
+
+            <Button
+                android:id="@+id/logout_dots"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="로그아웃" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="2. 홈 화면에 위젯 추가"
+            android:textColor="@color/text_main"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/add_widget"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="위젯 추가" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:lineSpacingExtra="4dp"
+            android:text="• 위젯 위쪽 버튼으로 Claude Duet과 ChatGPT Dots를 전환합니다.\n• 입력창을 누르면 홈 화면 위에 작은 대화창이 뜹니다. 창을 닫아도 답장은 위젯에 표시됩니다.\n• Duet은 이 위젯 전용 비공개 채널(home-widget)로 대화하고, Dots는 기본 Dot과 대화합니다.\n• 승인이 필요한 작업이나 첨부 결과는 ↗ 버튼으로 공식 앱에서 확인하세요.\n\n주의: 공식 API가 아닌 웹 프로토콜을 쓰는 비공식 앱입니다. 서비스가 바뀌면 동작이 멈출 수 있고, 각 서비스 약관상 허용되지 않을 수 있습니다. 로그인 정보는 이 폰 밖으로 보내지 않습니다."
+            android:textColor="@color/text_muted"
+            android:textSize="14sp" />
+    </LinearLayout>
+</ScrollView>
