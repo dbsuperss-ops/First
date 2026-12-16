@@ -11,6 +11,10 @@ import java.util.UUID
  * 비공식이므로 ChatGPT가 바뀌면 깨질 수 있다.
  */
 class DotsClient(private val http: Http) : AgentClient {
+    companion object {
+        const val MAX_FILE = 20 shl 20
+    }
+
     private val origin = Agent.DOTS.origin
     private var token: String? = null
     private var account: String? = null
@@ -37,13 +41,18 @@ class DotsClient(private val http: Http) : AgentClient {
         token = access
     }
 
-    private fun api(path: String, method: String = "GET", body: JSONObject? = null): JSONObject {
+    private fun authHeaders(): Map<String, String> {
         auth()
         val headers = mutableMapOf("Authorization" to "Bearer $token")
         account?.takeIf { it.isNotEmpty() }?.let {
             headers["ChatGPT-Account-Id"] = it
             headers["X-OpenAI-Expected-Account-Id"] = it
         }
+        return headers
+    }
+
+    private fun api(path: String, method: String = "GET", body: JSONObject? = null): JSONObject {
+        val headers = authHeaders()
         try {
             return JSONObject(http.request(method, "$origin/backend-api$path", headers, body?.toString(), viaBrowser = true))
         } catch (e: HttpError) {
@@ -75,15 +84,39 @@ class DotsClient(private val http: Http) : AgentClient {
         room = roomId
     }
 
-    override fun send(text: String): String {
+    override fun send(text: String, files: List<UploadFile>): String {
         discover()
+        val refs = org.json.JSONArray()
+        files.forEach { f ->
+            if (f.bytes.size > MAX_FILE) throw IllegalStateException("${f.name}: 20MB까지만 보낼 수 있어요.")
+            val res = JSONObject(
+                http.upload(
+                    "$origin/backend-api/messaging/rooms/${enc(room!!)}/files", authHeaders(), f,
+                )
+            )
+            val id = res.optString("id").ifEmpty { throw IllegalStateException("파일 업로드를 확인하지 못했어요.") }
+            refs.put(JSONObject().put("type", "file").put("file_id", id))
+        }
         val requestId = UUID.randomUUID().toString()
+        val content = JSONObject().put("text", text)
+        if (refs.length() > 0) content.put("attachments", refs)
         val body = JSONObject()
-            .put("content", JSONObject().put("text", text))
+            .put("content", content)
             .put("request_id", requestId)
             .put("idempotency_token", requestId)
         val m = api("/messaging/rooms/${enc(room!!)}/messages", "POST", body)
         return m.optString("id").ifEmpty { throw IllegalStateException("Dots가 메시지 수신을 확인하지 않았어요.") }
+    }
+
+    override fun download(attachment: Attachment): DownloadTarget {
+        discover()
+        val meta = api("/messaging/rooms/${enc(room!!)}/files/${enc(attachment.ref)}")
+        val url = meta.optString("download_url")
+        if (url.isEmpty()) throw IllegalStateException("아직 내려받을 수 없는 파일이에요. 잠시 후 다시 시도하세요.")
+        val host = java.net.URL(url).host.lowercase()
+        if (!host.endsWith(".oaiusercontent.com")) throw IllegalStateException("알 수 없는 저장소의 파일이에요.")
+        // 서명된 주소라 쿠키나 토큰 없이 받는다
+        return DownloadTarget(url, meta.optString("name").ifEmpty { attachment.name }, meta.optString("mime_type").ifEmpty { null }, emptyMap())
     }
 
     override fun fetch(): Snapshot {
@@ -97,15 +130,22 @@ class DotsClient(private val http: Http) : AgentClient {
             if (m.optJSONObject("message_metadata")?.optJSONObject("option_picker")?.has("selection") == true) continue
             val content = m.optJSONObject("content") ?: continue
             var text = content.optString("text").trim()
+            val files = ArrayList<Attachment>()
             val atts = content.optJSONArray("attachments")
             if (atts != null) for (j in 0 until atts.length()) {
-                text += if (atts.optJSONObject(j)?.optString("type") == "thread") "\n[작업 진행 · '앱에서 열기'로 확인]"
-                else "\n[첨부 파일]"
+                val a = atts.optJSONObject(j) ?: continue
+                when (a.optString("type")) {
+                    "thread" -> text += "\n[작업 중이에요. 앱에서 확인하세요]"
+                    "file" -> a.optString("file_id").takeIf { it.isNotEmpty() }?.let {
+                        files += Attachment(a.optString("name").ifEmpty { a.optString("file_name").ifEmpty { "첨부 파일" } }, it)
+                    }
+                    "link" -> a.optString("url").takeIf { it.isNotEmpty() }?.let { text += "\n$it" }
+                }
             }
-            if (content.has("elicitation") && !content.isNull("elicitation")) text += "\n[승인 요청 · '앱에서 열기'로 확인]"
-            if (text.isBlank()) continue
+            if (content.has("elicitation") && !content.isNull("elicitation")) text += "\n[승인을 기다려요. 앱에서 확인하세요]"
+            if (text.isBlank() && files.isEmpty()) continue
             val fromDot = m.optString("account_user_id") == dotMember
-            out += ChatMessage(m.getString("id"), !fromDot, text.trim(), m.optString("created_at"))
+            out += ChatMessage(m.getString("id"), !fromDot, text.trim(), m.optString("created_at"), files)
         }
         out.sortBy { parseTime(it.time) }
         // Dots는 "작업 중" 표시를 REST로 주지 않으므로 working=false. 대신 답장 안정 시간으로 판단.

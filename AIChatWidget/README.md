@@ -3,13 +3,24 @@
 홈 화면 위젯에서 **Claude Duet**과 **ChatGPT Dots**에게 바로 말을 거는 안드로이드 앱입니다.
 위젯 위쪽 버튼으로 두 에이전트를 번갈아 고릅니다.
 
+## 화면
+| Refract | Midnight |
+| --- | --- |
+| ![](app/src/test/snapshots/images/com.dbsuperss.aichatwidget_ScreensTest_widget_widget-refract.png) | ![](app/src/test/snapshots/images/com.dbsuperss.aichatwidget_ScreensTest_widget_widget-midnight.png) |
+
+설정 화면에서 테마(Refract, Midnight)를 고르면 위젯, 대화창, 설정 화면이 함께 바뀝니다.
+화면 이미지는 `./gradlew recordPaparazziDebug`로 기기 없이 다시 그릴 수 있습니다.
+
 ## 동작
 - 위젯: `[Claude Duet] [ChatGPT Dots]` 전환 버튼, 최근 대화, 입력창, ↻ 새로고침, ↗ 공식 앱에서 열기
+- 위젯의 대화 목록은 위젯 안에서 바로 스크롤됩니다.
 - 입력창을 누르면 홈 화면 위에 작은 대화창이 뜹니다. 안드로이드 위젯은 키보드 입력을 직접 받을 수 없어서입니다.
 - 보낸 뒤 창을 닫아도, 답장은 백그라운드에서 받아 위젯에 표시됩니다(WorkManager).
 - Duet: 위젯 전용 비공개 채널 `home-widget`을 만들어 대화합니다. 메모리, 연결된 앱 같은 Duet 기능을 그대로 씁니다.
 - Dots: 계정의 기본(primary) Dot과 대화합니다. 공식 앱에 보이는 Dot 대화와 같은 대화방입니다.
-- 승인 요청, 작업 카드, 첨부는 위젯에 표시만 하고, 처리는 ↗ 버튼으로 공식 앱에서 합니다.
+- 첨부: Dots는 파일 보내기(20MB까지)와 내려받기 모두 됩니다. Duet은 받은 파일 내려받기만 실험적으로 지원하고, 보내기는 아직 안 됩니다.
+- 대화창은 손끝에 스프링으로 반응합니다: 누르면 눌렸다 튀어나오고, 전환 표시가 미끄러지고, 손잡이를 끌어내리면 닫힙니다. 시스템에서 애니메이션을 끄면 움직임도 꺼집니다.
+- 승인 요청, 작업 카드는 위젯에 표시만 하고, 처리는 ↗ 버튼으로 공식 앱에서 합니다.
 
 ## 설치
 1. `dist/AIChatWidget.apk`를 폰에서 받아 설치합니다(출처를 알 수 없는 앱 허용 필요).

@@ -3,129 +3,193 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#40000000"
+    android:background="?attr/hScrim"
     android:fitsSystemWindows="true">
 
-<LinearLayout
-    android:id="@+id/card"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_gravity="bottom"
-    android:layout_margin="8dp"
-    android:background="@drawable/popup_bg"
-    android:clickable="true"
-    android:orientation="vertical"
-    android:padding="12dp">
-
     <LinearLayout
+        android:id="@+id/card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_gravity="bottom"
+        android:layout_margin="8dp"
+        android:background="@drawable/popup_bg"
+        android:clickable="true"
+        android:elevation="12dp"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="14dp">
 
-        <Button
-            android:id="@+id/tab_duet"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:background="@drawable/tab_selector"
-            android:minWidth="0dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="Claude Duet"
-            android:textAllCaps="false"
-            android:textColor="@color/tab_text"
-            android:textSize="13sp" />
+        <!-- 끌어내려 닫는 손잡이 -->
+        <FrameLayout
+            android:id="@+id/handle"
+            android:layout_width="match_parent"
+            android:layout_height="22dp"
+            android:contentDescription="끌어내려 닫기">
 
-        <Button
-            android:id="@+id/tab_dots"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/tab_selector"
-            android:minWidth="0dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="ChatGPT Dots"
-            android:textAllCaps="false"
-            android:textColor="@color/tab_text"
-            android:textSize="13sp" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
-        <Button
-            android:id="@+id/btn_open"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:minWidth="0dp"
-            android:text="앱에서 열기 ↗"
-            android:textAllCaps="false"
-            android:textColor="@color/text_muted"
-            android:textSize="12sp" />
-    </LinearLayout>
-
-    <ScrollView
-        android:id="@+id/scroll"
-        android:layout_width="match_parent"
-        android:layout_height="300dp"
-        android:layout_marginTop="8dp">
+            <View
+                android:layout_width="40dp"
+                android:layout_height="4dp"
+                android:layout_gravity="center"
+                android:background="@drawable/grabber" />
+        </FrameLayout>
 
         <LinearLayout
-            android:id="@+id/messages"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
-    </ScrollView>
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="4dp"
-        android:textColor="@color/accent"
-        android:textSize="12sp"
-        android:visibility="gone" />
+            <!-- 두 에이전트 전환: 선택 표시가 스프링으로 미끄러진다 -->
+            <FrameLayout
+                android:id="@+id/segment"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:background="@drawable/seg_track"
+                android:padding="3dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+                <View
+                    android:id="@+id/seg_indicator"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/seg_indicator" />
 
-        <EditText
-            android:id="@+id/input"
-            android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tab_duet"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/seg_tab"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="Claude Duet"
+                        android:textColor="@color/tab_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tab_dots"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/seg_tab"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="ChatGPT Dots"
+                        android:textColor="@color/tab_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <ImageButton
+                android:id="@+id/btn_open"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/icon_btn"
+                android:contentDescription="앱에서 열기"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_open"
+                android:tint="?attr/hMuted" />
+        </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/scroll"
+            android:layout_width="match_parent"
+            android:layout_height="300dp"
+            android:layout_marginTop="10dp"
+            android:clipToPadding="false"
+            android:fadingEdgeLength="16dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:requiresFadingEdge="vertical"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/messages"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@drawable/input_bg"
-            android:imeOptions="actionSend"
-            android:inputType="textMultiLine|textCapSentences"
-            android:maxLines="4"
-            android:minHeight="44dp"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:textColor="@color/text_main"
-            android:textColorHint="@color/text_muted"
-            android:textSize="15sp" />
+            android:paddingStart="4dp"
+            android:paddingTop="6dp"
+            android:textColor="?attr/hAccent"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
-        <Button
-            android:id="@+id/btn_send"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="44dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/tab_selected"
-            android:minWidth="0dp"
-            android:paddingStart="18dp"
-            android:paddingEnd="18dp"
-            android:text="보내기"
-            android:textColor="@color/tab_text_selected" />
+        <!-- 보낼 파일 목록 -->
+        <LinearLayout
+            android:id="@+id/pending_files"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:addStatesFromChildren="true"
+            android:background="@drawable/input_pill"
+            android:gravity="center_vertical"
+            android:minHeight="52dp"
+            android:orientation="horizontal"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp">
+
+            <ImageButton
+                android:id="@+id/btn_attach"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/icon_btn"
+                android:contentDescription="파일 첨부"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_attach"
+                android:tint="?attr/hMuted" />
+
+            <EditText
+                android:id="@+id/input"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@null"
+                android:imeOptions="actionSend"
+                android:importantForAutofill="no"
+                android:inputType="textMultiLine|textCapSentences"
+                android:maxLines="4"
+                android:paddingStart="6dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp"
+                android:textColor="?attr/hText"
+                android:textColorHint="?attr/hMuted"
+                android:textSize="16sp" />
+
+            <ImageButton
+                android:id="@+id/btn_send"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/send_circle"
+                android:contentDescription="보내기"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_send"
+                android:tint="?attr/hOnAccent" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
 </FrameLayout>

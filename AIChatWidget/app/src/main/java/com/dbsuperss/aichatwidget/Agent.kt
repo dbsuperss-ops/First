@@ -19,14 +19,33 @@ enum class Agent(
     }
 }
 
-data class ChatMessage(val id: String, val fromMe: Boolean, val text: String, val time: String)
+/** 메시지에 붙은 파일. ref는 서비스가 파일을 찾는 값(Dots: file_id, Duet: 파일 ID). */
+data class Attachment(val name: String, val ref: String)
+
+data class ChatMessage(
+    val id: String,
+    val fromMe: Boolean,
+    val text: String,
+    val time: String,
+    val attachments: List<Attachment> = emptyList(),
+)
+
+/** 내려받을 주소와 함께 보낼 헤더. */
+data class DownloadTarget(val url: String, val name: String, val mime: String?, val headers: Map<String, String>)
+
+/** 올릴 파일. */
+class UploadFile(val name: String, val mime: String, val bytes: ByteArray)
+
+class UnsupportedFeature(message: String) : Exception(message)
 
 /** 서버에서 읽은 대화 상태. */
 data class Snapshot(val messages: List<ChatMessage>, val working: Boolean, val openUrl: String)
 
 interface AgentClient {
-    /** 메시지를 보내고 서버가 붙인 메시지 ID를 돌려준다. */
-    fun send(text: String): String
+    /** 메시지(첨부 포함)를 보내고 서버가 붙인 메시지 ID를 돌려준다. */
+    fun send(text: String, files: List<UploadFile> = emptyList()): String
+    /** 첨부 파일을 내려받을 주소를 알아낸다. */
+    fun download(attachment: Attachment): DownloadTarget
     /** 최근 대화를 오래된 것부터 순서대로 읽는다. */
     fun fetch(): Snapshot
 }

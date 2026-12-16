@@ -6,19 +6,16 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.StyleSpan
+import android.view.View
 import android.widget.RemoteViews
 
-/** 홈 화면 위젯: 상단 전환 버튼 + 최근 대화 + 입력창. */
+/** 홈 화면 위젯: 전환 버튼, 스크롤되는 대화 목록, 입력창. */
 class ChatWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { manager.updateAppWidget(it, build(context)) }
+        ids.forEach { manager.updateAppWidget(it, build(context, it)) }
+        manager.notifyAppWidgetViewDataChanged(ids, R.id.conversation_list)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -26,8 +23,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
         val store = Store(context)
         when (intent.action) {
             ACTION_SELECT -> {
-                val agent = Agent.valueOf(intent.getStringExtra(EXTRA_AGENT)!!)
-                store.mode = agent
+                store.mode = Agent.valueOf(intent.getStringExtra(EXTRA_AGENT)!!)
                 refreshAll(context)
             }
             ACTION_REFRESH -> ChatWorker.refresh(context, store.mode)
@@ -38,76 +34,97 @@ class ChatWidgetProvider : AppWidgetProvider() {
         const val ACTION_SELECT = "com.dbsuperss.aichatwidget.SELECT"
         const val ACTION_REFRESH = "com.dbsuperss.aichatwidget.REFRESH"
         const val EXTRA_AGENT = "agent"
+        private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
         fun refreshAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, ChatWidgetProvider::class.java))
             if (ids.isEmpty()) return
-            val views = build(context)
-            ids.forEach { manager.updateAppWidget(it, views) }
+            ids.forEach { manager.updateAppWidget(it, build(context, it)) }
+            manager.notifyAppWidgetViewDataChanged(ids, R.id.conversation_list)
         }
 
         private fun broadcast(context: Context, action: String, agent: Agent?, code: Int): PendingIntent {
             val i = Intent(context, ChatWidgetProvider::class.java).setAction(action)
             agent?.let { i.putExtra(EXTRA_AGENT, it.name) }
-            return PendingIntent.getBroadcast(context, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            return PendingIntent.getBroadcast(context, code, i, FLAGS)
         }
 
-        fun build(context: Context): RemoteViews {
+        fun build(context: Context, widgetId: Int): RemoteViews {
             val store = Store(context)
-            val mode = store.mode
-            val v = RemoteViews(context.packageName, R.layout.widget_chat)
+            val v = paint(context, store.theme, store.mode, store.status(store.mode))
 
-            // 전환 버튼
-            for ((agent, id) in listOf(Agent.DUET to R.id.tab_duet, Agent.DOTS to R.id.tab_dots)) {
-                val selected = agent == mode
-                v.setInt(id, "setBackgroundResource", if (selected) R.drawable.tab_selected else R.drawable.tab_idle)
-                v.setTextColor(id, context.getColor(if (selected) R.color.tab_text_selected else R.color.tab_text_idle))
+            // 스크롤 목록: 위젯마다 따로 연결(서로 다른 Intent가 되도록 data에 id를 넣는다)
+            val svc = Intent(context, WidgetListService::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+            @Suppress("DEPRECATION")
+            v.setRemoteAdapter(R.id.conversation_list, svc)
+            v.setEmptyView(R.id.conversation_list, R.id.conversation_empty)
+
+            for (agent in Agent.entries) {
+                val id = if (agent == Agent.DUET) R.id.tab_duet else R.id.tab_dots
                 v.setOnClickPendingIntent(id, broadcast(context, ACTION_SELECT, agent, agent.ordinal + 1))
             }
             v.setOnClickPendingIntent(R.id.btn_refresh, broadcast(context, ACTION_REFRESH, null, 10))
+            val open = Intent(Intent.ACTION_VIEW, Uri.parse(store.openUrl(store.mode)))
+            v.setOnClickPendingIntent(R.id.btn_open, PendingIntent.getActivity(context, 20 + store.mode.ordinal, open, FLAGS))
 
-            val open = Intent(Intent.ACTION_VIEW, Uri.parse(store.openUrl(mode)))
-            v.setOnClickPendingIntent(
-                R.id.btn_open,
-                PendingIntent.getActivity(context, 20 + mode.ordinal, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
-            )
-
-            // 대화 내용
-            val msgs = store.messages(mode)
-            v.setTextViewText(
-                R.id.conversation,
-                if (msgs.isEmpty()) "아래 입력창을 눌러 ${mode.label}와 대화를 시작하세요." else conversationText(context, mode, msgs),
-            )
-            val status = store.status(mode)
-            v.setTextViewText(R.id.status, status)
-            v.setViewVisibility(R.id.status, if (status.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
-
-            // 입력창 → 위젯 위에 뜨는 대화 팝업
-            v.setTextViewText(R.id.input_hint, "${mode.label}에게 메시지…")
+            // 입력창·목록을 누르면 위젯 위에 대화 팝업
             val chat = Intent(context, ChatActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            val chatPi = PendingIntent.getActivity(context, 30, chat, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val chatPi = PendingIntent.getActivity(context, 30, chat, FLAGS)
             v.setOnClickPendingIntent(R.id.input_hint, chatPi)
-            v.setOnClickPendingIntent(R.id.conversation, chatPi)
+            v.setOnClickPendingIntent(R.id.btn_compose, chatPi)
+            v.setOnClickPendingIntent(R.id.conversation_empty, chatPi)
+            // 목록 항목 클릭 템플릿(가변이어야 항목별 fill-in이 붙는다)
+            val template = PendingIntent.getActivity(
+                context, 31, Intent(context, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            )
+            v.setPendingIntentTemplate(R.id.conversation_list, template)
             return v
         }
 
-        private fun conversationText(context: Context, mode: Agent, msgs: List<ChatMessage>): CharSequence {
-            val sb = SpannableStringBuilder()
-            val accent = context.getColor(R.color.accent)
-            val muted = context.getColor(R.color.text_muted)
-            msgs.takeLast(6).forEach { m ->
-                if (sb.isNotEmpty()) sb.append("\n\n")
-                val who = if (m.fromMe) "나" else if (mode == Agent.DUET) "Duet" else "Dot"
-                val start = sb.length
-                sb.append(who).append("  ")
-                sb.setSpan(StyleSpan(Typeface.BOLD), start, start + who.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                sb.setSpan(ForegroundColorSpan(if (m.fromMe) muted else accent), start, start + who.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                sb.append(if (m.text.length > 400) m.text.take(400) + "…" else m.text)
+        /** 테마에 맞게 위젯을 칠한다(클릭 연결 없이). 렌더링 테스트에서도 쓴다. */
+        fun paint(context: Context, theme: UiTheme, mode: Agent, status: String): RemoteViews {
+            val skin = theme.widget
+            val v = RemoteViews(context.packageName, R.layout.widget_chat)
+            val text = context.getColor(skin.text)
+            val muted = context.getColor(skin.muted)
+            v.setInt(R.id.widget_root, "setBackgroundResource", skin.bg)
+            v.setInt(R.id.seg_track, "setBackgroundResource", skin.track)
+            for (agent in Agent.entries) {
+                val id = if (agent == Agent.DUET) R.id.tab_duet else R.id.tab_dots
+                val selected = agent == mode
+                v.setInt(id, "setBackgroundResource", if (selected) skin.selected else skin.idle)
+                v.setTextColor(id, if (selected) context.getColor(skin.onAccent) else text)
             }
-            // 위젯 높이가 한정돼 있으니 최근 부분만
-            return if (sb.length > 1200) sb.subSequence(sb.length - 1200, sb.length) else sb
+            for (id in listOf(R.id.btn_refresh, R.id.btn_open)) {
+                v.setInt(id, "setBackgroundResource", skin.icon)
+                v.setInt(id, "setColorFilter", muted)
+            }
+            v.setInt(R.id.input_hint, "setBackgroundResource", skin.input)
+            v.setTextColor(R.id.input_hint, muted)
+            v.setTextViewText(R.id.input_hint, "${mode.label}에게 메시지")
+            v.setInt(R.id.btn_compose, "setBackgroundResource", skin.send)
+            v.setInt(R.id.btn_compose, "setColorFilter", context.getColor(skin.onAccent))
+            v.setTextColor(R.id.conversation_empty, muted)
+            v.setTextViewText(R.id.conversation_empty, "아래 입력창을 눌러 ${mode.label}와 대화를 시작하세요.")
+            v.setTextViewText(R.id.status, status)
+            v.setTextColor(R.id.status, context.getColor(skin.accent))
+            v.setViewVisibility(R.id.status, if (status.isEmpty()) View.GONE else View.VISIBLE)
+            return v
+        }
+
+        /** 목록의 한 줄. 렌더링 테스트에서도 쓴다. */
+        fun item(context: Context, theme: UiTheme, m: ChatMessage): RemoteViews {
+            val skin = theme.widget
+            val v = RemoteViews(context.packageName, if (m.fromMe) R.layout.widget_item_me else R.layout.widget_item_agent)
+            v.setInt(R.id.item_text, "setBackgroundResource", if (m.fromMe) skin.bubbleMe else skin.bubbleAgent)
+            v.setTextColor(R.id.item_text, context.getColor(skin.text))
+            v.setTextViewText(R.id.item_text, ChatBubbles.label(m))
+            return v
         }
     }
 }

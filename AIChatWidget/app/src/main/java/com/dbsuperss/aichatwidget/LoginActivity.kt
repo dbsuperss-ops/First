@@ -20,6 +20,7 @@ class LoginActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(Store(this).theme.screen)
         super.onCreate(savedInstanceState)
         agent = Agent.valueOf(intent.getStringExtra(EXTRA_AGENT)!!)
         title = "${agent.label} 로그인"

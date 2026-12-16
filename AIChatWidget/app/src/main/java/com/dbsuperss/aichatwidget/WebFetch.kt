@@ -66,8 +66,46 @@ object WebFetch {
         future
     }
 
+    /** 파일을 FormData로 올린다. 바이트는 base64로 WebView에 넘긴다. */
+    fun upload(context: Context, origin: String, url: String, headers: Map<String, String>, file: UploadFile): String {
+        val h = JSONObject()
+        headers.forEach { (k, v) -> h.put(k, v) }
+        val b64 = android.util.Base64.encodeToString(file.bytes, android.util.Base64.NO_WRAP)
+        return run(context, origin, url, timeoutSec = 120) { id ->
+            """
+            (function(){
+              var bin = atob(${JSONObject.quote(b64)}); var arr = new Uint8Array(bin.length);
+              for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+              var fd = new FormData();
+              fd.append('file', new Blob([arr], {type:${JSONObject.quote(file.mime)}}), ${JSONObject.quote(file.name)});
+              fetch(${JSONObject.quote(url)}, {method:'POST', headers:$h, body:fd, credentials:'include'})
+              .then(function(r){ return r.text().then(function(t){
+                  AndroidBridge.done(${JSONObject.quote(id)}, r.status, r.headers.get('cf-mitigated')||'', t); }); })
+              .catch(function(e){ AndroidBridge.done(${JSONObject.quote(id)}, 0, '', String(e)); });
+            })();
+            """.trimIndent()
+        }
+    }
+
     /** 백그라운드 스레드에서 호출. 성공하면 응답 본문, 실패하면 HttpError. */
     fun request(context: Context, origin: String, method: String, url: String, headers: Map<String, String>, body: String?): String {
+        val h = JSONObject()
+        headers.forEach { (k, v) -> h.put(k, v) }
+        if (body != null) h.put("Content-Type", "application/json")
+        return run(context, origin, url) { id ->
+            """
+            (function(){
+              fetch(${JSONObject.quote(url)}, {method:${JSONObject.quote(method)}, headers:$h,
+                    body:${if (body == null) "undefined" else JSONObject.quote(body)}, credentials:'include'})
+              .then(function(r){ return r.text().then(function(t){
+                  AndroidBridge.done(${JSONObject.quote(id)}, r.status, r.headers.get('cf-mitigated')||'', t); }); })
+              .catch(function(e){ AndroidBridge.done(${JSONObject.quote(id)}, 0, '', String(e)); });
+            })();
+            """.trimIndent()
+        }
+    }
+
+    private fun run(context: Context, origin: String, url: String, timeoutSec: Long = 45, script: (String) -> String): String {
         check(Looper.myLooper() != Looper.getMainLooper()) { "WebFetch는 백그라운드에서만 호출" }
         try {
             prepare(context, origin).get(30, TimeUnit.SECONDS)
@@ -78,21 +116,10 @@ object WebFetch {
         val id = UUID.randomUUID().toString()
         val future = CompletableFuture<Res>()
         pending[id] = future
-        val h = JSONObject()
-        headers.forEach { (k, v) -> h.put(k, v) }
-        if (body != null) h.put("Content-Type", "application/json")
-        val js = """
-            (function(){
-              fetch(${JSONObject.quote(url)}, {method:${JSONObject.quote(method)}, headers:$h,
-                    body:${if (body == null) "undefined" else JSONObject.quote(body)}, credentials:'include'})
-              .then(function(r){ return r.text().then(function(t){
-                  AndroidBridge.done(${JSONObject.quote(id)}, r.status, r.headers.get('cf-mitigated')||'', t); }); })
-              .catch(function(e){ AndroidBridge.done(${JSONObject.quote(id)}, 0, '', String(e)); });
-            })();
-        """.trimIndent()
+        val js = script(id)
         main.post { views[origin]?.evaluateJavascript(js, null) }
         val res = try {
-            future.get(45, TimeUnit.SECONDS)
+            future.get(timeoutSec, TimeUnit.SECONDS)
         } catch (e: Exception) {
             pending.remove(id)
             throw HttpError(0, false, "응답 시간 초과")

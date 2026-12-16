@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 화면 위젯. 색은 ChatWidgetProvider가 테마에 맞게 칠한다(기본값은 Refract). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
+    android:background="@drawable/w_bg_r"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -12,90 +14,134 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tab_duet"
+        <LinearLayout
+            android:id="@+id/seg_track"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:background="@drawable/tab_selected"
-            android:gravity="center"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="Claude Duet"
-            android:textColor="@color/tab_text_selected"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:layout_height="wrap_content"
+            android:background="@drawable/w_track_r"
+            android:orientation="horizontal"
+            android:padding="3dp">
 
-        <TextView
-            android:id="@+id/tab_dots"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/tab_idle"
-            android:gravity="center"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="ChatGPT Dots"
-            android:textColor="@color/tab_text_idle"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tab_duet"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/w_sel_r"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Claude Duet"
+                android:textColor="@color/refract_on_accent"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
-        <TextView
+            <TextView
+                android:id="@+id/tab_dots"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/w_idle_r"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="ChatGPT Dots"
+                android:textColor="@color/refract_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 위젯(RemoteViews)은 View를 못 쓰므로 빈 FrameLayout으로 여백 -->
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <TextView
+        <ImageView
             android:id="@+id/btn_refresh"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/w_icon_r"
             android:contentDescription="새로고침"
-            android:gravity="center"
-            android:text="↻"
-            android:textColor="@color/text_muted"
-            android:textSize="18sp" />
+            android:padding="9dp"
+            android:src="@drawable/ic_refresh" />
 
-        <TextView
+        <ImageView
             android:id="@+id/btn_open"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/w_icon_r"
             android:contentDescription="앱에서 열기"
-            android:gravity="center"
-            android:text="↗"
-            android:textColor="@color/text_muted"
-            android:textSize="18sp" />
+            android:padding="9dp"
+            android:src="@drawable/ic_open" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/conversation"
+    <!-- 위젯에서 바로 스크롤되는 대화 목록 -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginTop="10dp"
-        android:layout_weight="1"
-        android:ellipsize="start"
-        android:gravity="bottom|start"
-        android:lineSpacingExtra="2dp"
-        android:textColor="@color/text_main"
-        android:textSize="14sp" />
+        android:layout_weight="1">
+
+        <ListView
+            android:id="@+id/conversation_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:scrollbars="none"
+            android:stackFromBottom="true"
+            android:transcriptMode="alwaysScroll" />
+
+        <TextView
+            android:id="@+id/conversation_empty"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:lineBreakWordStyle="phrase"
+            android:padding="12dp"
+            android:text="아래 입력창을 눌러 대화를 시작하세요."
+            android:textColor="@color/refract_muted"
+            android:textSize="14sp" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="@color/accent"
+        android:layout_marginTop="6dp"
+        android:paddingStart="4dp"
+        android:textColor="@color/refract_accent"
         android:textSize="12sp"
         android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/input_hint"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/input_bg"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
         android:gravity="center_vertical"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:text="메시지…"
-        android:textColor="@color/text_muted"
-        android:textSize="14sp" />
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/input_hint"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/w_input_r"
+            android:gravity="center_vertical"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:singleLine="true"
+            android:text="메시지"
+            android:textColor="@color/refract_muted"
+            android:textSize="14sp" />
+
+        <ImageView
+            android:id="@+id/btn_compose"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/w_send_r"
+            android:contentDescription="메시지 쓰기"
+            android:padding="12dp"
+            android:src="@drawable/ic_send" />
+    </LinearLayout>
 </LinearLayout>

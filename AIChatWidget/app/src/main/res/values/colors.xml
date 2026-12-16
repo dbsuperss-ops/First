@@ -1,11 +1,29 @@
 <resources>
-    <color name="bg">#FFFAF8F5</color>
-    <color name="surface">#FFFFFFFF</color>
-    <color name="line">#FFE6E1DA</color>
-    <color name="text_main">#FF1F1D1A</color>
-    <color name="text_muted">#FF7A746C</color>
-    <color name="accent">#FFC96442</color>
-    <color name="me_bubble">#FFF1EBE3</color>
-    <color name="tab_text_selected">#FFFFFFFF</color>
-    <color name="tab_text_idle">#FF5A554E</color>
+    <!-- Refract: 햇빛 드는 흰 바탕, 깊은 물빛 파랑 -->
+    <color name="refract_bg">#FFFAF9F5</color>
+    <color name="refract_surface">#FFFFFEFB</color>
+    <color name="refract_surface2">#FFEFEEE8</color>
+    <color name="refract_line">#FFD7DDE1</color>
+    <color name="refract_text">#FF0E1F2C</color>
+    <color name="refract_muted">#FF576570</color>
+    <color name="refract_accent">#FF006C9C</color>
+    <color name="refract_accent_pressed">#FF005A8B</color>
+    <color name="refract_on_accent">#FFFCFCF9</color>
+    <color name="refract_me_bubble">#FFDAF0F7</color>
+    <color name="refract_scrim">#400E1F2C</color>
+    <color name="refract_focus">#FF007FB9</color>
+
+    <!-- Midnight: 자정 남색 바탕, 하늘색 신호 하나 -->
+    <color name="midnight_bg">#FF02071D</color>
+    <color name="midnight_surface">#FF071129</color>
+    <color name="midnight_surface2">#FF0F1C37</color>
+    <color name="midnight_line">#FF1C2A48</color>
+    <color name="midnight_text">#FFE7F0F9</color>
+    <color name="midnight_muted">#FF98A9C1</color>
+    <color name="midnight_accent">#FF6BCBF7</color>
+    <color name="midnight_accent_pressed">#FF8FD8FA</color>
+    <color name="midnight_on_accent">#FF040C22</color>
+    <color name="midnight_me_bubble">#FF0F1C37</color>
+    <color name="midnight_scrim">#99000000</color>
+    <color name="midnight_focus">#FF6BDAFF</color>
 </resources>

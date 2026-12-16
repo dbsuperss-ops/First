@@ -2,135 +2,313 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
+    android:background="?attr/hBg"
     android:fitsSystemWindows="true">
 
     <LinearLayout
+        android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingStart="22dp"
+        android:paddingTop="28dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="32dp">
 
         <TextView
+            style="@style/Hall.Title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="1. 두 서비스에 로그인"
-            android:textColor="@color/text_main"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:text="AI 대화 위젯" />
 
         <TextView
-            android:id="@+id/state_duet"
+            style="@style/Hall.Note"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:textColor="@color/text_main" />
+            android:layout_marginTop="6dp"
+            android:text="홈 화면에서 Duet과 Dots에게 바로 말을 걸어요." />
+
+        <TextView
+            style="@style/Hall.Section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:layout_marginBottom="8dp"
+            android:text="계정" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="64dp"
             android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Hall.Body"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Claude Duet"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/state_duet"
+                    style="@style/Hall.Note"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
 
             <Button
                 android:id="@+id/login_duet"
+                style="@style/Hall.Button.Primary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Claude 로그인" />
+                android:text="로그인" />
 
             <Button
                 android:id="@+id/logout_duet"
-                style="?android:attr/borderlessButtonStyle"
+                style="@style/Hall.Button.Secondary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="로그아웃" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/hLine" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="64dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Hall.Body"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ChatGPT Dots"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/state_dots"
+                    style="@style/Hall.Note"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/login_dots"
+                style="@style/Hall.Button.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="로그인" />
+
+            <Button
+                android:id="@+id/logout_dots"
+                style="@style/Hall.Button.Secondary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="로그아웃" />
         </LinearLayout>
 
         <TextView
-            android:id="@+id/state_dots"
+            style="@style/Hall.Section"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:textColor="@color/text_main" />
+            android:layout_marginTop="32dp"
+            android:layout_marginBottom="8dp"
+            android:text="테마" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/login_dots"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:id="@+id/theme_refract"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="ChatGPT 로그인" />
+                android:layout_weight="1"
+                android:background="@drawable/tile_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:padding="10dp">
 
-            <Button
-                android:id="@+id/logout_dots"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="wrap_content"
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="68dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/swatch_refract" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Hall.Body"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Refract"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:id="@+id/check_refract"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_check"
+                        android:tint="?attr/hAccent" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="12dp"
+                android:layout_height="1dp" />
+
+            <LinearLayout
+                android:id="@+id/theme_midnight"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="로그아웃" />
+                android:layout_weight="1"
+                android:background="@drawable/tile_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:padding="10dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="68dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/swatch_midnight" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Hall.Body"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Midnight"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:id="@+id/check_midnight"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_check"
+                        android:tint="?attr/hAccent" />
+                </LinearLayout>
+            </LinearLayout>
+
         </LinearLayout>
 
         <TextView
+            style="@style/Hall.Section"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="Duet 채널 (선택)"
-            android:textColor="@color/text_main"
-            android:textStyle="bold" />
+            android:layout_marginTop="32dp"
+            android:layout_marginBottom="8dp"
+            android:text="위젯" />
+
+        <Button
+            android:id="@+id/add_widget"
+            style="@style/Hall.Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="홈 화면에 위젯 추가" />
 
         <TextView
+            style="@style/Hall.Note"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="비워 두면 위젯 전용 채널을 자동으로 만듭니다. 특정 채널을 쓰려면 claude.ai/duet에서 채널을 열고 주소를 붙여 넣으세요."
-            android:textColor="@color/text_muted"
-            android:textSize="13sp" />
+            android:layout_marginTop="10dp"
+            android:text="위쪽 버튼으로 상대를 바꾸고, 입력창을 누르면 대화창이 떠요. 창을 닫아도 답장은 위젯에 표시돼요." />
+
+        <TextView
+            style="@style/Hall.Section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:layout_marginBottom="8dp"
+            android:text="Duet 채널" />
+
+        <TextView
+            style="@style/Hall.Note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="비워 두면 위젯 전용 채널을 만들어요. 다른 채널을 쓰려면 claude.ai/duet에서 채널 주소를 복사해 넣으세요." />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <EditText
                 android:id="@+id/duet_channel"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_weight="1"
+                android:background="@drawable/input_pill"
                 android:hint="https://claude.ai/duet/chan_…"
+                android:importantForAutofill="no"
                 android:inputType="textUri"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:singleLine="true"
+                android:textColor="?attr/hText"
+                android:textColorHint="?attr/hMuted"
                 android:textSize="14sp" />
 
             <Button
                 android:id="@+id/save_channel"
+                style="@style/Hall.Button.Secondary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
                 android:text="저장" />
         </LinearLayout>
 
-        <TextView
+        <View
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="2. 홈 화면에 위젯 추가"
-            android:textColor="@color/text_main"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-
-        <Button
-            android:id="@+id/add_widget"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="위젯 추가" />
+            android:layout_height="1dp"
+            android:layout_marginTop="36dp"
+            android:background="?attr/hLine" />
 
         <TextView
+            style="@style/Hall.Note"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:lineSpacingExtra="4dp"
-            android:text="• 위젯 위쪽 버튼으로 Claude Duet과 ChatGPT Dots를 전환합니다.\n• 입력창을 누르면 홈 화면 위에 작은 대화창이 뜹니다. 창을 닫아도 답장은 위젯에 표시됩니다.\n• Duet은 이 위젯 전용 비공개 채널(home-widget)로 대화하고, Dots는 기본 Dot과 대화합니다.\n• 승인이 필요한 작업이나 첨부 결과는 ↗ 버튼으로 공식 앱에서 확인하세요.\n\n주의: 공식 API가 아닌 웹 프로토콜을 쓰는 비공식 앱입니다. 서비스가 바뀌면 동작이 멈출 수 있고, 각 서비스 약관상 허용되지 않을 수 있습니다. 로그인 정보는 이 폰 밖으로 보내지 않습니다."
-            android:textColor="@color/text_muted"
-            android:textSize="14sp" />
+            android:layout_marginTop="16dp"
+            android:text="공식 API가 아닌 웹 프로토콜을 쓰는 비공식 앱이에요. 서비스가 바뀌면 멈출 수 있고, 각 서비스 약관상 허용되지 않을 수 있어요. 로그인 정보는 이 폰 밖으로 보내지 않아요." />
     </LinearLayout>
 </ScrollView>

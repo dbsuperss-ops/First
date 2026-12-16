@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 테마 토큰: 화면의 모든 색과 둥글기는 이 값을 거친다 -->
+    <attr name="hBg" format="color" />
+    <attr name="hSurface" format="color" />
+    <attr name="hSurface2" format="color" />
+    <attr name="hLine" format="color" />
+    <attr name="hText" format="color" />
+    <attr name="hMuted" format="color" />
+    <attr name="hAccent" format="color" />
+    <attr name="hAccentPressed" format="color" />
+    <attr name="hOnAccent" format="color" />
+    <attr name="hMeBubble" format="color" />
+    <attr name="hScrim" format="color" />
+    <attr name="hFocus" format="color" />
+    <attr name="rCard" format="dimension" />
+    <attr name="rInner" format="dimension" />
+    <attr name="rPill" format="dimension" />
+</resources>

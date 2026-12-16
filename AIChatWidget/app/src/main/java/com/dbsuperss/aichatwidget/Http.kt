@@ -17,6 +17,19 @@ class Http(private val context: Context) {
     private val userAgent: String = WebSettings.getDefaultUserAgent(context)
     private val cookies: CookieManager = CookieManager.getInstance()
 
+    /** 내려받기 관리자에 넘길 브라우저 헤더(쿠키, User-Agent). */
+    fun browserHeaders(origin: String): Map<String, String> {
+        val h = mutableMapOf("User-Agent" to userAgent)
+        cookies.getCookie(origin)?.let { h["Cookie"] = it }
+        return h
+    }
+
+    /** 파일을 multipart로 올린다(로그인한 WebView 안에서). */
+    fun upload(url: String, headers: Map<String, String>, file: UploadFile): String {
+        val u = URL(url)
+        return WebFetch.upload(context, "${u.protocol}://${u.host}", url, headers, file)
+    }
+
     /** 쿠키가 크면 name.0, name.1 처럼 나뉘어 저장되므로 그것도 인정한다. */
     fun hasCookie(url: String, name: String): Boolean =
         cookies.getCookie(url)?.split(';')?.map { it.trim() }
@@ -76,5 +89,5 @@ fun errorDetail(body: String): String {
             ?: o.opt("detail")?.toString()?.takeIf { it.isNotBlank() }
             ?: o.optString("message").takeIf { it.isNotBlank() }
     }.getOrNull() ?: body.trim().take(120).takeIf { it.isNotEmpty() && !it.startsWith("<") }
-    return if (msg.isNullOrBlank()) "" else " · " + msg.take(160)
+    return if (msg.isNullOrBlank()) "" else ": " + msg.take(160)
 }

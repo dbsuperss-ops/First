@@ -80,7 +80,11 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
         return id to created
     }
 
-    override fun send(text: String): String {
+    override fun send(text: String, files: List<UploadFile>): String {
+        if (files.isNotEmpty()) {
+            // 알려진 비공식 연동 어디에도 Duet 파일 업로드 방식이 없다
+            throw UnsupportedFeature("Duet에는 아직 위젯에서 파일을 보낼 수 없어요. 앱에서 열기로 보내 주세요.")
+        }
         val org = organization()
         val (id, _) = channel(org)
         val sent = JSONObject(
@@ -96,6 +100,15 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
         return sent.getString("message_id")
     }
 
+    /** claude.ai 파일 미리보기 주소(agent-tincan 참고). Duet 첨부에도 통하는지는 실험적. */
+    override fun download(attachment: Attachment): DownloadTarget {
+        val org = organization()
+        return DownloadTarget(
+            "$origin/api/$org/files/${java.net.URLEncoder.encode(attachment.ref, "UTF-8")}/preview",
+            attachment.name, null, http.browserHeaders(origin),
+        )
+    }
+
     override fun fetch(): Snapshot {
         val org = organization()
         val (id, meta) = channel(org)
@@ -109,12 +122,21 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
             if (m.optBoolean("thread_any_session_working", false)) working = true
             val fromAgent = m.optString("author_agent_id") == agentId && agentId.isNotEmpty()
             var text = m.optString("body").trim()
-            if ((m.optJSONArray("open_decisions")?.length() ?: 0) > 0) text += "\n[승인 대기 중 · '앱에서 열기'로 확인]"
-            if (m.optBoolean("has_attachments") || (m.optJSONArray("attached_outputs")?.length() ?: 0) > 0) {
-                text += "\n[첨부 결과 있음 · '앱에서 열기'로 확인]"
+            val files = ArrayList<Attachment>()
+            m.optJSONArray("attachments")?.let { arr ->
+                for (j in 0 until arr.length()) {
+                    val a = arr.optJSONObject(j) ?: continue
+                    val id = listOf("file_uuid", "file_id", "uuid", "id").map { a.optString(it) }.firstOrNull { it.isNotEmpty() } ?: continue
+                    val name = listOf("file_name", "name", "filename", "title").map { a.optString(it) }.firstOrNull { it.isNotEmpty() } ?: "첨부 파일"
+                    files += Attachment(name, id)
+                }
             }
-            if (text.isBlank()) continue
-            out += ChatMessage(m.getString("id"), !fromAgent, text.trim(), m.optString("created_at"))
+            if ((m.optJSONArray("open_decisions")?.length() ?: 0) > 0) text += "\n[승인을 기다려요. 앱에서 확인하세요]"
+            if (files.isEmpty() && (m.optBoolean("has_attachments") || (m.optJSONArray("attached_outputs")?.length() ?: 0) > 0)) {
+                text += "\n[첨부 결과가 있어요. 앱에서 확인하세요]"
+            }
+            if (text.isBlank() && files.isEmpty()) continue
+            out += ChatMessage(m.getString("id"), !fromAgent, text.trim(), m.optString("created_at"), files)
         }
         out.sortBy { it.time }
         return Snapshot(out, working, "$origin/duet/$id")

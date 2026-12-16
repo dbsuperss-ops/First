@@ -20,6 +20,10 @@ class Store(context: Context) {
         get() = runCatching { Agent.valueOf(prefs.getString("mode", null)!!) }.getOrDefault(Agent.DUET)
         set(v) = prefs.edit().putString("mode", v.name).apply()
 
+    var theme: UiTheme
+        get() = runCatching { UiTheme.valueOf(prefs.getString("theme", null)!!) }.getOrDefault(UiTheme.REFRACT)
+        set(v) = prefs.edit().putString("theme", v.name).apply()
+
     var duetOrg: String?
         get() = prefs.getString("duet_org", null)
         set(v) = prefs.edit().putString("duet_org", v).apply()
@@ -37,14 +41,23 @@ class Store(context: Context) {
         val arr = JSONArray(prefs.getString("msgs_${agent.name}", "[]"))
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            ChatMessage(o.getString("id"), o.getBoolean("me"), o.getString("text"), o.optString("time"))
+            val atts = o.optJSONArray("files")
+            ChatMessage(
+                o.getString("id"), o.getBoolean("me"), o.getString("text"), o.optString("time"),
+                if (atts == null) emptyList() else (0 until atts.length()).map { i ->
+                    val a = atts.getJSONObject(i)
+                    Attachment(a.getString("name"), a.getString("ref"))
+                },
+            )
         }
     }
 
     fun setMessages(agent: Agent, list: List<ChatMessage>) {
         val arr = JSONArray()
         list.takeLast(30).forEach {
-            arr.put(JSONObject().put("id", it.id).put("me", it.fromMe).put("text", it.text).put("time", it.time))
+            val files = JSONArray()
+            it.attachments.forEach { a -> files.put(JSONObject().put("name", a.name).put("ref", a.ref)) }
+            arr.put(JSONObject().put("id", it.id).put("me", it.fromMe).put("text", it.text).put("time", it.time).put("files", files))
         }
         prefs.edit().putString("msgs_${agent.name}", arr.toString()).apply()
     }
