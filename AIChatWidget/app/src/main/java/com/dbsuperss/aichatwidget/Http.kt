@@ -13,19 +13,26 @@ class HttpError(val status: Int, val cloudflare: Boolean, message: String) : IOE
  * 로그인 화면(WebView)과 같은 쿠키·User-Agent로 요청을 보낸다.
  * 그래서 별도 API 키 없이, 직접 로그인한 계정으로 동작한다.
  */
-class Http(context: Context) {
+class Http(private val context: Context) {
     private val userAgent: String = WebSettings.getDefaultUserAgent(context)
     private val cookies: CookieManager = CookieManager.getInstance()
 
+    /** 쿠키가 크면 name.0, name.1 처럼 나뉘어 저장되므로 그것도 인정한다. */
     fun hasCookie(url: String, name: String): Boolean =
-        cookies.getCookie(url)?.split(';')?.any { it.trim().startsWith("$name=") } == true
+        cookies.getCookie(url)?.split(';')?.map { it.trim() }
+            ?.any { it.startsWith("$name=") || it.startsWith("$name.") } == true
 
     fun request(
         method: String,
         url: String,
         headers: Map<String, String> = emptyMap(),
         body: String? = null,
+        viaBrowser: Boolean = false,
     ): String {
+        if (viaBrowser) {
+            val u = URL(url)
+            return WebFetch.request(context, "${u.protocol}://${u.host}", method, url, headers, body)
+        }
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method

@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#40000000"
+    android:fitsSystemWindows="true">
+
+<LinearLayout
+    android:id="@+id/card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_gravity="bottom"
     android:layout_margin="8dp"
     android:background="@drawable/popup_bg"
+    android:clickable="true"
     android:orientation="vertical"
     android:padding="12dp">
 
@@ -62,7 +72,7 @@
     <ScrollView
         android:id="@+id/scroll"
         android:layout_width="match_parent"
-        android:layout_height="320dp"
+        android:layout_height="300dp"
         android:layout_marginTop="8dp">
 
         <LinearLayout
@@ -118,3 +128,4 @@
             android:textColor="@color/tab_text_selected" />
     </LinearLayout>
 </LinearLayout>
+</FrameLayout>

@@ -24,9 +24,10 @@ class DotsClient(private val http: Http) : AgentClient {
         if (token != null) return
         if (!http.hasCookie(origin, Agent.DOTS.sessionCookie)) throw SignInRequired(Agent.DOTS)
         val session = try {
-            JSONObject(http.request("GET", "$origin/api/auth/session"))
+            JSONObject(http.request("GET", "$origin/api/auth/session", viaBrowser = true))
         } catch (e: HttpError) {
-            throw SignInRequired(Agent.DOTS)
+            if (e.status == 401 || e.status == 403) throw SignInRequired(Agent.DOTS)
+            throw e
         }
         val access = session.optString("accessToken")
         if (access.isEmpty()) throw SignInRequired(Agent.DOTS)
@@ -44,7 +45,7 @@ class DotsClient(private val http: Http) : AgentClient {
             headers["X-OpenAI-Expected-Account-Id"] = it
         }
         try {
-            return JSONObject(http.request(method, "$origin/backend-api$path", headers, body?.toString()))
+            return JSONObject(http.request(method, "$origin/backend-api$path", headers, body?.toString(), viaBrowser = true))
         } catch (e: HttpError) {
             if (e.status == 401 || e.cloudflare) {
                 token = null

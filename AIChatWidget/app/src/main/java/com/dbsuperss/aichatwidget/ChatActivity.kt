@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
@@ -30,8 +31,6 @@ class ChatActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_chat)
-        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        window.setGravity(Gravity.BOTTOM)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
         store = Store(this)
@@ -41,6 +40,13 @@ class ChatActivity : Activity() {
         input = findViewById(R.id.input)
         tabDuet = findViewById(R.id.tab_duet)
         tabDots = findViewById(R.id.tab_dots)
+
+        // 카드 바깥(어두운 부분)을 누르면 닫기
+        val root = findViewById<View>(R.id.root)
+        root.setOnClickListener { finish() }
+        // 키보드가 올라오거나 화면이 작아도 카드 위쪽(전환 버튼)이 잘리지 않도록 대화 목록 높이를 맞춤
+        val card = findViewById<View>(R.id.card)
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitCard(root, card) }
 
         tabDuet.setOnClickListener { switchTo(Agent.DUET) }
         tabDots.setOnClickListener { switchTo(Agent.DOTS) }
@@ -64,6 +70,19 @@ class ChatActivity : Activity() {
     override fun onPause() {
         store.prefs.unregisterOnSharedPreferenceChangeListener(listener)
         super.onPause()
+    }
+
+    private fun fitCard(root: View, card: View) {
+        val d = resources.displayMetrics.density
+        val margin = (16 * d).toInt()
+        val others = card.height - scroll.height
+        val available = root.height - root.paddingTop - root.paddingBottom - margin - others
+        val target = available.coerceIn((80 * d).toInt(), (360 * d).toInt())
+        val lp = scroll.layoutParams
+        if (others > 0 && lp.height != target) {
+            lp.height = target
+            scroll.post { scroll.layoutParams = lp; scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        }
     }
 
     private fun switchTo(agent: Agent) {
