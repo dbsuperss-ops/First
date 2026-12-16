@@ -1,6 +1,8 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    // 기기 없이 레이아웃을 이미지로 렌더링해 디자인을 확인(./gradlew recordPaparazziDebug)
+    id("app.cash.paparazzi")
 }
 
 android {
@@ -43,4 +45,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    testImplementation("junit:junit:4.13.2")
 }

@@ -122,21 +122,6 @@ class ChatActivity : Activity() {
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
-    private fun bubble(text: String, mine: Boolean, muted: Boolean): TextView {
-        val tv = TextView(this)
-        tv.text = text
-        tv.setTextIsSelectable(true)
-        tv.textSize = 15f
-        val pad = (10 * resources.displayMetrics.density).toInt()
-        tv.setPadding(pad + 2, pad, pad + 2, pad)
-        tv.setBackgroundResource(if (mine) R.drawable.bubble_me else R.drawable.bubble_agent)
-        tv.setTextColor(getColor(if (muted) R.color.text_muted else R.color.text_main))
-        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        lp.gravity = if (mine) Gravity.END else Gravity.START
-        lp.topMargin = pad / 2
-        lp.bottomMargin = pad / 2
-        if (mine) lp.marginStart = pad * 4 else lp.marginEnd = pad * 4
-        tv.layoutParams = lp
-        return tv
-    }
+    private fun bubble(text: String, mine: Boolean, muted: Boolean): TextView =
+        ChatBubbles.create(this, text, mine, muted)
 }
