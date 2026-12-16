@@ -43,6 +43,8 @@ class ChatActivity : Activity() {
     private var shownMode: Agent? = null
     private var pulse: ObjectAnimator? = null
     private var closing = false
+    /** 위젯 자리(화면 좌표). 있으면 그 자리에서 펼치고, 없으면 아래에서 올라오는 시트. */
+    private var anchor: android.graphics.Rect? = null
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> render() }
 
@@ -79,6 +81,18 @@ class ChatActivity : Activity() {
         Motion.pressable(tabDuet, tabDots, depth = 0.95f)
         Motion.pressable(open, attach, send, depth = 0.86f)
 
+        anchor = resolveAnchor()
+        if (anchor != null) {
+            val lp = card.layoutParams as android.widget.FrameLayout.LayoutParams
+            lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            lp.setMargins(0, 0, 0, 0)
+            card.layoutParams = lp
+            // 위젯과 같은 모습으로: 손잡이 없이 위젯과 같은 안쪽 여백
+            findViewById<View>(R.id.handle).visibility = View.GONE
+            card.setPadding(card.paddingLeft, (14 * resources.displayMetrics.density).toInt(), card.paddingRight, card.paddingBottom)
+            card.visibility = View.INVISIBLE // 자리를 잡은 뒤 보인다
+        }
+
         root.setOnClickListener { dismiss() }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitCard() }
         setupDrag(findViewById(R.id.handle))
@@ -88,8 +102,10 @@ class ChatActivity : Activity() {
             if (r - l != or - ol) placeIndicator(animate = false)
         }
 
-        // 아래에서 통통 튀어 오르며 등장
-        if (savedInstanceState == null && Motion.enabled()) {
+        // 위젯 자리에서 펼쳐지거나, 아래에서 통통 튀어 오르며 등장
+        if (anchor != null) {
+            card.post { fitCard(); card.post { expandFromWidget(savedInstanceState == null) } }
+        } else if (savedInstanceState == null && Motion.enabled()) {
             card.translationY = 900f * resources.displayMetrics.density / 2.6f
             card.post { Motion.spring(card, DynamicAnimation.TRANSLATION_Y, 0f, 500f, 0.72f) }
         }
@@ -149,25 +165,98 @@ class ChatActivity : Activity() {
             finish()
             return
         }
-        Motion.spring(card, DynamicAnimation.TRANSLATION_Y, card.height + 200f, 700f, SpringForce.DAMPING_RATIO_NO_BOUNCY, velocity) {
+        val done = {
             finish()
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
         }
+        if (anchor != null && velocity == 0f) {
+            // 위젯 자리로 다시 접혀 들어간다
+            card.pivotY = 0f
+            Motion.spring(card, DynamicAnimation.SCALE_X, 0.96f, 900f, SpringForce.DAMPING_RATIO_NO_BOUNCY)
+            Motion.spring(card, DynamicAnimation.SCALE_Y, 0.96f, 900f, SpringForce.DAMPING_RATIO_NO_BOUNCY)
+            card.animate().alpha(0f).setDuration(140).withEndAction { done() }.start()
+        } else {
+            Motion.spring(card, DynamicAnimation.TRANSLATION_Y, card.height + 200f, 700f, SpringForce.DAMPING_RATIO_NO_BOUNCY, velocity) { done() }
+        }
         root.animate().alpha(0f).setDuration(180).start()
     }
 
-    /** 키보드가 올라와도 카드 위쪽(전환 버튼)이 잘리지 않도록 대화 목록 높이를 맞춘다. */
+    /**
+     * 카드 크기와 위치를 맞춘다.
+     * 위젯 자리 모드: 위젯과 같은 위치·너비·높이에서 시작하고, 키보드가 올라와 자리가 모자라면 스프링으로 위로 비켜선다.
+     * 시트 모드: 키보드가 올라와도 위쪽(전환 버튼)이 잘리지 않게 대화 목록 높이를 줄인다.
+     */
     private fun fitCard() {
         val d = resources.displayMetrics.density
         val others = card.height - scroll.height
-        val available = root.height - root.paddingTop - root.paddingBottom - (16 * d).toInt() - others
-        val target = available.coerceIn((80 * d).toInt(), (380 * d).toInt())
+        if (others <= 0) return
+        val contentH = root.height - root.paddingTop - root.paddingBottom
+        val a = anchor
+        if (a == null) {
+            val available = contentH - (16 * d).toInt() - others
+            setScrollHeight(available.coerceIn((80 * d).toInt(), (380 * d).toInt()))
+            return
+        }
+        val loc = IntArray(2)
+        root.getLocationOnScreen(loc)
+        val margin = (8 * d).toInt()
+        val lp = card.layoutParams as android.widget.FrameLayout.LayoutParams
+        // 너비와 가로 위치는 위젯 그대로
+        val left = (a.left - loc[0] - root.paddingLeft).coerceAtLeast(0)
+        val width = a.width().coerceAtMost(root.width - root.paddingLeft - root.paddingRight)
+        // 높이: 위젯 높이를 기본으로, 화면에 들어가는 만큼
+        val wantScroll = (a.height() - others).coerceAtLeast((120 * d).toInt())
+        val scrollH = wantScroll.coerceAtMost(contentH - others - margin * 2).coerceAtLeast((80 * d).toInt())
+        setScrollHeight(scrollH)
+        val cardH = others + scrollH
+        val desiredTop = a.top - loc[1] - root.paddingTop
+        val top = desiredTop.coerceAtMost(contentH - cardH - margin).coerceAtLeast(margin)
+        if (lp.leftMargin != left || lp.width != width || lp.topMargin != top) {
+            val shift = (lp.topMargin - top).toFloat()
+            val moving = card.visibility == View.VISIBLE && lp.topMargin != top
+            lp.leftMargin = left
+            lp.width = width
+            lp.topMargin = top
+            card.layoutParams = lp
+            if (moving) {
+                // 키보드에 밀려 올라갈 때 툭 튀지 않고 스프링으로 따라간다
+                card.translationY += shift
+                Motion.spring(card, DynamicAnimation.TRANSLATION_Y, 0f, 520f, 0.78f)
+            }
+        }
+    }
+
+    private fun setScrollHeight(h: Int) {
         val lp = scroll.layoutParams
-        if (others > 0 && lp.height != target) {
-            lp.height = target
+        if (lp.height != h) {
+            lp.height = h
             scroll.post { scroll.layoutParams = lp; scroll.fullScroll(ScrollView.FOCUS_DOWN) }
         }
+    }
+
+    /** 위젯을 누른 자리(sourceBounds)를 정한다. 목록 항목을 누르면 항목 자리만 오므로 저장해 둔 위젯 자리를 쓴다. */
+    private fun resolveAnchor(): android.graphics.Rect? {
+        if (!intent.getBooleanExtra(EXTRA_FROM_WIDGET, false)) return null
+        val src = intent.sourceBounds
+        return if (intent.getBooleanExtra(EXTRA_FROM_ITEM, false)) {
+            store.widgetBounds ?: src
+        } else {
+            src?.also { store.widgetBounds = it }
+        }
+    }
+
+    /** 위젯이 그 자리에서 살짝 부풀며 대화창으로 바뀐다. */
+    private fun expandFromWidget(animate: Boolean) {
+        card.visibility = View.VISIBLE
+        if (!animate || !Motion.enabled()) return
+        card.pivotX = card.width / 2f
+        card.pivotY = 0f
+        card.alpha = 0.6f
+        card.scaleX = 0.97f
+        card.scaleY = 0.97f
+        card.animate().alpha(1f).setDuration(120).start()
+        Motion.scale(card, 1f, 700f, 0.6f)
     }
 
     // ---------- 전환 ----------
@@ -337,6 +426,8 @@ class ChatActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_FROM_WIDGET = "from_widget"
+        const val EXTRA_FROM_ITEM = "from_item"
         private const val PICK = 41
     }
 }

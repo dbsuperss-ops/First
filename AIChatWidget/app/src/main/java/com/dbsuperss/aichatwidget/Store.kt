@@ -24,6 +24,12 @@ class Store(context: Context) {
         get() = runCatching { UiTheme.valueOf(prefs.getString("theme", null)!!) }.getOrDefault(UiTheme.REFRACT)
         set(v) = prefs.edit().putString("theme", v.name).apply()
 
+    /** 마지막으로 알려진 위젯의 화면 위치("l,t,r,b"). 목록 항목을 눌렀을 때 위젯 전체 자리를 알기 위해. */
+    var widgetBounds: android.graphics.Rect?
+        get() = prefs.getString("widget_bounds", null)?.split(',')?.mapNotNull { it.toIntOrNull() }
+            ?.takeIf { it.size == 4 }?.let { android.graphics.Rect(it[0], it[1], it[2], it[3]) }
+        set(v) = prefs.edit().putString("widget_bounds", v?.let { "${it.left},${it.top},${it.right},${it.bottom}" }).apply()
+
     var duetOrg: String?
         get() = prefs.getString("duet_org", null)
         set(v) = prefs.edit().putString("duet_org", v).apply()

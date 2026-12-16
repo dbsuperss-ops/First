@@ -70,16 +70,17 @@ class ChatWidgetProvider : AppWidgetProvider() {
             val open = Intent(Intent.ACTION_VIEW, Uri.parse(store.openUrl(store.mode)))
             v.setOnClickPendingIntent(R.id.btn_open, PendingIntent.getActivity(context, 20 + store.mode.ordinal, open, FLAGS))
 
-            // 입력창·목록을 누르면 위젯 위에 대화 팝업
+            // 위젯 빈 곳·입력창을 누르면 위젯 전체가 눌린 것으로 처리된다.
+            // 그러면 런처가 위젯 전체의 화면 위치(sourceBounds)를 넘겨 주고, 대화창이 그 자리에서 펼쳐진다.
             val chat = Intent(context, ChatActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            val chatPi = PendingIntent.getActivity(context, 30, chat, FLAGS)
-            v.setOnClickPendingIntent(R.id.input_hint, chatPi)
-            v.setOnClickPendingIntent(R.id.btn_compose, chatPi)
-            v.setOnClickPendingIntent(R.id.conversation_empty, chatPi)
+                .putExtra(ChatActivity.EXTRA_FROM_WIDGET, true)
+            v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 30, chat, FLAGS))
             // 목록 항목 클릭 템플릿(가변이어야 항목별 fill-in이 붙는다)
             val template = PendingIntent.getActivity(
-                context, 31, Intent(context, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                context, 31,
+                Intent(context, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(ChatActivity.EXTRA_FROM_WIDGET, true).putExtra(ChatActivity.EXTRA_FROM_ITEM, true),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
             v.setPendingIntentTemplate(R.id.conversation_list, template)
