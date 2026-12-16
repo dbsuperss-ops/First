@@ -101,7 +101,7 @@ object WebFetch {
         if (res.status !in 200..299) {
             // 검사 화면이 다시 뜬 경우 다음 요청 때 페이지를 새로 열도록
             if (res.cf) synchronized(views) { ready.remove(origin) }
-            throw HttpError(res.status, res.cf, "HTTP ${res.status}")
+            throw HttpError(res.status, res.cf, "HTTP ${res.status} ${java.net.URL(url).path}${errorDetail(res.body)}")
         }
         return res.body
     }

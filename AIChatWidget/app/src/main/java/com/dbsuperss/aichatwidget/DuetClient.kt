@@ -13,40 +13,46 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
     private val origin = Agent.DUET.origin
 
     private fun call(path: String, method: String = "GET", body: JSONObject? = null, org: String? = null): String {
+        // anthropic-version이 없으면 채널 API가 400을 돌려준다(agent-tincan 참고)
         val headers = mutableMapOf("anthropic-version" to "2023-06-01")
         org?.let { headers["x-organization-uuid"] = it }
-        if (method != "GET") headers["Origin"] = origin
         try {
-            return http.request(method, origin + path, headers, body?.toString())
+            // 로그인한 그 브라우저(WebView) 안에서 보내야 claude.ai 보안 검사를 안정적으로 통과한다
+            return http.request(method, origin + path, headers, body?.toString(), viaBrowser = true)
         } catch (e: HttpError) {
             if (e.status == 401 || e.cloudflare || e.status in 300..399) throw SignInRequired(Agent.DUET)
             throw e
         }
     }
 
-    /** Duet 채널을 쓸 수 있는 조직을 찾는다. */
+    /** 채팅 기능이 있는 조직을 고른다(agent-tincan과 같은 방식). */
     private fun organization(): String {
         store.duetOrg?.let { return it }
         if (!http.hasCookie(origin, Agent.DUET.sessionCookie)) throw SignInRequired(Agent.DUET)
         val orgs = JSONArray(call("/api/organizations"))
+        if (orgs.length() == 0) throw SignInRequired(Agent.DUET)
+        var pick: JSONObject? = null
         for (i in 0 until orgs.length()) {
             val org = orgs.getJSONObject(i)
             val caps = org.optJSONArray("capabilities")?.toString() ?: ""
-            if (!caps.contains("\"chat\"")) continue
-            val uuid = org.getString("uuid")
-            try {
-                call("/v1/code/aibo/project", "POST", JSONObject().put("find_only", true), uuid)
-                store.duetOrg = uuid
-                return uuid
-            } catch (e: HttpError) {
-                if (e.status != 403 && e.status != 404) throw e
-            }
+            if (caps.contains("\"chat\"")) { pick = org; break }
         }
-        throw IllegalStateException("이 Claude 계정에서 Duet을 찾지 못했어요.")
+        val uuid = (pick ?: orgs.getJSONObject(0)).getString("uuid")
+        store.duetOrg = uuid
+        return uuid
     }
 
     /** 위젯 전용 비공개 채널(없으면 만든다). */
     private fun channel(org: String): Pair<String, JSONObject> {
+        // 사용자가 설정에서 직접 지정한 채널이 있으면 그것을 쓴다
+        store.duetManualChannel?.let { id ->
+            val meta = try {
+                JSONObject(call("/v1/code/channels/$id", org = org)).getJSONObject("channel")
+            } catch (e: HttpError) {
+                throw IllegalStateException("설정한 Duet 채널을 열 수 없어요(${e.message}).")
+            }
+            return id to meta
+        }
         store.duetChannel?.let { id ->
             try {
                 val meta = JSONObject(call("/v1/code/channels/$id", org = org)).getJSONObject("channel")
@@ -55,13 +61,20 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
                 if (e.status != 404 && e.status != 403) throw e
             }
         }
-        val created = JSONObject(
-            call(
-                "/v1/code/aibo/rooms", "POST",
-                JSONObject().put("name", "home-widget").put("client_request_id", UUID.randomUUID().toString()),
-                org,
+        val created = try {
+            JSONObject(
+                call(
+                    "/v1/code/aibo/rooms", "POST",
+                    JSONObject().put("name", "home-widget").put("client_request_id", UUID.randomUUID().toString()),
+                    org,
+                )
+            ).getJSONObject("channel")
+        } catch (e: HttpError) {
+            throw IllegalStateException(
+                "위젯용 Duet 채널을 만들지 못했어요(${e.message}). " +
+                    "앱 설정에서 Duet 채널 주소(claude.ai/duet/chan_…)를 붙여 넣어 주세요."
             )
-        ).getJSONObject("channel")
+        }
         val id = created.getString("id")
         store.duetChannel = id
         return id to created

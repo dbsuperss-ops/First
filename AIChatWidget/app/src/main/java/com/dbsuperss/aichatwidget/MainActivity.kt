@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.os.Bundle
 import android.webkit.CookieManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 
@@ -18,6 +19,26 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.login_dots).setOnClickListener { startActivity(LoginActivity.intent(this, Agent.DOTS)) }
         findViewById<Button>(R.id.logout_duet).setOnClickListener { logout(Agent.DUET) }
         findViewById<Button>(R.id.logout_dots).setOnClickListener { logout(Agent.DOTS) }
+        val channelInput = findViewById<EditText>(R.id.duet_channel)
+        channelInput.setText(Store(this).duetManualChannel?.let { "https://claude.ai/duet/$it" } ?: "")
+        findViewById<Button>(R.id.save_channel).setOnClickListener {
+            val text = channelInput.text.toString().trim()
+            val id = Regex("chan_[A-Za-z0-9]+").find(text)?.value
+            val store = Store(this)
+            if (text.isEmpty()) {
+                store.duetManualChannel = null
+                Toast.makeText(this, "위젯 전용 채널을 자동으로 사용합니다.", Toast.LENGTH_SHORT).show()
+            } else if (id == null) {
+                Toast.makeText(this, "chan_으로 시작하는 채널 주소를 넣어 주세요.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            } else {
+                store.duetManualChannel = id
+                Toast.makeText(this, "Duet 채널을 저장했어요.", Toast.LENGTH_SHORT).show()
+            }
+            store.setMessages(Agent.DUET, emptyList())
+            store.setStatus(Agent.DUET, "")
+            ChatWorker.refresh(this, Agent.DUET)
+        }
         findViewById<Button>(R.id.add_widget).setOnClickListener {
             val manager = AppWidgetManager.getInstance(this)
             if (manager.isRequestPinAppWidgetSupported) {

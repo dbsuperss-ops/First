@@ -28,6 +28,11 @@ class Store(context: Context) {
         get() = prefs.getString("duet_channel", null)
         set(v) = prefs.edit().putString("duet_channel", v).apply()
 
+    /** 설정에서 직접 입력한 Duet 채널(chan_…). 로그인을 다시 해도 유지된다. */
+    var duetManualChannel: String?
+        get() = prefs.getString("duet_manual_channel", null)
+        set(v) = prefs.edit().putString("duet_manual_channel", v).apply()
+
     fun messages(agent: Agent): List<ChatMessage> {
         val arr = JSONArray(prefs.getString("msgs_${agent.name}", "[]"))
         return (0 until arr.length()).map {

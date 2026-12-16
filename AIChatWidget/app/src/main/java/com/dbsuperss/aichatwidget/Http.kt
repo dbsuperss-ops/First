@@ -58,7 +58,7 @@ class Http(private val context: Context) {
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             if (status !in 200..299) {
                 val cf = conn.getHeaderField("cf-mitigated") == "challenge"
-                throw HttpError(status, cf, "HTTP $status ${URL(url).path}")
+                throw HttpError(status, cf, "HTTP $status ${URL(url).path}${errorDetail(text)}")
             }
             return text
         } finally {
@@ -66,4 +66,15 @@ class Http(private val context: Context) {
             cookies.flush()
         }
     }
+}
+
+/** 서버가 보낸 오류 설명을 짧게 뽑는다(원인 파악용). */
+fun errorDetail(body: String): String {
+    val msg = runCatching {
+        val o = org.json.JSONObject(body)
+        o.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+            ?: o.opt("detail")?.toString()?.takeIf { it.isNotBlank() }
+            ?: o.optString("message").takeIf { it.isNotBlank() }
+    }.getOrNull() ?: body.trim().take(120).takeIf { it.isNotEmpty() && !it.startsWith("<") }
+    return if (msg.isNullOrBlank()) "" else " · " + msg.take(160)
 }
