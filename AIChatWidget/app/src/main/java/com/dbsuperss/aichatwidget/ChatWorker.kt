@@ -26,6 +26,9 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val agent = Agent.valueOf(inputData.getString(KEY_AGENT)!!)
         val text = inputData.getString(KEY_TEXT)
         val fileUris = inputData.getStringArray(KEY_FILES)?.toList().orEmpty()
+        val localId = inputData.getString(KEY_LOCAL)
+        val quiet = inputData.getBoolean(KEY_QUIET, false)
+        var sent = false
         val store = Store(applicationContext)
         val client = agent.client(Http(applicationContext), store)
         fun update(status: String) {
@@ -34,21 +37,32 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         try {
             if (text.isNullOrBlank() && fileUris.isEmpty()) {
-                update("불러오는 중…")
+                if (!quiet) update("불러오는 중…")
                 save(store, agent, client.fetch())
-                update("")
+                // 백그라운드 새로고침은 진행 중인 '생각하는 중…' 같은 상태를 건드리지 않는다
+                if (!quiet || store.status(agent).startsWith("오류") || store.status(agent).contains("연결")) update("")
+                else ChatWidgetProvider.refreshAll(applicationContext)
                 return@withContext Result.success()
             }
             update(if (fileUris.isEmpty()) "보내는 중…" else "파일을 올리는 중…")
             val files = fileUris.map { readFile(Uri.parse(it)) }
             val sentId = client.send(text.orEmpty(), files)
+            sent = true
             update("생각하는 중…")
             val deadline = System.currentTimeMillis() + TIMEOUT_MS
             var last = ""
             var stableSince = System.currentTimeMillis()
             while (System.currentTimeMillis() < deadline) {
                 delay(POLL_MS)
-                val snap = client.fetch()
+                // 한 번의 네트워크 오류로 답장 기다리기를 멈추지 않는다
+                val snap = try {
+                    client.fetch()
+                } catch (e: SignInRequired) {
+                    throw e
+                } catch (e: Exception) {
+                    update("연결이 불안정해요. 다시 확인하는 중…")
+                    continue
+                }
                 save(store, agent, snap)
                 val mine = snap.messages.indexOfFirst { it.id == sentId }
                 val reply = if (mine < 0) "" else snap.messages.drop(mine + 1)
@@ -67,14 +81,18 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             update(if (last.isEmpty()) "아직 답이 없어요. ↻로 새로고침하세요." else "")
             Result.success()
         } catch (e: UnsupportedFeature) {
-            dropPending(store, agent)
+            dropPending(store, agent, localId)
             update(e.message ?: "지원하지 않는 기능이에요.")
             Result.failure()
         } catch (e: SignInRequired) {
+            if (!sent) dropPending(store, agent, localId)
             update(e.message ?: "로그인이 필요해요.")
             Result.failure()
         } catch (e: Exception) {
-            update("오류: ${e.message ?: e.javaClass.simpleName}")
+            // 백그라운드 새로고침의 일시적 실패는 조용히 넘긴다
+            if (quiet) return@withContext Result.success()
+            if (!sent) dropPending(store, agent, localId)
+            update(if (sent) "오류: ${e.message ?: e.javaClass.simpleName}" else "보내지 못했어요: ${e.message ?: e.javaClass.simpleName}")
             Result.failure()
         }
     }
@@ -100,9 +118,9 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return UploadFile(name, mime, bytes)
     }
 
-    /** 서버에 못 보낸 임시 메시지를 지운다. */
-    private fun dropPending(store: Store, agent: Agent) {
-        store.setMessages(agent, store.messages(agent).filterNot { it.id.startsWith("local-") })
+    /** 서버에 못 보낸 임시 메시지를 지운다(id를 알면 그것만). */
+    private fun dropPending(store: Store, agent: Agent, id: String?) {
+        store.setMessages(agent, store.messages(agent).filterNot { if (id != null) it.id == id else it.id.startsWith("local-") })
     }
 
     private fun save(store: Store, agent: Agent, snap: Snapshot) {
@@ -119,29 +137,61 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         private const val KEY_AGENT = "agent"
         private const val KEY_TEXT = "text"
         private const val KEY_FILES = "files"
+        private const val KEY_LOCAL = "local"
+        private const val KEY_QUIET = "quiet"
         private const val POLL_MS = 2_000L
         private const val TIMEOUT_MS = 4 * 60_000L
 
         /** files: (이름, content:// 주소) */
         fun send(context: Context, agent: Agent, text: String, files: List<Pair<String, Uri>> = emptyList()) {
             val store = Store(context)
+            val localId = "local-${System.nanoTime()}"
             store.setMessages(
                 agent,
                 store.messages(agent) + ChatMessage(
-                    "local-${System.nanoTime()}", true, text, Instant.now().toString(),
+                    localId, true, text, Instant.now().toString(),
                     files.map { Attachment(it.first, "local") },
                 ),
             )
             store.setStatus(agent, "보내는 중…")
             ChatWidgetProvider.refreshAll(context)
-            enqueue(context, agent, text, files.map { it.second.toString() }.toTypedArray())
+            enqueue(context, agent, text, files.map { it.second.toString() }.toTypedArray(), localId)
         }
 
-        fun refresh(context: Context, agent: Agent) = enqueue(context, agent, null, emptyArray())
+        fun refresh(context: Context, agent: Agent) = enqueue(context, agent, null, emptyArray(), null)
 
-        private fun enqueue(context: Context, agent: Agent, text: String?, files: Array<String>) {
+        private fun quietRequest(agent: Agent) = workDataOf(KEY_AGENT to agent.name, KEY_QUIET to true)
+        private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+        /** 알림이 온 직후: 몇 초 기다렸다가(서버 반영 시간) 조용히 새로고침. 연달아 오면 하나로 합친다. */
+        fun refreshSoon(context: Context, agent: Agent) {
             val req = OneTimeWorkRequestBuilder<ChatWorker>()
-                .setInputData(workDataOf(KEY_AGENT to agent.name, KEY_TEXT to text, KEY_FILES to files))
+                .setInputData(quietRequest(agent))
+                .setInitialDelay(3, java.util.concurrent.TimeUnit.SECONDS)
+                .setConstraints(online)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("notify-${agent.name}", ExistingWorkPolicy.REPLACE, req)
+        }
+
+        /** 15분마다(안드로이드 최소 주기) 두 에이전트를 조용히 새로고침. 여러 번 불러도 하나만 유지된다. */
+        fun schedulePeriodic(context: Context) {
+            Agent.values().forEach { agent ->
+                val req = androidx.work.PeriodicWorkRequestBuilder<ChatWorker>(15, java.util.concurrent.TimeUnit.MINUTES)
+                    .setInputData(quietRequest(agent))
+                    .setConstraints(online)
+                    .build()
+                WorkManager.getInstance(context)
+                    .enqueueUniquePeriodicWork("sync-${agent.name}", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+            }
+        }
+
+        fun cancelPeriodic(context: Context) {
+            Agent.values().forEach { WorkManager.getInstance(context).cancelUniqueWork("sync-${it.name}") }
+        }
+
+        private fun enqueue(context: Context, agent: Agent, text: String?, files: Array<String>, localId: String?) {
+            val req = OneTimeWorkRequestBuilder<ChatWorker>()
+                .setInputData(workDataOf(KEY_AGENT to agent.name, KEY_TEXT to text, KEY_FILES to files, KEY_LOCAL to localId))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             // 같은 에이전트로 보낸 메시지는 순서대로 처리

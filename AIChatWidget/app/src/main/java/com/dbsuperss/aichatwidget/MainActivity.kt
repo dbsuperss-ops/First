@@ -61,6 +61,10 @@ class MainActivity : Activity() {
             store.setStatus(Agent.DUET, "")
             ChatWorker.refresh(this, Agent.DUET)
         }
+        findViewById<Button>(R.id.notify_access).setOnClickListener {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        ChatWorker.schedulePeriodic(this)
         findViewById<Button>(R.id.add_widget).setOnClickListener {
             val manager = AppWidgetManager.getInstance(this)
             if (manager.isRequestPinAppWidgetSupported) {
@@ -70,13 +74,17 @@ class MainActivity : Activity() {
             }
         }
         Motion.pressable(
-            *(login.values + logout.values + listOf(R.id.save_channel, R.id.add_widget)).map { findViewById<View>(it) }.toTypedArray(),
+            *(login.values + logout.values + listOf(R.id.save_channel, R.id.add_widget, R.id.notify_access)).map { findViewById<View>(it) }.toTypedArray(),
             depth = 0.94f,
         )
     }
 
     override fun onResume() {
         super.onResume()
+        val notify = AgentNotificationListener.isEnabled(this)
+        findViewById<TextView>(R.id.sync_state).text =
+            if (notify) "15분마다, 그리고 알림이 올 때 바로 갱신해요." else "15분마다 갱신해요."
+        findViewById<View>(R.id.notify_access).visibility = if (notify) View.GONE else View.VISIBLE
         val http = Http(this)
         for ((agent, ids) in mapOf(
             Agent.DUET to Triple(R.id.state_duet, R.id.login_duet, R.id.logout_duet),
@@ -94,8 +102,9 @@ class MainActivity : Activity() {
         val cm = CookieManager.getInstance()
         cm.getCookie(agent.origin)?.split(';')?.map { it.substringBefore('=').trim() }?.filter { it.isNotEmpty() }?.forEach { name ->
             val host = agent.origin.removePrefix("https://")
-            cm.setCookie(agent.origin, "$name=; Max-Age=0; Path=/")
-            cm.setCookie(agent.origin, "$name=; Max-Age=0; Path=/; Domain=.$host")
+            // __Secure-/__Host- 쿠키는 Secure 속성 없이는 덮어쓸 수 없다
+            cm.setCookie(agent.origin, "$name=; Max-Age=0; Path=/; Secure")
+            if (!name.startsWith("__Host-")) cm.setCookie(agent.origin, "$name=; Max-Age=0; Path=/; Secure; Domain=.$host")
         }
         cm.flush()
         store.clearSession(agent)

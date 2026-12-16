@@ -46,7 +46,13 @@ class ChatActivity : Activity() {
     /** 위젯 자리(화면 좌표). 있으면 그 자리에서 펼치고, 없으면 아래에서 올라오는 시트. */
     private var anchor: android.graphics.Rect? = null
 
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> render() }
+    private var shownSig: String? = null
+
+    /** 지금 보고 있는 에이전트의 대화·상태가 바뀔 때만 다시 그린다. */
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        val mode = store.mode
+        if (key == "mode" || key == "msgs_${mode.name}" || key == "status_${mode.name}") render()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         store = Store(this)
@@ -240,7 +246,8 @@ class ChatActivity : Activity() {
         if (!intent.getBooleanExtra(EXTRA_FROM_WIDGET, false)) return null
         val src = intent.sourceBounds
         return if (intent.getBooleanExtra(EXTRA_FROM_ITEM, false)) {
-            store.widgetBounds ?: src
+            // 저장된 위젯 자리가 없으면 말풍선 자리 대신 아래 시트로 연다
+            store.widgetBounds
         } else {
             src?.also { store.widgetBounds = it }
         }
@@ -380,8 +387,18 @@ class ChatActivity : Activity() {
 
         val switched = shownMode != mode
         if (switched) shownIds.clear()
-        list.removeAllViews()
         val msgs = store.messages(mode)
+        val sig = msgs.joinToString("\u0000") { it.id + "\u0001" + it.text + "\u0001" + it.attachments.size }
+        val s = store.status(mode)
+        status.text = if (s.contains("로그인")) "$s 눌러서 로그인하세요." else s
+        status.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
+        breathe(s.endsWith("…"))
+        // 대화가 그대로면 목록을 다시 만들지 않는다(스크롤 위치·선택 유지)
+        if (!switched && sig == shownSig) return
+        shownSig = sig
+        val atBottom = scroll.getChildAt(0)?.let { it.bottom - (scroll.height + scroll.scrollY) <= 48 * resources.displayMetrics.density } ?: true
+        val arrived = msgs.any { it.id !in shownIds }
+        list.removeAllViews()
         if (msgs.isEmpty()) {
             list.addView(ChatBubbles.create(this, ChatMessage("empty", false, "${mode.label}와의 대화가 여기에 보여요.", ""), muted = true))
         }
@@ -400,11 +417,7 @@ class ChatActivity : Activity() {
         msgs.forEach { shownIds += it.id }
         shownMode = mode
 
-        val s = store.status(mode)
-        status.text = if (s.contains("로그인")) "$s 눌러서 로그인하세요." else s
-        status.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
-        breathe(s.endsWith("…"))
-        scroll.post { scroll.smoothScrollTo(0, list.height) }
+        if (switched || atBottom || arrived) scroll.post { scroll.smoothScrollTo(0, list.height) }
     }
 
     /** 작업 중일 때 상태 문구가 천천히 숨 쉰다(투명도만). */

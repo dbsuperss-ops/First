@@ -3,6 +3,7 @@ package com.dbsuperss.aichatwidget
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
@@ -19,12 +20,14 @@ object Downloads {
             val result = withContext(Dispatchers.IO) {
                 runCatching { agent.client(Http(app), Store(app)).download(attachment) }
             }
-            result.onSuccess { t ->
+            result.mapCatching { t ->
                 val safe = t.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "attachment" }
                 val req = DownloadManager.Request(Uri.parse(t.url))
                     .setTitle(safe)
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safe)
+                // Android 9 이하는 공용 다운로드 폴더에 쓰려면 저장소 권한이 필요하다
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safe)
+                else req.setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, safe)
                 t.mime?.let { req.setMimeType(it) }
                 t.headers.forEach { (k, v) -> req.addRequestHeader(k, v) }
                 (app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)

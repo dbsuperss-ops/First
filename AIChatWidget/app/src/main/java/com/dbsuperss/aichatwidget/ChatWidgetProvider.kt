@@ -14,8 +14,22 @@ import android.widget.RemoteViews
 class ChatWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        ChatWorker.schedulePeriodic(context)
         ids.forEach { manager.updateAppWidget(it, build(context, it)) }
         manager.notifyAppWidgetViewDataChanged(ids, R.id.conversation_list)
+    }
+
+    // 크기가 바뀌거나 위젯이 지워지면 저장한 위젯 자리는 더는 맞지 않는다
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) {
+        Store(context).widgetBounds = null
+    }
+
+    override fun onDisabled(context: Context) {
+        ChatWorker.cancelPeriodic(context)
+    }
+
+    override fun onDeleted(context: Context, ids: IntArray) {
+        Store(context).widgetBounds = null
     }
 
     override fun onReceive(context: Context, intent: Intent) {

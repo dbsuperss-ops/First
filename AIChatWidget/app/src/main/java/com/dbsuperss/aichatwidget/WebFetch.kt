@@ -111,7 +111,7 @@ object WebFetch {
             prepare(context, origin).get(30, TimeUnit.SECONDS)
         } catch (e: Exception) {
             synchronized(views) { ready.remove(origin) }
-            throw HttpError(403, true, "보안 확인을 통과하지 못했어요")
+            throw HttpError(0, false, "연결이 느리거나 끊겼어요")
         }
         val id = UUID.randomUUID().toString()
         val future = CompletableFuture<Res>()
