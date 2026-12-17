@@ -236,7 +236,7 @@ class ChatActivity : Activity() {
      */
     private fun fitCard() {
         val d = resources.displayMetrics.density
-        val others = card.height - scroll.height
+        val others = chromeHeight()
         if (others <= 0) return
         val contentH = root.height - root.paddingTop - root.paddingBottom
         val a = anchor
@@ -274,6 +274,30 @@ class ChatActivity : Activity() {
                 Motion.spring(card, DynamicAnimation.TRANSLATION_Y, 0f, 520f, 0.78f)
             }
         }
+    }
+
+    /**
+     * 대화 목록을 뺀 카드의 높이(손잡이·전환 버튼·상태·입력창·여백).
+     * 카드가 키보드에 눌려 잘려 있으면 화면에 보이는 높이는 0이 되기도 하므로, 각 부분을 제 크기로 다시 잰다.
+     */
+    private fun chromeHeight(): Int {
+        val inner = card.width - card.paddingLeft - card.paddingRight
+        if (inner <= 0) return 0
+        val group = card as android.view.ViewGroup
+        var h = card.paddingTop + card.paddingBottom
+        for (i in 0 until group.childCount) {
+            val c = group.getChildAt(i)
+            if (c.visibility == View.GONE) continue
+            val lp = c.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            h += lp.topMargin + lp.bottomMargin
+            if (c === scroll) continue
+            c.measure(
+                View.MeasureSpec.makeMeasureSpec(inner - lp.leftMargin - lp.rightMargin, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            h += c.measuredHeight
+        }
+        return h
     }
 
     private fun setScrollHeight(h: Int) {
