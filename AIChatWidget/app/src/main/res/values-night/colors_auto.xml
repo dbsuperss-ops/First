@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Auto: Android 12 미만 어두운 모드는 Midnight 색 -->
+    <color name="auto_bg">@color/midnight_bg</color>
+    <color name="auto_surface">@color/midnight_surface</color>
+    <color name="auto_surface2">@color/midnight_surface2</color>
+    <color name="auto_line">@color/midnight_line</color>
+    <color name="auto_text">@color/midnight_text</color>
+    <color name="auto_muted">@color/midnight_muted</color>
+    <color name="auto_accent">@color/midnight_accent</color>
+    <color name="auto_accent_pressed">@color/midnight_accent_pressed</color>
+    <color name="auto_on_accent">@color/midnight_on_accent</color>
+    <color name="auto_me_bubble">@color/midnight_me_bubble</color>
+    <color name="auto_scrim">@color/midnight_scrim</color>
+    <color name="auto_focus">@color/midnight_focus</color>
+</resources>

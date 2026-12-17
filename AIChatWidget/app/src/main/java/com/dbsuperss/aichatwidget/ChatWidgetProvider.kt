@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 
@@ -16,7 +17,10 @@ class ChatWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ChatWorker.schedulePeriodic(context)
         ids.forEach { manager.updateAppWidget(it, build(context, it)) }
-        manager.notifyAppWidgetViewDataChanged(ids, R.id.conversation_list)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            manager.notifyAppWidgetViewDataChanged(ids, R.id.conversation_list)
+        }
     }
 
     // 크기가 바뀌거나 위젯이 지워지면 저장한 위젯 자리는 더는 맞지 않는다
@@ -55,7 +59,11 @@ class ChatWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, ChatWidgetProvider::class.java))
             if (ids.isEmpty()) return
             ids.forEach { manager.updateAppWidget(it, build(context, it)) }
-            manager.notifyAppWidgetViewDataChanged(ids, R.id.conversation_list)
+            // Android 12 미만만 서비스에 목록을 다시 받아오라고 알린다(12+는 위에서 내용을 직접 담음)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                @Suppress("DEPRECATION")
+                manager.notifyAppWidgetViewDataChanged(ids, R.id.conversation_list)
+            }
         }
 
         private fun broadcast(context: Context, action: String, agent: Agent?, code: Int): PendingIntent {
@@ -68,12 +76,23 @@ class ChatWidgetProvider : AppWidgetProvider() {
             val store = Store(context)
             val v = paint(context, store.theme, store.mode, store.status(store.mode))
 
-            // 스크롤 목록: 위젯마다 따로 연결(서로 다른 Intent가 되도록 data에 id를 넣는다)
-            val svc = Intent(context, WidgetListService::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
-            @Suppress("DEPRECATION")
-            v.setRemoteAdapter(R.id.conversation_list, svc)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Android 12+: 목록 내용을 위젯에 바로 담는다(별도 서비스를 기다리지 않아 늦게 뜨거나 깜빡이지 않음)
+                val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(2)
+                store.messages(store.mode).forEach { m ->
+                    val row = item(context, store.theme, m)
+                    row.setOnClickFillInIntent(R.id.item_root, Intent())
+                    items.addItem(m.id.hashCode().toLong(), row)
+                }
+                v.setRemoteAdapter(R.id.conversation_list, items.build())
+            } else {
+                // 스크롤 목록: 위젯마다 따로 연결(서로 다른 Intent가 되도록 data에 id를 넣는다)
+                val svc = Intent(context, WidgetListService::class.java)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+                @Suppress("DEPRECATION")
+                v.setRemoteAdapter(R.id.conversation_list, svc)
+            }
             v.setEmptyView(R.id.conversation_list, R.id.conversation_empty)
 
             for (agent in Agent.entries) {
@@ -89,7 +108,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
             val chat = Intent(context, ChatActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra(ChatActivity.EXTRA_FROM_WIDGET, true)
-            v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 30, chat, FLAGS))
+            v.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, 30, chat, FLAGS))
             // 목록 항목 클릭 템플릿(가변이어야 항목별 fill-in이 붙는다)
             val template = PendingIntent.getActivity(
                 context, 31,
@@ -107,7 +126,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
             val v = RemoteViews(context.packageName, R.layout.widget_chat)
             val text = context.getColor(skin.text)
             val muted = context.getColor(skin.muted)
-            v.setInt(R.id.widget_root, "setBackgroundResource", skin.bg)
+            v.setInt(android.R.id.background, "setBackgroundResource", skin.bg)
             v.setInt(R.id.seg_track, "setBackgroundResource", skin.track)
             for (agent in Agent.entries) {
                 val id = if (agent == Agent.DUET) R.id.tab_duet else R.id.tab_dots

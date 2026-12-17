@@ -26,6 +26,7 @@ class ScreensTest {
         UiTheme.REFRACT to "Theme.Hall.Refract",
         UiTheme.MIDNIGHT to "Theme.Hall.Midnight",
         UiTheme.GLASS to "Theme.Hall.Glass",
+        UiTheme.AUTO to "Theme.Hall.Auto",
     )
 
     /** 배경화면 대신: 밝은 곳과 어두운 곳이 섞인 그라데이션(유리 대비 확인용, 흐림은 기기에서만). */
@@ -79,6 +80,17 @@ class ScreensTest {
         }
     }
 
+    /** 위젯 고르는 화면의 미리보기 레이아웃 */
+    @Test
+    fun preview() {
+        val ctx = paparazzi.context
+        val d = ctx.resources.displayMetrics.density
+        val root = android.widget.RemoteViews(ctx.packageName, R.layout.widget_preview).apply(ctx, FrameLayout(ctx))
+        val wall = FrameLayout(ctx)
+        wall.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (300 * d).toInt()))
+        paparazzi.snapshot(wall, "widget-preview")
+    }
+
     @Test
     fun settings() {
         for ((theme, style) in themes()) {
@@ -88,6 +100,7 @@ class ScreensTest {
                 UiTheme.REFRACT to (R.id.theme_refract to R.id.check_refract),
                 UiTheme.MIDNIGHT to (R.id.theme_midnight to R.id.check_midnight),
                 UiTheme.GLASS to (R.id.theme_glass to R.id.check_glass),
+                UiTheme.AUTO to (R.id.theme_auto to R.id.check_auto),
             )
             tiles.forEach { (t, ids) ->
                 root.findViewById<View>(ids.first).isSelected = t == theme

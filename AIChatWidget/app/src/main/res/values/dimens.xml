@@ -5,4 +5,7 @@
     <dimen name="square">0dp</dimen>
     <dimen name="glass_card">26dp</dimen>
     <dimen name="glass_inner">16dp</dimen>
+    <!-- 위젯 바깥·안쪽 둥글기(Android 12+는 시스템 값, values-v31) -->
+    <dimen name="widget_radius">22dp</dimen>
+    <dimen name="widget_inner_radius">14dp</dimen>
 </resources>

@@ -37,6 +37,16 @@ enum class UiTheme(
             bubbleMe = R.drawable.w_bubble_me_g, bubbleAgent = R.drawable.w_bubble_agent_g,
             text = R.color.glass_text, muted = R.color.glass_muted, accent = R.color.glass_accent, onAccent = R.color.glass_on_accent,
         ),
+    ),
+    /** 배경화면 색을 따른다(Android 12+). 그 아래에서는 밝은 모드 Refract, 어두운 모드 Midnight 색. */
+    AUTO(
+        "Auto", R.style.Theme_Hall_Auto, R.style.Theme_Hall_Popup_Auto,
+        WidgetSkin(
+            bg = R.drawable.w_bg_a, track = R.drawable.w_track_a, selected = R.drawable.w_sel_a, idle = R.drawable.w_idle_a,
+            input = R.drawable.w_input_a, send = R.drawable.w_send_a, icon = R.drawable.w_icon_a,
+            bubbleMe = R.drawable.w_bubble_me_a, bubbleAgent = R.drawable.w_bubble_agent_a,
+            text = R.color.auto_text, muted = R.color.auto_muted, accent = R.color.auto_accent, onAccent = R.color.auto_on_accent,
+        ),
     );
 }
 

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Auto: 배경화면 색을 따른다(Android 12+). 밝은/어두운 모드는 시스템 설정을 따른다. -->
+    <style name="Theme.Hall.Auto" parent="android:Theme.Material.NoActionBar">
+        <item name="hBg">@color/auto_bg</item>
+        <item name="hSurface">@color/auto_surface</item>
+        <item name="hSurface2">@color/auto_surface2</item>
+        <item name="hLine">@color/auto_line</item>
+        <item name="hText">@color/auto_text</item>
+        <item name="hMuted">@color/auto_muted</item>
+        <item name="hAccent">@color/auto_accent</item>
+        <item name="hAccentPressed">@color/auto_accent_pressed</item>
+        <item name="hOnAccent">@color/auto_on_accent</item>
+        <item name="hMeBubble">@color/auto_me_bubble</item>
+        <item name="hScrim">@color/auto_scrim</item>
+        <item name="hFocus">@color/auto_focus</item>
+        <item name="rCard">@dimen/refract_card</item>
+        <item name="rInner">@dimen/refract_inner</item>
+        <item name="rPill">@dimen/pill</item>
+        <item name="android:colorAccent">@color/auto_accent</item>
+        <item name="android:colorPrimary">@color/auto_accent</item>
+        <item name="android:colorControlActivated">@color/auto_accent</item>
+        <item name="android:textColorPrimary">@color/auto_text</item>
+        <item name="android:textColorSecondary">@color/auto_muted</item>
+        <item name="android:textColorHint">@color/auto_muted</item>
+        <item name="android:windowBackground">@color/auto_bg</item>
+        <item name="android:statusBarColor">@color/auto_bg</item>
+        <item name="android:navigationBarColor">@color/auto_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement" tools:targetApi="35">true</item>
+    </style>
+
+    <style name="Theme.Hall.Popup.Auto" parent="Theme.Hall.Auto">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -31,6 +31,7 @@ class MainActivity : Activity() {
             Triple(UiTheme.REFRACT, R.id.theme_refract, R.id.check_refract),
             Triple(UiTheme.MIDNIGHT, R.id.theme_midnight, R.id.check_midnight),
             Triple(UiTheme.GLASS, R.id.theme_glass, R.id.check_glass),
+            Triple(UiTheme.AUTO, R.id.theme_auto, R.id.check_auto),
         )
         for ((theme, id, check) in tiles) {
             findViewById<View>(check).visibility = if (store.theme == theme) View.VISIBLE else View.INVISIBLE

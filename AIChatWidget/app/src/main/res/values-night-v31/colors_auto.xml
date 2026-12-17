@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Auto: 배경화면에서 뽑은 시스템 색(어두운 모드) -->
+    <color name="auto_bg">@android:color/system_neutral1_900</color>
+    <color name="auto_surface">@android:color/system_neutral1_800</color>
+    <color name="auto_surface2">@android:color/system_neutral2_800</color>
+    <color name="auto_line">@android:color/system_neutral2_700</color>
+    <color name="auto_text">@android:color/system_neutral1_50</color>
+    <color name="auto_muted">@android:color/system_neutral2_200</color>
+    <color name="auto_accent">@android:color/system_accent1_200</color>
+    <color name="auto_accent_pressed">@android:color/system_accent1_100</color>
+    <color name="auto_on_accent">@android:color/system_accent1_800</color>
+    <color name="auto_me_bubble">@android:color/system_accent2_700</color>
+    <color name="auto_scrim">#99000000</color>
+    <color name="auto_focus">@android:color/system_accent1_100</color>
+</resources>

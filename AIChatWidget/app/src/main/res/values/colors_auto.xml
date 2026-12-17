@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Auto: Android 12 미만 밝은 모드는 Refract 색 -->
+    <color name="auto_bg">@color/refract_bg</color>
+    <color name="auto_surface">@color/refract_surface</color>
+    <color name="auto_surface2">@color/refract_surface2</color>
+    <color name="auto_line">@color/refract_line</color>
+    <color name="auto_text">@color/refract_text</color>
+    <color name="auto_muted">@color/refract_muted</color>
+    <color name="auto_accent">@color/refract_accent</color>
+    <color name="auto_accent_pressed">@color/refract_accent_pressed</color>
+    <color name="auto_on_accent">@color/refract_on_accent</color>
+    <color name="auto_me_bubble">@color/refract_me_bubble</color>
+    <color name="auto_scrim">@color/refract_scrim</color>
+    <color name="auto_focus">@color/refract_focus</color>
+</resources>
