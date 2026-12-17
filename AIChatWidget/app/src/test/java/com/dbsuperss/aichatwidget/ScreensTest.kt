@@ -47,7 +47,10 @@ class ScreensTest {
             val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
             android.graphics.Canvas(it).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.28f, size * 0.28f, p)
         }
-        return mapOf(Agent.DUET to logo(0xFFD97757.toInt()), Agent.DOTS to logo(0xFF111111.toInt()))
+        val dots = AppIcons.drawable(paparazzi.context, Agent.DOTS)!!
+        val dotsBitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            .also { dots.setBounds(0, 0, size, size); dots.draw(android.graphics.Canvas(it)) }
+        return mapOf(Agent.DUET to logo(0xFFD97757.toInt()), Agent.DOTS to dotsBitmap)
     }
 
     @Test
