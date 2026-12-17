@@ -164,10 +164,12 @@
                 android:tint="?attr/hMuted" />
         </LinearLayout>
 
+        <!-- 자리가 모자라면 대화 목록만 줄고(weight) 입력창·버튼은 제 크기를 지킨다 -->
         <ScrollView
             android:id="@+id/scroll"
             android:layout_width="match_parent"
             android:layout_height="300dp"
+            android:layout_weight="1"
             android:layout_marginTop="10dp"
             android:clipToPadding="false"
             android:fadingEdgeLength="16dp"

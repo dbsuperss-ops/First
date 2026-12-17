@@ -154,6 +154,27 @@ class ScreensTest {
         }
     }
 
+    /** 키보드가 올라와 자리가 좁을 때: 대화 목록이 줄고 입력창은 제 크기 그대로여야 한다 */
+    @Test
+    fun popupSqueezed() {
+        paparazzi.unsafeUpdateConfig(theme = "Theme.Hall.Midnight")
+        val ctx = paparazzi.context
+        val d = ctx.resources.displayMetrics.density
+        val root = paparazzi.inflate<View>(R.layout.activity_chat) as FrameLayout
+        val list = root.findViewById<LinearLayout>(R.id.messages)
+        sample.forEach { m -> list.addView(ChatBubbles.create(ctx, m) {}) }
+        val scroll = root.findViewById<View>(R.id.scroll)
+        scroll.layoutParams = scroll.layoutParams.apply { height = (500 * d).toInt() } // 일부러 너무 크게
+        root.setPadding(0, 0, 0, (560 * d).toInt()) // 키보드 자리
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec((412 * d).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((915 * d).toInt(), View.MeasureSpec.EXACTLY),
+        )
+        val input = root.findViewById<View>(R.id.input).parent as View
+        org.junit.Assert.assertTrue("입력창 높이 ${input.measuredHeight / d}dp", input.measuredHeight >= (52 * d).toInt())
+        paparazzi.snapshot(root, "popup-squeezed")
+    }
+
     /** 위젯 고르는 화면의 미리보기 레이아웃 */
     @Test
     fun preview() {
