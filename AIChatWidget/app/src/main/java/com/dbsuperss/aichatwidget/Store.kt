@@ -12,6 +12,17 @@ fun parseTime(s: String): Instant =
         ?: runCatching { Instant.parse(s) }.getOrNull()
         ?: Instant.EPOCH
 
+/**
+ * 시간 순서(오래된 것 → 새것)로 정렬한다.
+ * 서버가 최신 것부터 주는 경우가 있어서, 같은 시각인 메시지(한 답을 여러 조각으로 보낸 경우)도
+ * 서버가 보낸 순서를 거꾸로 따라가지 않도록 먼저 오래된 순으로 뒤집은 뒤 안정 정렬한다.
+ */
+fun chronological(list: List<ChatMessage>): List<ChatMessage> {
+    if (list.size < 2) return list
+    val newestFirst = parseTime(list.first().time) > parseTime(list.last().time)
+    return (if (newestFirst) list.asReversed() else list).sortedBy { parseTime(it.time) }
+}
+
 /** 위젯·팝업이 함께 보는 로컬 상태(현재 모드, 최근 대화, 진행 상태). */
 class Store(context: Context) {
     val prefs: SharedPreferences = context.getSharedPreferences("chat", Context.MODE_PRIVATE)

@@ -147,8 +147,7 @@ class DotsClient(private val http: Http) : AgentClient {
             val fromDot = m.optString("account_user_id") == dotMember
             out += ChatMessage(m.getString("id"), !fromDot, text.trim(), m.optString("created_at"), files)
         }
-        out.sortBy { parseTime(it.time) }
         // Dots는 "작업 중" 표시를 REST로 주지 않으므로 working=false. 대신 답장 안정 시간으로 판단.
-        return Snapshot(out, false, "$origin/")
+        return Snapshot(chronological(out), false, "$origin/")
     }
 }

@@ -138,7 +138,6 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
             if (text.isBlank() && files.isEmpty()) continue
             out += ChatMessage(m.getString("id"), !fromAgent, text.trim(), m.optString("created_at"), files)
         }
-        out.sortBy { it.time }
-        return Snapshot(out, working, "$origin/duet/$id")
+        return Snapshot(chronological(out), working, "$origin/duet/$id")
     }
 }
