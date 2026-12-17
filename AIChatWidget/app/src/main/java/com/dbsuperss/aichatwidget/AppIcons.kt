@@ -44,6 +44,29 @@ object AppIcons {
         return pick?.loadIcon(pm)
     }
 
+    /**
+     * 토론 탭 아이콘: Duet이 왼쪽 위, Dots가 오른쪽 아래에서 겹친다.
+     * 겹치는 자리는 Dots 둘레를 조금 비워 두 로고가 붙어 보이지 않게 한다.
+     */
+    fun debateBitmap(context: Context, sizePx: Int): Bitmap? {
+        val part = (sizePx * 0.68f).toInt()
+        val duet = bitmap(context, Agent.DUET, part) ?: return null
+        val dots = bitmap(context, Agent.DOTS, part) ?: return null
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        val off = (sizePx - part).toFloat()
+        val src = { b: Bitmap -> android.graphics.Rect(0, 0, b.width, b.height) }
+        c.drawBitmap(duet, src(duet), android.graphics.RectF(0f, 0f, part.toFloat(), part.toFloat()), null)
+        val gap = sizePx * 0.06f
+        val clear = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        }
+        val r = part * 0.28f + gap
+        c.drawRoundRect(off - gap, off - gap, sizePx + gap, sizePx + gap, r, r, clear)
+        c.drawBitmap(dots, src(dots), android.graphics.RectF(off, off, sizePx.toFloat(), sizePx.toFloat()), null)
+        return out
+    }
+
     /** 앱을 새로 깔거나 지웠을 때 다시 찾도록 */
     fun clear() = synchronized(cache) { cache.clear() }
 

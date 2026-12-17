@@ -16,7 +16,8 @@ object ChatBubbles {
     /** 위젯 목록처럼 글자만 쓰는 곳의 표시 문구. */
     fun label(m: ChatMessage): String {
         val files = m.attachments.joinToString("\n") { "첨부: ${it.name}" }
-        return listOf(m.text, files).filter { it.isNotBlank() }.joinToString("\n")
+        val who = m.speaker?.let { "${DebateWorker.short(it)}: " }.orEmpty()
+        return who + listOf(m.text, files).filter { it.isNotBlank() }.joinToString("\n")
     }
 
     fun create(
@@ -27,17 +28,45 @@ object ChatBubbles {
     ): LinearLayout {
         val d = context.resources.displayMetrics.density
         val pad = (10 * d).toInt()
+        // 토론: Duet은 왼쪽, Dots는 오른쪽, 주제는 가운데
+        val topic = message.id.startsWith("debate-topic")
+        val right = if (message.speaker != null) message.speaker == Agent.DOTS else message.fromMe && !topic
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = if (message.fromMe) Gravity.END else Gravity.START
+            gravity = when {
+                topic -> Gravity.CENTER_HORIZONTAL
+                right -> Gravity.END
+                else -> Gravity.START
+            }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = pad / 2
                 bottomMargin = pad / 2
             }
         }
         val side = { lp: LinearLayout.LayoutParams ->
-            if (message.fromMe) lp.marginStart = pad * 5 else lp.marginEnd = pad * 5
+            when {
+                topic -> { lp.marginStart = pad * 2; lp.marginEnd = pad * 2 }
+                right -> lp.marginStart = pad * 5
+                else -> lp.marginEnd = pad * 5
+            }
             lp
+        }
+        message.speaker?.let { who ->
+            // 누가 말했는지: 작은 로고와 이름
+            val name = TextView(context)
+            name.text = DebateWorker.short(who)
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            name.setTextColor(context.themeColor(R.attr.hMuted))
+            name.gravity = Gravity.CENTER_VERTICAL
+            val icon = (18 * d).toInt()
+            AppIcons.bitmap(context, who, icon)?.let { b ->
+                val dr = android.graphics.drawable.BitmapDrawable(context.resources, b)
+                dr.setBounds(0, 0, icon, icon)
+                name.setCompoundDrawablesRelative(dr, null, null, null)
+                name.compoundDrawablePadding = (6 * d).toInt()
+            }
+            name.setPadding(4, 0, 4, (4 * d).toInt())
+            box.addView(name)
         }
         if (message.text.isNotBlank()) {
             val tv = TextView(context)
@@ -48,6 +77,7 @@ object ChatBubbles {
             if (Build.VERSION.SDK_INT >= 33) tv.lineBreakWordStyle = LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE
             tv.setPadding(pad + 4, pad, pad + 4, pad)
             tv.setBackgroundResource(if (message.fromMe) R.drawable.bubble_me else R.drawable.bubble_agent)
+            if (topic) tv.gravity = Gravity.CENTER
             tv.setTextColor(context.themeColor(if (muted) R.attr.hMuted else R.attr.hText))
             tv.layoutParams = side(LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             box.addView(tv)

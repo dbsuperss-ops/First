@@ -37,13 +37,18 @@ class ChatActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var tabDuet: View
     private lateinit var tabDots: View
+    private lateinit var tabDebate: View
+    private lateinit var rounds: View
+    private lateinit var openBtn: View
+    private lateinit var attachBtn: View
     private lateinit var indicator: View
     private lateinit var pendingBox: LinearLayout
     private lateinit var send: ImageButton
 
     private val pending = ArrayList<Pair<String, Uri>>()
     private val shownIds = HashSet<String>()
-    private var shownMode: Agent? = null
+    /** 마지막으로 그린 화면: 에이전트 이름 또는 "DEBATE" */
+    private var shownMode: String? = null
     private var pulse: ObjectAnimator? = null
     private var closing = false
     /** 위젯 자리(화면 좌표). 있으면 그 자리에서 펼치고, 없으면 아래에서 올라오는 시트. */
@@ -53,8 +58,10 @@ class ChatActivity : Activity() {
 
     /** 지금 보고 있는 에이전트의 대화·상태가 바뀔 때만 다시 그린다. */
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        val mode = store.mode
-        if (key == "mode" || key == "msgs_${mode.name}" || key == "status_${mode.name}") render()
+        val view = viewKey()
+        if (key == "mode" || key == "debate" || key == "debate_running" || key == "debate_rounds" ||
+            key == "msgs_$view" || key == "status_$view"
+        ) render()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,6 +88,8 @@ class ChatActivity : Activity() {
         input = findViewById(R.id.input)
         tabDuet = findViewById(R.id.tab_duet)
         tabDots = findViewById(R.id.tab_dots)
+        tabDebate = findViewById(R.id.tab_debate)
+        rounds = findViewById(R.id.rounds)
         showLogos()
         indicator = findViewById(R.id.seg_indicator)
         pendingBox = findViewById(R.id.pending_files)
@@ -88,16 +97,30 @@ class ChatActivity : Activity() {
 
         tabDuet.setOnClickListener { switchTo(Agent.DUET) }
         tabDots.setOnClickListener { switchTo(Agent.DOTS) }
+        tabDebate.setOnClickListener { switchToDebate() }
         val open = findViewById<ImageButton>(R.id.btn_open)
+        openBtn = open
         open.setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(store.openUrl(store.mode)))) }
         val attach = findViewById<ImageButton>(R.id.btn_attach)
+        attachBtn = attach
         attach.setOnClickListener { pickFile() }
+        for ((id, n) in ROUND_CHIPS) {
+            val chip = findViewById<View>(id)
+            chip.setOnClickListener {
+                store.debateRounds = n
+                Motion.kick(chip)
+            }
+            Motion.pressable(chip, depth = 0.94f)
+        }
         send.setOnClickListener { send() }
         input.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
         status.setOnClickListener {
-            if (status.text.contains("로그인")) startActivity(LoginActivity.intent(this, store.mode))
+            if (status.text.contains("로그인")) {
+                val who = if (store.debate) Agent.values().firstOrNull { !loggedIn(it) } ?: store.mode else store.mode
+                startActivity(LoginActivity.intent(this, who))
+            }
         }
-        Motion.pressable(tabDuet, tabDots, depth = 0.95f)
+        Motion.pressable(tabDuet, tabDots, tabDebate, depth = 0.95f)
         Motion.pressable(open, attach, send, depth = 0.86f)
 
         anchor = resolveAnchor()
@@ -134,7 +157,7 @@ class ChatActivity : Activity() {
         super.onResume()
         store.prefs.registerOnSharedPreferenceChangeListener(listener)
         render()
-        ChatWorker.refresh(this, store.mode)
+        if (!store.debate) ChatWorker.refresh(this, store.mode)
     }
 
     override fun onPause() {
@@ -284,7 +307,11 @@ class ChatActivity : Activity() {
     // ---------- 전환 ----------
 
     private fun placeIndicator(animate: Boolean) {
-        val tab = if (store.mode == Agent.DUET) tabDuet else tabDots
+        val tab = when {
+            store.debate -> tabDebate
+            store.mode == Agent.DUET -> tabDuet
+            else -> tabDots
+        }
         if (tab.width == 0) return
         val lp = indicator.layoutParams
         if (lp.width != tab.width) {
@@ -297,13 +324,26 @@ class ChatActivity : Activity() {
     }
 
     private fun switchTo(agent: Agent) {
-        if (store.mode == agent) return
+        if (store.mode == agent && !store.debate) return
+        store.debate = false
         store.mode = agent
         placeIndicator(animate = true)
         ChatWidgetProvider.refreshAll(this)
         ChatWorker.refresh(this, agent)
         render()
     }
+
+    private fun switchToDebate() {
+        if (store.debate) return
+        store.debate = true
+        placeIndicator(animate = true)
+        ChatWidgetProvider.refreshAll(this)
+        render()
+    }
+
+    private fun viewKey() = if (store.debate) "DEBATE" else store.mode.name
+
+    private fun loggedIn(agent: Agent) = Http(this).hasCookie(agent.origin, agent.sessionCookie)
 
     // ---------- 첨부 ----------
 
@@ -376,10 +416,11 @@ class ChatActivity : Activity() {
     // ---------- 보내기 ----------
 
     private fun send() {
+        if (store.debate) return debate()
         val text = input.text.toString().trim()
         if (text.isEmpty() && pending.isEmpty()) return
         val agent = store.mode
-        if (!Http(this).hasCookie(agent.origin, agent.sessionCookie)) {
+        if (!loggedIn(agent)) {
             startActivity(LoginActivity.intent(this, agent))
             return
         }
@@ -391,6 +432,26 @@ class ChatActivity : Activity() {
         ChatWorker.send(this, agent, text, files)
     }
 
+    /** 토론 화면의 보내기 버튼: 진행 중이면 멈추고, 아니면 입력한 주제로 시작한다. */
+    private fun debate() {
+        if (store.debateRunning) {
+            Motion.kick(send)
+            DebateWorker.stop(this)
+            return
+        }
+        val topic = input.text.toString().trim()
+        if (topic.isEmpty()) return
+        // 둘 다 로그인돼 있어야 토론할 수 있다
+        Agent.values().firstOrNull { !loggedIn(it) }?.let {
+            Toast.makeText(this, "토론하려면 ${it.label}에도 로그인해 주세요.", Toast.LENGTH_SHORT).show()
+            startActivity(LoginActivity.intent(this, it))
+            return
+        }
+        Motion.kick(send)
+        input.setText("")
+        DebateWorker.start(this, topic)
+    }
+
     // ---------- 그리기 ----------
 
     /** 설치된 앱의 아이콘을 탭 로고로. 없으면 글자 이름을 그대로 둔다. */
@@ -399,8 +460,9 @@ class ChatActivity : Activity() {
         for ((agent, icon, label) in listOf(
             Triple(Agent.DUET, R.id.icon_duet, R.id.label_duet),
             Triple(Agent.DOTS, R.id.icon_dots, R.id.label_dots),
+            Triple(null, R.id.icon_debate, R.id.label_debate),
         )) {
-            val b = AppIcons.bitmap(this, agent, size) ?: continue
+            val b = (if (agent == null) AppIcons.debateBitmap(this, size) else AppIcons.bitmap(this, agent, size)) ?: continue
             findViewById<android.widget.ImageView>(icon).apply { setImageBitmap(b); visibility = View.VISIBLE }
             findViewById<View>(label).visibility = View.GONE
         }
@@ -408,19 +470,42 @@ class ChatActivity : Activity() {
 
     private fun render() {
         val mode = store.mode
-        tabDuet.isSelected = mode == Agent.DUET
-        tabDots.isSelected = mode == Agent.DOTS
+        val debating = store.debate
+        val running = debating && store.debateRunning
+        tabDuet.isSelected = !debating && mode == Agent.DUET
+        tabDots.isSelected = !debating && mode == Agent.DOTS
+        tabDebate.isSelected = debating
         // 고르지 않은 쪽 로고는 흐리게
-        findViewById<View>(R.id.icon_duet).alpha = if (mode == Agent.DUET) 1f else 0.5f
-        findViewById<View>(R.id.icon_dots).alpha = if (mode == Agent.DOTS) 1f else 0.5f
+        findViewById<View>(R.id.icon_duet).alpha = if (tabDuet.isSelected) 1f else 0.5f
+        findViewById<View>(R.id.icon_dots).alpha = if (tabDots.isSelected) 1f else 0.5f
+        findViewById<View>(R.id.icon_debate).alpha = if (debating) 1f else 0.5f
         placeIndicator(animate = false)
-        input.hint = "${mode.label}에게 메시지"
+        input.hint = when {
+            running -> "토론이 진행 중이에요"
+            debating -> "토론 주제를 입력하세요"
+            else -> "${mode.label}에게 메시지"
+        }
+        input.isEnabled = !running
+        // 토론 화면: 첨부·앱 열기 대신 횟수 고르기, 진행 중엔 보내기가 멈추기로
+        openBtn.visibility = if (debating) View.GONE else View.VISIBLE
+        attachBtn.visibility = if (debating) View.GONE else View.VISIBLE
+        rounds.visibility = if (debating && !running) View.VISIBLE else View.GONE
+        val picked = store.debateRounds
+        for ((id, n) in ROUND_CHIPS) findViewById<View>(id).isSelected = n == picked
+        send.setImageResource(if (running) R.drawable.ic_close else R.drawable.ic_send)
+        send.contentDescription = when {
+            running -> "토론 멈추기"
+            debating -> "토론 시작"
+            else -> "보내기"
+        }
+        if (debating && pending.isNotEmpty()) { pending.clear(); renderPending() }
 
-        val switched = shownMode != mode
+        val view = viewKey()
+        val switched = shownMode != view
         if (switched) shownIds.clear()
-        val msgs = store.messages(mode)
+        val msgs = store.currentMessages()
         val sig = msgs.joinToString("\u0000") { it.id + "\u0001" + it.text + "\u0001" + it.attachments.size }
-        val s = store.status(mode)
+        val s = store.currentStatus()
         status.text = if (s.contains("로그인")) "$s 눌러서 로그인하세요." else s
         status.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
         breathe(s.endsWith("…"))
@@ -431,7 +516,9 @@ class ChatActivity : Activity() {
         val arrived = msgs.any { it.id !in shownIds }
         list.removeAllViews()
         if (msgs.isEmpty()) {
-            list.addView(ChatBubbles.create(this, ChatMessage("empty", false, "${mode.label}와의 대화가 여기에 보여요.", ""), muted = true))
+            val hint = if (debating) "주제를 주면 Duet와 Dots가 번갈아 토론해요. 둘 다 로그인돼 있어야 해요."
+            else "${mode.label}와의 대화가 여기에 보여요."
+            list.addView(ChatBubbles.create(this, ChatMessage("empty", false, hint, ""), muted = true))
         }
         val d = resources.displayMetrics.density
         var delay = 0L
@@ -446,7 +533,7 @@ class ChatActivity : Activity() {
         }
         shownIds.clear()
         msgs.forEach { shownIds += it.id }
-        shownMode = mode
+        shownMode = view
 
         if (switched || atBottom || arrived) scroll.post { scroll.smoothScrollTo(0, list.height) }
     }
@@ -473,5 +560,6 @@ class ChatActivity : Activity() {
         const val EXTRA_FROM_WIDGET = "from_widget"
         const val EXTRA_FROM_ITEM = "from_item"
         private const val PICK = 41
+        private val ROUND_CHIPS = listOf(R.id.round_2 to 2, R.id.round_3 to 3, R.id.round_5 to 5, R.id.round_10 to DEBATE_ENDLESS)
     }
 }

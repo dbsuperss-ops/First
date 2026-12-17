@@ -12,6 +12,9 @@ fun parseTime(s: String): Instant =
         ?: runCatching { Instant.parse(s) }.getOrNull()
         ?: Instant.EPOCH
 
+/** 토론 횟수에서 '계속'을 뜻하는 값(각자 10번에서 멈춘다) */
+const val DEBATE_ENDLESS = 10
+
 /** 위젯·팝업이 함께 보는 로컬 상태(현재 모드, 최근 대화, 진행 상태). */
 class Store(context: Context) {
     val prefs: SharedPreferences = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
@@ -43,8 +46,36 @@ class Store(context: Context) {
         get() = prefs.getString("duet_manual_channel", null)
         set(v) = prefs.edit().putString("duet_manual_channel", v).apply()
 
-    fun messages(agent: Agent): List<ChatMessage> {
-        val arr = JSONArray(prefs.getString("msgs_${agent.name}", "[]"))
+    fun messages(agent: Agent): List<ChatMessage> = load("msgs_${agent.name}")
+    fun setMessages(agent: Agent, list: List<ChatMessage>) = save("msgs_${agent.name}", list)
+
+    // ---------- 토론 ----------
+
+    /** 지금 보는 화면이 토론인지(아니면 mode의 에이전트와 대화) */
+    var debate: Boolean
+        get() = prefs.getBoolean("debate", false)
+        set(v) = prefs.edit().putBoolean("debate", v).apply()
+
+    /** 토론 횟수(각자 몇 번씩 말할지). 계속 = DEBATE_ENDLESS */
+    var debateRounds: Int
+        get() = prefs.getInt("debate_rounds", 3)
+        set(v) = prefs.edit().putInt("debate_rounds", v).apply()
+
+    var debateRunning: Boolean
+        get() = prefs.getBoolean("debate_running", false)
+        set(v) = prefs.edit().putBoolean("debate_running", v).apply()
+
+    fun debateMessages(): List<ChatMessage> = load("msgs_DEBATE")
+    fun setDebateMessages(list: List<ChatMessage>) = save("msgs_DEBATE", list, keep = 60)
+    fun debateStatus(): String = prefs.getString("status_DEBATE", "") ?: ""
+    fun setDebateStatus(s: String) = prefs.edit().putString("status_DEBATE", s).apply()
+
+    /** 위젯·대화창이 지금 보여줄 대화와 상태 */
+    fun currentMessages(): List<ChatMessage> = if (debate) debateMessages() else messages(mode)
+    fun currentStatus(): String = if (debate) debateStatus() else status(mode)
+
+    private fun load(key: String): List<ChatMessage> {
+        val arr = JSONArray(prefs.getString(key, "[]"))
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             val atts = o.optJSONArray("files")
@@ -54,18 +85,21 @@ class Store(context: Context) {
                     val a = atts.getJSONObject(i)
                     Attachment(a.getString("name"), a.getString("ref"))
                 },
+                o.optString("who").takeIf { it.isNotEmpty() }?.let { runCatching { Agent.valueOf(it) }.getOrNull() },
             )
         }
     }
 
-    fun setMessages(agent: Agent, list: List<ChatMessage>) {
+    private fun save(key: String, list: List<ChatMessage>, keep: Int = 30) {
         val arr = JSONArray()
-        list.takeLast(30).forEach {
+        list.takeLast(keep).forEach {
             val files = JSONArray()
             it.attachments.forEach { a -> files.put(JSONObject().put("name", a.name).put("ref", a.ref)) }
-            arr.put(JSONObject().put("id", it.id).put("me", it.fromMe).put("text", it.text).put("time", it.time).put("files", files))
+            val o = JSONObject().put("id", it.id).put("me", it.fromMe).put("text", it.text).put("time", it.time).put("files", files)
+            it.speaker?.let { w -> o.put("who", w.name) }
+            arr.put(o)
         }
-        prefs.edit().putString("msgs_${agent.name}", arr.toString()).apply()
+        prefs.edit().putString(key, arr.toString()).apply()
     }
 
     /** 진행 상태 문구: "보내는 중…", "생각하는 중…", 오류 문구, 또는 빈 문자열 */

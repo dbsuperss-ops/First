@@ -19,7 +19,7 @@
             style="@style/Hall.Title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="AI 대화 위젯" />
+            android:text="Doets" />
 
         <TextView
             style="@style/Hall.Note"

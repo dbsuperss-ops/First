@@ -60,7 +60,7 @@ class ScreensTest {
             paparazzi.unsafeUpdateConfig(theme = style)
             val ctx = paparazzi.context
             val d = ctx.resources.displayMetrics.density
-            val root = ChatWidgetProvider.paint(ctx, theme, Agent.DUET, "").apply(ctx, FrameLayout(ctx))
+            val root = ChatWidgetProvider.paint(ctx, theme, Agent.DUET, false, "").apply(ctx, FrameLayout(ctx))
             // 위젯 목록은 원격 어댑터 대신 같은 항목 RemoteViews로 채워 그린다
             val listView = root.findViewById<ListView>(R.id.conversation_list)
             val parent = listView.parent as FrameLayout
@@ -86,15 +86,72 @@ class ScreensTest {
             val root = paparazzi.inflate<View>(R.layout.activity_chat)
             root.findViewById<View>(R.id.tab_duet).isSelected = true
             val ind = root.findViewById<View>(R.id.seg_indicator)
-            ind.layoutParams = ind.layoutParams.apply { width = (150 * paparazzi.context.resources.displayMetrics.density).toInt() }
+            ind.layoutParams = ind.layoutParams.apply { width = (100 * paparazzi.context.resources.displayMetrics.density).toInt() }
             val logos = fakeLogos((30 * paparazzi.context.resources.displayMetrics.density).toInt())
             for ((agent, icon, label) in listOf(Triple(Agent.DUET, R.id.icon_duet, R.id.label_duet), Triple(Agent.DOTS, R.id.icon_dots, R.id.label_dots))) {
                 root.findViewById<android.widget.ImageView>(icon).apply { setImageBitmap(logos[agent]); visibility = View.VISIBLE; alpha = if (agent == Agent.DUET) 1f else 0.5f }
                 root.findViewById<View>(label).visibility = View.GONE
             }
+            AppIcons.override = logos
+            root.findViewById<android.widget.ImageView>(R.id.icon_debate).apply {
+                setImageBitmap(AppIcons.debateBitmap(paparazzi.context, logos.getValue(Agent.DUET).width)); visibility = View.VISIBLE; alpha = 0.5f
+            }
+            root.findViewById<View>(R.id.label_debate).visibility = View.GONE
             val list = root.findViewById<LinearLayout>(R.id.messages)
             sample.forEach { m -> list.addView(ChatBubbles.create(paparazzi.context, m) {}) }
             paparazzi.snapshot(wallpaper(theme, root), "popup-${theme.name.lowercase()}")
+        }
+    }
+
+    private val debateSample = listOf(
+        ChatMessage("debate-topic-1", true, "주제: 재택근무가 사무실 근무보다 나은가", ""),
+        ChatMessage("d0", false, "재택은 출퇴근 시간을 없애 집중할 시간을 돌려줍니다. 성과로 평가하는 팀이라면 생산성도 떨어지지 않아요.", "", speaker = Agent.DUET),
+        ChatMessage("d1", false, "집중 시간은 늘지만, 새로 들어온 사람이 옆에서 배우는 기회는 줄어요. 신입에게는 사무실이 더 낫습니다.", "", speaker = Agent.DOTS),
+    )
+
+    /** 토론 화면: 합친 아이콘 탭, 말한 사람 표시, 횟수 고르기 */
+    @Test
+    fun debate() {
+        for ((theme, style) in themes().take(2)) {
+            paparazzi.unsafeUpdateConfig(theme = style)
+            val ctx = paparazzi.context
+            val d = ctx.resources.displayMetrics.density
+            val logos = fakeLogos((30 * d).toInt())
+            AppIcons.override = logos
+            val root = paparazzi.inflate<View>(R.layout.activity_chat)
+            root.findViewById<View>(R.id.tab_debate).isSelected = true
+            for ((agent, icon, label) in listOf(Triple(Agent.DUET, R.id.icon_duet, R.id.label_duet), Triple(Agent.DOTS, R.id.icon_dots, R.id.label_dots))) {
+                root.findViewById<android.widget.ImageView>(icon).apply { setImageBitmap(logos[agent]); visibility = View.VISIBLE; alpha = 0.5f }
+                root.findViewById<View>(label).visibility = View.GONE
+            }
+            root.findViewById<android.widget.ImageView>(R.id.icon_debate).apply { setImageBitmap(AppIcons.debateBitmap(ctx, (30 * d).toInt())); visibility = View.VISIBLE }
+            root.findViewById<View>(R.id.label_debate).visibility = View.GONE
+            // 표시 막대를 세 번째 칸으로(실기기에서는 placeIndicator가 한다)
+            val ind = root.findViewById<View>(R.id.seg_indicator)
+            ind.layoutParams = ind.layoutParams.apply { width = (100 * d).toInt() }
+            ind.translationX = 200 * d
+            root.findViewById<View>(R.id.rounds).visibility = View.VISIBLE
+            root.findViewById<View>(R.id.round_3).isSelected = true
+            root.findViewById<View>(R.id.btn_open).visibility = View.GONE
+            root.findViewById<View>(R.id.btn_attach).visibility = View.GONE
+            root.findViewById<android.widget.EditText>(R.id.input).hint = "토론 주제를 입력하세요"
+            root.findViewById<android.widget.TextView>(R.id.status).apply { text = "Duet 차례 (3/6)"; visibility = View.VISIBLE }
+            val list = root.findViewById<LinearLayout>(R.id.messages)
+            debateSample.forEach { m -> list.addView(ChatBubbles.create(ctx, m)) }
+            paparazzi.snapshot(root, "debate-popup-${theme.name.lowercase()}")
+
+            val w = ChatWidgetProvider.paint(ctx, theme, Agent.DUET, true, "Dots 차례 (2/6)").apply(ctx, FrameLayout(ctx))
+            val listView = w.findViewById<ListView>(R.id.conversation_list)
+            val parent = listView.parent as FrameLayout
+            parent.removeAllViews()
+            val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            debateSample.forEach { m -> column.addView(ChatWidgetProvider.item(ctx, theme, m).apply(ctx, column)) }
+            parent.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM))
+            val wall = FrameLayout(ctx)
+            wall.setBackgroundColor(0xFF8A9BA8.toInt())
+            wall.setPadding((16 * d).toInt(), (40 * d).toInt(), (16 * d).toInt(), (40 * d).toInt())
+            wall.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (360 * d).toInt()))
+            paparazzi.snapshot(wall, "debate-widget-${theme.name.lowercase()}")
         }
     }
 

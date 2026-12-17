@@ -41,7 +41,12 @@ class ChatWidgetProvider : AppWidgetProvider() {
         val store = Store(context)
         when (intent.action) {
             ACTION_SELECT -> {
-                store.mode = Agent.valueOf(intent.getStringExtra(EXTRA_AGENT)!!)
+                val pick = intent.getStringExtra(EXTRA_AGENT)
+                if (pick == DEBATE) store.debate = true
+                else {
+                    store.debate = false
+                    store.mode = Agent.valueOf(pick!!)
+                }
                 refreshAll(context)
             }
             ACTION_REFRESH -> ChatWorker.refresh(context, store.mode)
@@ -52,6 +57,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
         const val ACTION_SELECT = "com.dbsuperss.aichatwidget.SELECT"
         const val ACTION_REFRESH = "com.dbsuperss.aichatwidget.REFRESH"
         const val EXTRA_AGENT = "agent"
+        private const val DEBATE = "DEBATE"
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
         fun refreshAll(context: Context) {
@@ -66,20 +72,20 @@ class ChatWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun broadcast(context: Context, action: String, agent: Agent?, code: Int): PendingIntent {
+        private fun broadcast(context: Context, action: String, agent: String?, code: Int): PendingIntent {
             val i = Intent(context, ChatWidgetProvider::class.java).setAction(action)
-            agent?.let { i.putExtra(EXTRA_AGENT, it.name) }
+            agent?.let { i.putExtra(EXTRA_AGENT, it) }
             return PendingIntent.getBroadcast(context, code, i, FLAGS)
         }
 
         fun build(context: Context, widgetId: Int): RemoteViews {
             val store = Store(context)
-            val v = paint(context, store.theme, store.mode, store.status(store.mode))
+            val v = paint(context, store.theme, store.mode, store.debate, store.currentStatus())
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // Android 12+: 목록 내용을 위젯에 바로 담는다(별도 서비스를 기다리지 않아 늦게 뜨거나 깜빡이지 않음)
                 val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(2)
-                store.messages(store.mode).forEach { m ->
+                store.currentMessages().forEach { m ->
                     val row = item(context, store.theme, m)
                     row.setOnClickFillInIntent(R.id.item_root, Intent())
                     items.addItem(m.id.hashCode().toLong(), row)
@@ -97,8 +103,9 @@ class ChatWidgetProvider : AppWidgetProvider() {
 
             for (agent in Agent.entries) {
                 val id = if (agent == Agent.DUET) R.id.tab_duet else R.id.tab_dots
-                v.setOnClickPendingIntent(id, broadcast(context, ACTION_SELECT, agent, agent.ordinal + 1))
+                v.setOnClickPendingIntent(id, broadcast(context, ACTION_SELECT, agent.name, agent.ordinal + 1))
             }
+            v.setOnClickPendingIntent(R.id.tab_debate, broadcast(context, ACTION_SELECT, DEBATE, 5))
             v.setOnClickPendingIntent(R.id.btn_refresh, broadcast(context, ACTION_REFRESH, null, 10))
             val open = Intent(Intent.ACTION_VIEW, Uri.parse(store.openUrl(store.mode)))
             v.setOnClickPendingIntent(R.id.btn_open, PendingIntent.getActivity(context, 20 + store.mode.ordinal, open, FLAGS))
@@ -121,7 +128,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
         }
 
         /** 테마에 맞게 위젯을 칠한다(클릭 연결 없이). 렌더링 테스트에서도 쓴다. */
-        fun paint(context: Context, theme: UiTheme, mode: Agent, status: String): RemoteViews {
+        fun paint(context: Context, theme: UiTheme, mode: Agent, debate: Boolean, status: String): RemoteViews {
             val skin = theme.widget
             val v = RemoteViews(context.packageName, R.layout.widget_chat)
             val text = context.getColor(skin.text)
@@ -134,7 +141,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
                 val tab = if (duet) R.id.tab_duet else R.id.tab_dots
                 val icon = if (duet) R.id.icon_duet else R.id.icon_dots
                 val label = if (duet) R.id.label_duet else R.id.label_dots
-                val selected = agent == mode
+                val selected = !debate && agent == mode
                 v.setInt(tab, "setBackgroundResource", if (selected) skin.selected else skin.idle)
                 v.setTextColor(label, if (selected) context.getColor(skin.onAccent) else text)
                 // 설치된 앱 아이콘이 있으면 로고만, 없으면 글자 이름
@@ -149,17 +156,35 @@ class ChatWidgetProvider : AppWidgetProvider() {
                     v.setViewVisibility(label, View.VISIBLE)
                 }
             }
+            // 토론 탭: 두 로고를 합친 아이콘
+            v.setInt(R.id.tab_debate, "setBackgroundResource", if (debate) skin.selected else skin.idle)
+            v.setTextColor(R.id.label_debate, if (debate) context.getColor(skin.onAccent) else text)
+            val both = AppIcons.debateBitmap(context, iconPx)
+            if (both != null) {
+                v.setImageViewBitmap(R.id.icon_debate, both)
+                v.setInt(R.id.icon_debate, "setImageAlpha", if (debate) 255 else 130)
+                v.setViewVisibility(R.id.icon_debate, View.VISIBLE)
+                v.setViewVisibility(R.id.label_debate, View.GONE)
+            } else {
+                v.setViewVisibility(R.id.icon_debate, View.GONE)
+                v.setViewVisibility(R.id.label_debate, View.VISIBLE)
+            }
             for (id in listOf(R.id.btn_refresh, R.id.btn_open)) {
                 v.setInt(id, "setBackgroundResource", skin.icon)
                 v.setInt(id, "setColorFilter", muted)
+                // 토론은 한 앱의 대화가 아니라서 새로고침·앱 열기가 없다
+                v.setViewVisibility(id, if (debate) View.GONE else View.VISIBLE)
             }
             v.setInt(R.id.input_hint, "setBackgroundResource", skin.input)
             v.setTextColor(R.id.input_hint, muted)
-            v.setTextViewText(R.id.input_hint, "${mode.label}에게 메시지")
+            v.setTextViewText(R.id.input_hint, if (debate) "토론 주제 입력" else "${mode.label}에게 메시지")
             v.setInt(R.id.btn_compose, "setBackgroundResource", skin.send)
             v.setInt(R.id.btn_compose, "setColorFilter", context.getColor(skin.onAccent))
             v.setTextColor(R.id.conversation_empty, muted)
-            v.setTextViewText(R.id.conversation_empty, "아래 입력창을 눌러 ${mode.label}와 대화를 시작하세요.")
+            v.setTextViewText(
+                R.id.conversation_empty,
+                if (debate) "아래 입력창을 눌러 주제를 주면 Duet와 Dots가 토론해요." else "아래 입력창을 눌러 ${mode.label}와 대화를 시작하세요.",
+            )
             v.setTextViewText(R.id.status, status)
             v.setTextColor(R.id.status, context.getColor(skin.accent))
             v.setViewVisibility(R.id.status, if (status.isEmpty()) View.GONE else View.VISIBLE)
@@ -169,7 +194,9 @@ class ChatWidgetProvider : AppWidgetProvider() {
         /** 목록의 한 줄. 렌더링 테스트에서도 쓴다. */
         fun item(context: Context, theme: UiTheme, m: ChatMessage): RemoteViews {
             val skin = theme.widget
-            val v = RemoteViews(context.packageName, if (m.fromMe) R.layout.widget_item_me else R.layout.widget_item_agent)
+            // 토론에서는 Dots가 오른쪽, Duet이 왼쪽
+            val right = if (m.speaker != null) m.speaker == Agent.DOTS else m.fromMe
+            val v = RemoteViews(context.packageName, if (right) R.layout.widget_item_me else R.layout.widget_item_agent)
             v.setInt(R.id.item_text, "setBackgroundResource", if (m.fromMe) skin.bubbleMe else skin.bubbleAgent)
             v.setTextColor(R.id.item_text, context.getColor(skin.text))
             v.setTextViewText(R.id.item_text, ChatBubbles.label(m))

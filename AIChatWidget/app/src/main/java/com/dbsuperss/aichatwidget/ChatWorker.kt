@@ -38,7 +38,7 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         try {
             if (text.isNullOrBlank() && fileUris.isEmpty()) {
                 if (!quiet) update("불러오는 중…")
-                save(store, agent, client.fetch())
+                saveSnapshot(store, agent, client.fetch())
                 // 백그라운드 새로고침은 진행 중인 '생각하는 중…' 같은 상태를 건드리지 않는다
                 if (!quiet || store.status(agent).startsWith("오류") || store.status(agent).contains("연결")) update("")
                 else ChatWidgetProvider.refreshAll(applicationContext)
@@ -63,7 +63,7 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     update("연결이 불안정해요. 다시 확인하는 중…")
                     continue
                 }
-                save(store, agent, snap)
+                saveSnapshot(store, agent, snap)
                 val mine = snap.messages.indexOfFirst { it.id == sentId }
                 val reply = if (mine < 0) "" else snap.messages.drop(mine + 1)
                     .filter { !it.fromMe }.joinToString("\n") { it.text }
@@ -123,16 +123,6 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         store.setMessages(agent, store.messages(agent).filterNot { if (id != null) it.id == id else it.id.startsWith("local-") })
     }
 
-    private fun save(store: Store, agent: Agent, snap: Snapshot) {
-        // 서버 기록 + 아직 서버에 안 보이는 로컬 임시 메시지
-        val server = snap.messages
-        val pending = store.messages(agent).filter {
-            it.id.startsWith("local-") && server.none { s -> s.fromMe && s.text == it.text && s.attachments.size == it.attachments.size }
-        }
-        store.setMessages(agent, server + pending)
-        store.setOpenUrl(agent, snap.openUrl)
-    }
-
     companion object {
         private const val KEY_AGENT = "agent"
         private const val KEY_TEXT = "text"
@@ -156,6 +146,16 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             store.setStatus(agent, "보내는 중…")
             ChatWidgetProvider.refreshAll(context)
             enqueue(context, agent, text, files.map { it.second.toString() }.toTypedArray(), localId)
+        }
+
+        fun saveSnapshot(store: Store, agent: Agent, snap: Snapshot) {
+            // 서버 기록 + 아직 서버에 안 보이는 로컬 임시 메시지
+            val server = snap.messages
+            val pending = store.messages(agent).filter {
+                it.id.startsWith("local-") && server.none { s -> s.fromMe && s.text == it.text && s.attachments.size == it.attachments.size }
+            }
+            store.setMessages(agent, server + pending)
+            store.setOpenUrl(agent, snap.openUrl)
         }
 
         fun refresh(context: Context, agent: Agent) = enqueue(context, agent, null, emptyArray(), null)

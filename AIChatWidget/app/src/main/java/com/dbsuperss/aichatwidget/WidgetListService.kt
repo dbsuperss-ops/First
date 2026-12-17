@@ -17,7 +17,7 @@ class WidgetListService : RemoteViewsService() {
         override fun onDataSetChanged() {
             val store = Store(context)
             theme = store.theme
-            items = store.messages(store.mode)
+            items = store.currentMessages()
         }
         override fun onDestroy() = Unit
         override fun getCount() = items.size

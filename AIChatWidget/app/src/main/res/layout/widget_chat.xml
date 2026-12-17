@@ -83,6 +83,36 @@
                     android:textSize="13sp"
                     android:textStyle="bold" />
             </FrameLayout>
+            <FrameLayout
+                android:id="@+id/tab_debate"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:minWidth="34dp"
+                android:background="@drawable/w_idle_r"
+                android:contentDescription="토론"
+                android:paddingStart="2dp"
+                android:paddingEnd="2dp">
+
+                <ImageView
+                    android:id="@+id/icon_debate"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/label_debate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:layout_gravity="center"
+                    android:text="토론"
+                    android:textColor="@color/refract_text"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
         </LinearLayout>
 
         <!-- 위젯(RemoteViews)은 View를 못 쓰므로 빈 FrameLayout으로 여백 -->

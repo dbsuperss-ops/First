@@ -28,6 +28,8 @@ data class ChatMessage(
     val text: String,
     val time: String,
     val attachments: List<Attachment> = emptyList(),
+    /** 토론에서 누가 말했는지(일반 대화에서는 null) */
+    val speaker: Agent? = null,
 )
 
 /** 내려받을 주소와 함께 보낼 헤더. */
