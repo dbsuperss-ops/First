@@ -80,7 +80,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
 
         fun build(context: Context, widgetId: Int): RemoteViews {
             val store = Store(context)
-            val v = paint(context, store.theme, store.mode, store.debate, store.currentStatus(), store.debateOpen && !store.debateRunning)
+            val v = paint(context, store.theme, store.mode, store.debate, store.currentStatus(), store.debate && store.debateOpen && !store.debateRunning)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // Android 12+: 목록 내용을 위젯에 바로 담는다(별도 서비스를 기다리지 않아 늦게 뜨거나 깜빡이지 않음)

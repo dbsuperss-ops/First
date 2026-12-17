@@ -112,7 +112,13 @@ class ChatActivity : Activity() {
         val finish = findViewById<View>(R.id.btn_finish)
         nextRound.setOnClickListener { nextRound(final = false) }
         finish.setOnClickListener { nextRound(final = true) }
-        Motion.pressable(nextRound, finish, depth = 0.95f)
+        // 지금 토론을 닫고 새 주제로(한쪽이 계속 실패해 마무리가 안 될 때도)
+        val newTopic = findViewById<View>(R.id.btn_new_topic)
+        newTopic.setOnClickListener {
+            DebateWorker.close(this)
+            input.requestFocus()
+        }
+        Motion.pressable(nextRound, finish, newTopic, depth = 0.95f)
         send.setOnClickListener { send() }
         input.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
         status.setOnClickListener {

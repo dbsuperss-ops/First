@@ -36,8 +36,11 @@ class ClaudeChat(private val http: Http, private val store: Store) {
         return id
     }
 
-    /** 질문을 보내고 Claude의 답을 끝까지 받아 돌려준다. */
-    fun ask(prompt: String, title: String): String {
+    /**
+     * 질문을 보내고 Claude의 답을 끝까지 받아 돌려준다.
+     * keep()이 false면(그사이 라운드를 멈췄으면) 다음 질문의 부모 id를 남기지 않는다.
+     */
+    fun ask(prompt: String, title: String, keep: () -> Boolean = { true }): String {
         val org = DuetClient(http, store).organization()
         val conv = conversation(org, title)
         val body = JSONObject()
@@ -55,7 +58,7 @@ class ClaudeChat(private val http: Http, private val store: Store) {
                 .getJSONArray("chat_messages")
             val last = (msgs.length() - 1 downTo 0).map { msgs.getJSONObject(it) }.firstOrNull { it.optString("sender") == "assistant" }
             if (last != null) {
-                store.prefs.edit().putString(KEY_PARENT, last.getString("uuid")).apply()
+                if (keep()) store.prefs.edit().putString(KEY_PARENT, last.getString("uuid")).apply()
                 if (text.isBlank()) text = messageText(last)
             }
         }

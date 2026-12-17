@@ -31,6 +31,8 @@ class DebateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // 멈췄거나 새 토론·새 라운드가 시작됐으면 이 작업은 더 아무것도 쓰지 않는다
         fun alive() = store.debateRunning && store.debateGen == gen
         if (!alive()) return@withContext Result.success()
+        // 이 차례가 이미 끝났으면(겹쳐 돈 작업이 먼저 저장하고 다음 차례를 이었으면) 할 일이 없다
+        if (store.debateMessages().any { it.id.startsWith("debate-$gen-$turn-") }) return@withContext Result.success()
         val speaker = ORDER[turn]
         val round = store.debateRound
         fun update(status: String) {
@@ -39,7 +41,8 @@ class DebateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             ChatWidgetProvider.refreshAll(applicationContext)
         }
         fun stop(status: String, login: Agent? = null): Result {
-            if (!alive()) return Result.success()
+            // 시스템이 멈춘 작업은 다시 실행되므로 여기서 토론을 끝내지 않는다
+            if (!alive() || isStopped) return Result.success()
             store.prefs.edit().putString(KEY_LOGIN, login?.name).remove(KEY_SENT).apply()
             store.setDebateStatus(status)
             store.debateRunning = false
@@ -54,16 +57,25 @@ class DebateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val history = store.debateMessages()
             val (reply, replyId) = when (speaker) {
                 Speaker.CLAUDE -> ClaudeChat(Http(applicationContext), store)
-                    .ask(debaterPrompt(topic, speaker, history, note, round, final), topic) to ""
+                    .ask(debaterPrompt(topic, speaker, history, note, round, final), topic) { alive() && !isStopped } to ""
                 Speaker.GPT -> GptChat.ask(applicationContext, debaterPrompt(topic, speaker, history, note, round, final)) to ""
                 Speaker.HOST -> host(store, gen, turn, hostPrompt(topic, history, final))
                     ?: return@withContext stop("Duet 사회의 답이 없거나 너무 오래 걸려 이번 라운드를 멈췄어요.")
             }
-            if (!alive()) return@withContext Result.success()
-            store.prefs.edit().remove(KEY_SENT).commit()
-            store.setDebateMessages(
-                store.debateMessages() + ChatMessage("debate-$gen-$turn-$replyId", false, reply, Instant.now().toString(), speaker = speaker),
-            )
+            // 시스템이 이 작업을 멈추고 다시 실행했다면(네트워크가 잠깐 끊긴 경우 등) 다시 실행된 쪽만 이어 간다
+            if (!alive() || isStopped) return@withContext Result.success()
+            val saved = synchronized(SAVE_LOCK) {
+                // 같은 차례의 발언이 이미 저장됐으면(겹쳐 돈 작업) 두 번 남기거나 다음 차례를 두 번 잇지 않는다
+                if (store.debateMessages().any { it.id.startsWith("debate-$gen-$turn-") }) false
+                else {
+                    store.prefs.edit().remove(KEY_SENT).commit()
+                    store.setDebateMessages(
+                        store.debateMessages() + ChatMessage("debate-$gen-$turn-$replyId", false, reply, Instant.now().toString(), speaker = speaker),
+                    )
+                    true
+                }
+            }
+            if (!saved) return@withContext Result.success()
             if (turn + 1 < ORDER.size) {
                 enqueue(applicationContext, turn + 1, gen, ExistingWorkPolicy.APPEND_OR_REPLACE)
                 update(working(round, ORDER[turn + 1]))
@@ -139,6 +151,7 @@ class DebateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         /** 한 라운드의 발언 순서: Claude → ChatGPT → Duet 사회 정리 */
         private val ORDER = listOf(Speaker.CLAUDE, Speaker.GPT, Speaker.HOST)
+        private val SAVE_LOCK = Any()
         private const val KEY_TURN = "turn"
         private const val KEY_GEN = "gen"
         private const val KEY_TOPIC = "debate_topic"
@@ -236,12 +249,24 @@ class DebateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             enqueue(context, 0, gen, ExistingWorkPolicy.REPLACE)
         }
 
+        /** 지금 토론을 닫는다(진행 중이면 멈춘다). 다음 입력은 새 주제로 시작한다. */
+        fun close(context: Context) {
+            val store = Store(context)
+            if (store.debateRunning) stop(context)
+            store.debateOpen = false
+            store.setDebateStatus("새 주제를 입력하면 새 토론을 시작해요.")
+            ChatWidgetProvider.refreshAll(context)
+        }
+
         /** 진행 중인 라운드를 멈춘다. 토론은 열린 채로 남아 다음 라운드를 다시 할 수 있다. */
         fun stop(context: Context) {
             val store = Store(context)
             store.debateGen = store.debateGen + 1 // 늦게 끝나는 작업이 상태를 덮어쓰지 못하게
             store.debateRunning = false
             store.prefs.edit().remove(KEY_SENT).apply()
+            // 멈춘 Claude 요청이 아직 돌고 있을 수 있어서, 다음 라운드는 새 대화방에서(겹치는 요청 방지).
+            // 토론자에게는 매번 필요한 맥락을 다 보내므로 대화방이 바뀌어도 이어진다.
+            ClaudeChat.reset(store)
             WorkManager.getInstance(context).cancelUniqueWork(WORK)
             store.setDebateStatus("이번 라운드를 멈췄어요.")
             ChatWidgetProvider.refreshAll(context)

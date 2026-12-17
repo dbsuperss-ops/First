@@ -41,7 +41,7 @@ object GptChat {
         val future = CompletableFuture<Pair<Boolean, String>>()
         synchronized(pending) { pending[id] = future }
         val script = script(id, prompt, timeoutMs)
-        main.post { open(context, script) }
+        main.post { open(context, script, id) }
         val (ok, text) = try {
             future.get(timeoutMs + 60_000L, TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
@@ -52,13 +52,16 @@ object GptChat {
         when (text) {
             "LOGIN" -> throw SignInRequired(Agent.DOTS)
             "TIMEOUT" -> throw IllegalStateException("ChatGPT의 답이 너무 오래 걸려요.")
+            "CANCELLED" -> throw IllegalStateException("새 질문 때문에 예전 질문을 멈췄어요.")
             else -> throw IllegalStateException("ChatGPT: $text")
         }
     }
 
     /** 새 임시 채팅을 열고, 페이지가 뜰 때마다 스크립트를 넣는다(같은 페이지에 두 번 들어가도 한 번만 동작). */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun open(context: Context, script: String) {
+    private fun open(context: Context, script: String, id: String) {
+        // 같은 화면을 새 질문이 쓰므로, 아직 기다리던 예전 질문은 끝낸다(멈춘 라운드의 남은 요청)
+        synchronized(pending) { pending.filterKeys { it != id }.values.toList().also { old -> pending.keys.retainAll(setOf(id)); old.forEach { it.complete(false to "CANCELLED") } } }
         val view = web ?: WebView(context.applicationContext).also { v ->
             v.settings.javaScriptEnabled = true
             v.settings.domStorageEnabled = true
