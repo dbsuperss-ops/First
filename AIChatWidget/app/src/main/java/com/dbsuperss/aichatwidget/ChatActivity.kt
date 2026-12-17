@@ -38,7 +38,7 @@ class ChatActivity : Activity() {
     private lateinit var tabDuet: View
     private lateinit var tabDots: View
     private lateinit var tabDebate: View
-    private lateinit var rounds: View
+    private lateinit var debateActions: View
     private lateinit var openBtn: View
     private lateinit var attachBtn: View
     private lateinit var indicator: View
@@ -59,7 +59,7 @@ class ChatActivity : Activity() {
     /** 지금 보고 있는 에이전트의 대화·상태가 바뀔 때만 다시 그린다. */
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         val view = viewKey()
-        if (key == "mode" || key == "debate" || key == "debate_running" || key == "debate_rounds" ||
+        if (key == "mode" || key == "debate" || key == "debate_running" || key == "debate_open" ||
             key == "msgs_$view" || key == "status_$view"
         ) render()
     }
@@ -89,7 +89,7 @@ class ChatActivity : Activity() {
         tabDuet = findViewById(R.id.tab_duet)
         tabDots = findViewById(R.id.tab_dots)
         tabDebate = findViewById(R.id.tab_debate)
-        rounds = findViewById(R.id.rounds)
+        debateActions = findViewById(R.id.debate_actions)
         showLogos()
         indicator = findViewById(R.id.seg_indicator)
         pendingBox = findViewById(R.id.pending_files)
@@ -104,19 +104,18 @@ class ChatActivity : Activity() {
         val attach = findViewById<ImageButton>(R.id.btn_attach)
         attachBtn = attach
         attach.setOnClickListener { pickFile() }
-        for ((id, n) in ROUND_CHIPS) {
-            val chip = findViewById<View>(id)
-            chip.setOnClickListener {
-                store.debateRounds = n
-                Motion.kick(chip)
-            }
-            Motion.pressable(chip, depth = 0.94f)
-        }
+        val nextRound = findViewById<View>(R.id.btn_next_round)
+        val finish = findViewById<View>(R.id.btn_finish)
+        nextRound.setOnClickListener { nextRound(final = false) }
+        finish.setOnClickListener { nextRound(final = true) }
+        Motion.pressable(nextRound, finish, depth = 0.95f)
         send.setOnClickListener { send() }
         input.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
         status.setOnClickListener {
             if (status.text.contains("로그인")) {
-                val who = if (store.debate) Agent.values().firstOrNull { !loggedIn(it) } ?: store.mode else store.mode
+                // 토론에서는 로그인 문제로 멈춘 쪽(기록이 없으면 쿠키가 없는 쪽)
+                val who = if (store.debate) DebateWorker.loginNeeded(this) ?: Agent.values().firstOrNull { !loggedIn(it) } ?: store.mode
+                else store.mode
                 startActivity(LoginActivity.intent(this, who))
             }
         }
@@ -420,6 +419,11 @@ class ChatActivity : Activity() {
         val text = input.text.toString().trim()
         if (text.isEmpty() && pending.isEmpty()) return
         val agent = store.mode
+        // 토론 질문과 답 사이에 다른 대화가 끼면 토론 답을 알아볼 수 없어서, 라운드가 도는 동안은 잠시 막는다
+        if (store.debateRunning) {
+            Toast.makeText(this, "토론 라운드가 진행 중이에요. 라운드가 끝난 뒤 보내 주세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!loggedIn(agent)) {
             startActivity(LoginActivity.intent(this, agent))
             return
@@ -432,24 +436,41 @@ class ChatActivity : Activity() {
         ChatWorker.send(this, agent, text, files)
     }
 
-    /** 토론 화면의 보내기 버튼: 진행 중이면 멈추고, 아니면 입력한 주제로 시작한다. */
+    /**
+     * 토론 화면의 보내기 버튼.
+     * 라운드 진행 중이면 멈추고, 라운드 사이면 입력한 말을 덧붙여 다음 라운드, 토론이 없으면 입력한 주제로 시작.
+     */
     private fun debate() {
         if (store.debateRunning) {
             Motion.kick(send)
             DebateWorker.stop(this)
             return
         }
-        val topic = input.text.toString().trim()
-        if (topic.isEmpty()) return
-        // 둘 다 로그인돼 있어야 토론할 수 있다
-        Agent.values().firstOrNull { !loggedIn(it) }?.let {
-            Toast.makeText(this, "토론하려면 ${it.label}에도 로그인해 주세요.", Toast.LENGTH_SHORT).show()
-            startActivity(LoginActivity.intent(this, it))
+        if (store.debateOpen) {
+            if (input.text.isNotBlank()) nextRound(final = false)
             return
         }
+        val topic = input.text.toString().trim()
+        if (topic.isEmpty() || !bothLoggedIn()) return
         Motion.kick(send)
         input.setText("")
         DebateWorker.start(this, topic)
+    }
+
+    /** 다음 라운드 또는 마무리 라운드. 입력창에 쓴 말은 사회자의 한마디로 함께 보낸다. */
+    private fun nextRound(final: Boolean) {
+        if (store.debateRunning || !store.debateOpen || !bothLoggedIn()) return
+        val note = input.text.toString().trim().takeIf { it.isNotEmpty() }
+        input.setText("")
+        DebateWorker.next(this, note, final)
+    }
+
+    /** 둘 다 로그인돼 있어야 토론할 수 있다 */
+    private fun bothLoggedIn(): Boolean {
+        val missing = Agent.values().firstOrNull { !loggedIn(it) } ?: return true
+        Toast.makeText(this, "토론하려면 ${missing.label}에도 로그인해 주세요.", Toast.LENGTH_SHORT).show()
+        startActivity(LoginActivity.intent(this, missing))
+        return false
     }
 
     // ---------- 그리기 ----------
@@ -472,6 +493,7 @@ class ChatActivity : Activity() {
         val mode = store.mode
         val debating = store.debate
         val running = debating && store.debateRunning
+        val between = debating && !running && store.debateOpen
         tabDuet.isSelected = !debating && mode == Agent.DUET
         tabDots.isSelected = !debating && mode == Agent.DOTS
         tabDebate.isSelected = debating
@@ -481,24 +503,27 @@ class ChatActivity : Activity() {
         findViewById<View>(R.id.icon_debate).alpha = if (debating) 1f else 0.5f
         placeIndicator(animate = false)
         input.hint = when {
-            running -> "토론이 진행 중이에요"
+            running -> "라운드가 진행 중이에요"
+            between -> "다음 라운드에 덧붙일 말 (선택)"
             debating -> "토론 주제를 입력하세요"
             else -> "${mode.label}에게 메시지"
         }
         input.isEnabled = !running
-        // 토론 화면: 첨부·앱 열기 대신 횟수 고르기, 진행 중엔 보내기가 멈추기로
+        // 토론 화면: 첨부·앱 열기 대신 라운드 버튼, 진행 중엔 보내기가 멈추기로
         openBtn.visibility = if (debating) View.GONE else View.VISIBLE
         attachBtn.visibility = if (debating) View.GONE else View.VISIBLE
-        rounds.visibility = if (debating && !running) View.VISIBLE else View.GONE
-        val picked = store.debateRounds
-        for ((id, n) in ROUND_CHIPS) findViewById<View>(id).isSelected = n == picked
+        val showActions = between && debateActions.visibility != View.VISIBLE
+        debateActions.visibility = if (between) View.VISIBLE else View.GONE
+        if (showActions) Motion.popIn(debateActions, 16 * resources.displayMetrics.density)
         send.setImageResource(if (running) R.drawable.ic_close else R.drawable.ic_send)
         send.contentDescription = when {
-            running -> "토론 멈추기"
+            running -> "이번 라운드 멈추기"
+            between -> "덧붙인 말과 함께 다음 라운드"
             debating -> "토론 시작"
             else -> "보내기"
         }
-        if (debating && pending.isNotEmpty()) { pending.clear(); renderPending() }
+        // 첨부해 둔 파일은 버리지 않고, 토론 화면에서만 숨긴다
+        pendingBox.visibility = if (debating || pending.isEmpty()) View.GONE else View.VISIBLE
 
         val view = viewKey()
         val switched = shownMode != view
@@ -560,6 +585,5 @@ class ChatActivity : Activity() {
         const val EXTRA_FROM_WIDGET = "from_widget"
         const val EXTRA_FROM_ITEM = "from_item"
         private const val PICK = 41
-        private val ROUND_CHIPS = listOf(R.id.round_2 to 2, R.id.round_3 to 3, R.id.round_5 to 5, R.id.round_10 to DEBATE_ENDLESS)
     }
 }

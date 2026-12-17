@@ -202,9 +202,9 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
-        <!-- 토론 횟수: 토론 화면에서만 보인다 -->
+        <!-- 토론: 한 라운드가 끝나면 다음 라운드로 가거나 마무리한다 -->
         <LinearLayout
-            android:id="@+id/rounds"
+            android:id="@+id/debate_actions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
@@ -212,59 +212,30 @@
             android:visibility="gone">
 
             <TextView
-                android:id="@+id/round_2"
+                android:id="@+id/btn_next_round"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="44dp"
                 android:layout_weight="1"
-                android:layout_marginStart="0dp"
-                android:background="@drawable/chip_round"
+                android:background="@drawable/btn_primary"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="2번씩"
-                android:textColor="@color/tab_text"
-                android:textSize="14sp"
+                android:text="다음 라운드"
+                android:textColor="?attr/hOnAccent"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/round_3"
+                android:id="@+id/btn_finish"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/chip_round"
+                android:background="@drawable/btn_secondary"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="3번씩"
-                android:textColor="@color/tab_text"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/round_5"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/chip_round"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="5번씩"
-                android:textColor="@color/tab_text"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/round_10"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/chip_round"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="계속"
-                android:textColor="@color/tab_text"
-                android:textSize="14sp"
+                android:text="마무리"
+                android:textColor="?attr/hText"
+                android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
 

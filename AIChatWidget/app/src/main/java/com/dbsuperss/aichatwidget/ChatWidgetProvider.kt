@@ -80,7 +80,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
 
         fun build(context: Context, widgetId: Int): RemoteViews {
             val store = Store(context)
-            val v = paint(context, store.theme, store.mode, store.debate, store.currentStatus())
+            val v = paint(context, store.theme, store.mode, store.debate, store.currentStatus(), store.debateOpen && !store.debateRunning)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // Android 12+: 목록 내용을 위젯에 바로 담는다(별도 서비스를 기다리지 않아 늦게 뜨거나 깜빡이지 않음)
@@ -128,7 +128,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
         }
 
         /** 테마에 맞게 위젯을 칠한다(클릭 연결 없이). 렌더링 테스트에서도 쓴다. */
-        fun paint(context: Context, theme: UiTheme, mode: Agent, debate: Boolean, status: String): RemoteViews {
+        fun paint(context: Context, theme: UiTheme, mode: Agent, debate: Boolean, status: String, between: Boolean = false): RemoteViews {
             val skin = theme.widget
             val v = RemoteViews(context.packageName, R.layout.widget_chat)
             val text = context.getColor(skin.text)
@@ -177,7 +177,11 @@ class ChatWidgetProvider : AppWidgetProvider() {
             }
             v.setInt(R.id.input_hint, "setBackgroundResource", skin.input)
             v.setTextColor(R.id.input_hint, muted)
-            v.setTextViewText(R.id.input_hint, if (debate) "토론 주제 입력" else "${mode.label}에게 메시지")
+            v.setTextViewText(R.id.input_hint, when {
+                between -> "다음 라운드 또는 마무리"
+                debate -> "토론 주제 입력"
+                else -> "${mode.label}에게 메시지"
+            })
             v.setInt(R.id.btn_compose, "setBackgroundResource", skin.send)
             v.setInt(R.id.btn_compose, "setColorFilter", context.getColor(skin.onAccent))
             v.setTextColor(R.id.conversation_empty, muted)

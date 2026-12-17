@@ -12,9 +12,6 @@ fun parseTime(s: String): Instant =
         ?: runCatching { Instant.parse(s) }.getOrNull()
         ?: Instant.EPOCH
 
-/** 토론 횟수에서 '계속'을 뜻하는 값(각자 10번에서 멈춘다) */
-const val DEBATE_ENDLESS = 10
-
 /** 위젯·팝업이 함께 보는 로컬 상태(현재 모드, 최근 대화, 진행 상태). */
 class Store(context: Context) {
     val prefs: SharedPreferences = context.getSharedPreferences("chat", Context.MODE_PRIVATE)
@@ -56,14 +53,30 @@ class Store(context: Context) {
         get() = prefs.getBoolean("debate", false)
         set(v) = prefs.edit().putBoolean("debate", v).apply()
 
-    /** 토론 횟수(각자 몇 번씩 말할지). 계속 = DEBATE_ENDLESS */
-    var debateRounds: Int
-        get() = prefs.getInt("debate_rounds", 3)
-        set(v) = prefs.edit().putInt("debate_rounds", v).apply()
-
+    /** 지금 한 라운드(Duet → Dots)가 진행 중인지 */
     var debateRunning: Boolean
         get() = prefs.getBoolean("debate_running", false)
         set(v) = prefs.edit().putBoolean("debate_running", v).apply()
+
+    /** 주제가 정해졌고 아직 마무리되지 않은 토론이 있는지(라운드 사이에 '다음 라운드'를 기다리는 동안도 true) */
+    var debateOpen: Boolean
+        get() = prefs.getBoolean("debate_open", false)
+        set(v) = prefs.edit().putBoolean("debate_open", v).apply()
+
+    /** 지금(또는 마지막으로) 진행한 라운드 번호, 1부터 */
+    var debateRound: Int
+        get() = prefs.getInt("debate_round", 0)
+        set(v) = prefs.edit().putInt("debate_round", v).apply()
+
+    /** 이번 라운드가 결론을 말하는 마무리 라운드인지 */
+    var debateFinal: Boolean
+        get() = prefs.getBoolean("debate_final", false)
+        set(v) = prefs.edit().putBoolean("debate_final", v).apply()
+
+    /** 새 토론·새 라운드마다 바뀌는 번호. 멈춘 뒤 늦게 끝난 작업이 상태를 덮어쓰지 못하게 한다. */
+    var debateGen: Long
+        get() = prefs.getLong("debate_gen", 0)
+        set(v) = prefs.edit().putLong("debate_gen", v).commit().let { }
 
     fun debateMessages(): List<ChatMessage> = load("msgs_DEBATE")
     fun setDebateMessages(list: List<ChatMessage>) = save("msgs_DEBATE", list, keep = 60)

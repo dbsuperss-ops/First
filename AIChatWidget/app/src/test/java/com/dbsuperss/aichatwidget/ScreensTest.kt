@@ -130,17 +130,16 @@ class ScreensTest {
             val ind = root.findViewById<View>(R.id.seg_indicator)
             ind.layoutParams = ind.layoutParams.apply { width = (100 * d).toInt() }
             ind.translationX = 200 * d
-            root.findViewById<View>(R.id.rounds).visibility = View.VISIBLE
-            root.findViewById<View>(R.id.round_3).isSelected = true
+            root.findViewById<View>(R.id.debate_actions).visibility = View.VISIBLE
             root.findViewById<View>(R.id.btn_open).visibility = View.GONE
             root.findViewById<View>(R.id.btn_attach).visibility = View.GONE
-            root.findViewById<android.widget.EditText>(R.id.input).hint = "토론 주제를 입력하세요"
-            root.findViewById<android.widget.TextView>(R.id.status).apply { text = "Duet 차례 (3/6)"; visibility = View.VISIBLE }
+            root.findViewById<android.widget.EditText>(R.id.input).hint = "다음 라운드에 덧붙일 말 (선택)"
+            root.findViewById<android.widget.TextView>(R.id.status).apply { text = "1라운드가 끝났어요."; visibility = View.VISIBLE }
             val list = root.findViewById<LinearLayout>(R.id.messages)
             debateSample.forEach { m -> list.addView(ChatBubbles.create(ctx, m)) }
             paparazzi.snapshot(root, "debate-popup-${theme.name.lowercase()}")
 
-            val w = ChatWidgetProvider.paint(ctx, theme, Agent.DUET, true, "Dots 차례 (2/6)").apply(ctx, FrameLayout(ctx))
+            val w = ChatWidgetProvider.paint(ctx, theme, Agent.DUET, true, "1라운드: Dots 차례…").apply(ctx, FrameLayout(ctx))
             val listView = w.findViewById<ListView>(R.id.conversation_list)
             val parent = listView.parent as FrameLayout
             parent.removeAllViews()
