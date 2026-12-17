@@ -60,31 +60,65 @@
                     android:layout_height="match_parent"
                     android:orientation="horizontal">
 
-                    <TextView
+                    <FrameLayout
                         android:id="@+id/tab_duet"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:background="@drawable/seg_tab"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Claude Duet"
-                        android:textColor="@color/tab_text"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:contentDescription="Claude Duet"
+                        android:focusable="true">
 
-                    <TextView
+                        <ImageView
+                            android:id="@+id/icon_duet"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/label_duet"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:duplicateParentState="true"
+                            android:importantForAccessibility="no"
+                            android:text="Claude Duet"
+                            android:textColor="@color/tab_text"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </FrameLayout>
+
+                    <FrameLayout
                         android:id="@+id/tab_dots"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:background="@drawable/seg_tab"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="ChatGPT Dots"
-                        android:textColor="@color/tab_text"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:contentDescription="ChatGPT Dots"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:id="@+id/icon_dots"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/label_dots"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:duplicateParentState="true"
+                            android:importantForAccessibility="no"
+                            android:text="ChatGPT Dots"
+                            android:textColor="@color/tab_text"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </FrameLayout>
                 </LinearLayout>
             </FrameLayout>
 

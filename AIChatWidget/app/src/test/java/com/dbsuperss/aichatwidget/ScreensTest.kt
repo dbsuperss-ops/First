@@ -41,8 +41,18 @@ class ScreensTest {
         return wall
     }
 
+    /** 렌더링 환경에는 Claude·ChatGPT 앱이 없으므로 로고 자리에 쓸 임시 아이콘 */
+    private fun fakeLogos(size: Int): Map<Agent, android.graphics.Bitmap> {
+        fun logo(color: Int) = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888).also {
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+            android.graphics.Canvas(it).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.28f, size * 0.28f, p)
+        }
+        return mapOf(Agent.DUET to logo(0xFFD97757.toInt()), Agent.DOTS to logo(0xFF111111.toInt()))
+    }
+
     @Test
     fun widget() {
+        AppIcons.override = fakeLogos((22 * paparazzi.context.resources.displayMetrics.density).toInt())
         for ((theme, style) in themes()) {
             paparazzi.unsafeUpdateConfig(theme = style)
             val ctx = paparazzi.context
@@ -74,6 +84,11 @@ class ScreensTest {
             root.findViewById<View>(R.id.tab_duet).isSelected = true
             val ind = root.findViewById<View>(R.id.seg_indicator)
             ind.layoutParams = ind.layoutParams.apply { width = (150 * paparazzi.context.resources.displayMetrics.density).toInt() }
+            val logos = fakeLogos((24 * paparazzi.context.resources.displayMetrics.density).toInt())
+            for ((agent, icon, label) in listOf(Triple(Agent.DUET, R.id.icon_duet, R.id.label_duet), Triple(Agent.DOTS, R.id.icon_dots, R.id.label_dots))) {
+                root.findViewById<android.widget.ImageView>(icon).apply { setImageBitmap(logos[agent]); visibility = View.VISIBLE; alpha = if (agent == Agent.DUET) 1f else 0.5f }
+                root.findViewById<View>(label).visibility = View.GONE
+            }
             val list = root.findViewById<LinearLayout>(R.id.messages)
             sample.forEach { m -> list.addView(ChatBubbles.create(paparazzi.context, m) {}) }
             paparazzi.snapshot(wallpaper(theme, root), "popup-${theme.name.lowercase()}")

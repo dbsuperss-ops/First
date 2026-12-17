@@ -128,11 +128,26 @@ class ChatWidgetProvider : AppWidgetProvider() {
             val muted = context.getColor(skin.muted)
             v.setInt(android.R.id.background, "setBackgroundResource", skin.bg)
             v.setInt(R.id.seg_track, "setBackgroundResource", skin.track)
+            val iconPx = (22 * context.resources.displayMetrics.density).toInt()
             for (agent in Agent.entries) {
-                val id = if (agent == Agent.DUET) R.id.tab_duet else R.id.tab_dots
+                val duet = agent == Agent.DUET
+                val tab = if (duet) R.id.tab_duet else R.id.tab_dots
+                val icon = if (duet) R.id.icon_duet else R.id.icon_dots
+                val label = if (duet) R.id.label_duet else R.id.label_dots
                 val selected = agent == mode
-                v.setInt(id, "setBackgroundResource", if (selected) skin.selected else skin.idle)
-                v.setTextColor(id, if (selected) context.getColor(skin.onAccent) else text)
+                v.setInt(tab, "setBackgroundResource", if (selected) skin.selected else skin.idle)
+                v.setTextColor(label, if (selected) context.getColor(skin.onAccent) else text)
+                // 설치된 앱 아이콘이 있으면 로고만, 없으면 글자 이름
+                val logo = AppIcons.bitmap(context, agent, iconPx)
+                if (logo != null) {
+                    v.setImageViewBitmap(icon, logo)
+                    v.setInt(icon, "setImageAlpha", if (selected) 255 else 130)
+                    v.setViewVisibility(icon, View.VISIBLE)
+                    v.setViewVisibility(label, View.GONE)
+                } else {
+                    v.setViewVisibility(icon, View.GONE)
+                    v.setViewVisibility(label, View.VISIBLE)
+                }
             }
             for (id in listOf(R.id.btn_refresh, R.id.btn_open)) {
                 v.setInt(id, "setBackgroundResource", skin.icon)

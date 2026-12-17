@@ -32,8 +32,8 @@ class ChatActivity : Activity() {
     private lateinit var scroll: ScrollView
     private lateinit var status: TextView
     private lateinit var input: EditText
-    private lateinit var tabDuet: TextView
-    private lateinit var tabDots: TextView
+    private lateinit var tabDuet: View
+    private lateinit var tabDots: View
     private lateinit var indicator: View
     private lateinit var pendingBox: LinearLayout
     private lateinit var send: ImageButton
@@ -69,6 +69,7 @@ class ChatActivity : Activity() {
         input = findViewById(R.id.input)
         tabDuet = findViewById(R.id.tab_duet)
         tabDots = findViewById(R.id.tab_dots)
+        showLogos()
         indicator = findViewById(R.id.seg_indicator)
         pendingBox = findViewById(R.id.pending_files)
         send = findViewById(R.id.btn_send)
@@ -378,10 +379,26 @@ class ChatActivity : Activity() {
 
     // ---------- 그리기 ----------
 
+    /** 설치된 앱의 아이콘을 탭 로고로. 없으면 글자 이름을 그대로 둔다. */
+    private fun showLogos() {
+        val size = (24 * resources.displayMetrics.density).toInt()
+        for ((agent, icon, label) in listOf(
+            Triple(Agent.DUET, R.id.icon_duet, R.id.label_duet),
+            Triple(Agent.DOTS, R.id.icon_dots, R.id.label_dots),
+        )) {
+            val b = AppIcons.bitmap(this, agent, size) ?: continue
+            findViewById<android.widget.ImageView>(icon).apply { setImageBitmap(b); visibility = View.VISIBLE }
+            findViewById<View>(label).visibility = View.GONE
+        }
+    }
+
     private fun render() {
         val mode = store.mode
         tabDuet.isSelected = mode == Agent.DUET
         tabDots.isSelected = mode == Agent.DOTS
+        // 고르지 않은 쪽 로고는 흐리게
+        findViewById<View>(R.id.icon_duet).alpha = if (mode == Agent.DUET) 1f else 0.5f
+        findViewById<View>(R.id.icon_dots).alpha = if (mode == Agent.DOTS) 1f else 0.5f
         placeIndicator(animate = false)
         input.hint = "${mode.label}에게 메시지"
 

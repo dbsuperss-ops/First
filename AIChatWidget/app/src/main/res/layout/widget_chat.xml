@@ -22,31 +22,63 @@
             android:orientation="horizontal"
             android:padding="3dp">
 
-            <TextView
+            <FrameLayout
                 android:id="@+id/tab_duet"
                 android:layout_width="wrap_content"
                 android:layout_height="32dp"
+                android:minWidth="52dp"
                 android:background="@drawable/w_sel_r"
-                android:gravity="center"
+                android:contentDescription="Claude Duet"
                 android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="Claude Duet"
-                android:textColor="@color/refract_on_accent"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:paddingEnd="14dp">
 
-            <TextView
+                <ImageView
+                    android:id="@+id/icon_duet"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/label_duet"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:text="Claude Duet"
+                    android:textColor="@color/refract_on_accent"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <FrameLayout
                 android:id="@+id/tab_dots"
                 android:layout_width="wrap_content"
                 android:layout_height="32dp"
+                android:minWidth="52dp"
                 android:background="@drawable/w_idle_r"
-                android:gravity="center"
+                android:contentDescription="ChatGPT Dots"
                 android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="ChatGPT Dots"
-                android:textColor="@color/refract_text"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:paddingEnd="14dp">
+
+                <ImageView
+                    android:id="@+id/icon_dots"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/label_dots"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:text="ChatGPT Dots"
+                    android:textColor="@color/refract_text"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
         </LinearLayout>
 
         <!-- 위젯(RemoteViews)은 View를 못 쓰므로 빈 FrameLayout으로 여백 -->

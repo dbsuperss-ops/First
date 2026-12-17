@@ -83,6 +83,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        AppIcons.clear() // 그사이 Claude·ChatGPT 앱을 깔았으면 로고를 다시 찾는다
+        ChatWidgetProvider.refreshAll(this)
         val http = Http(this)
         for ((agent, ids) in mapOf(
             Agent.DUET to Triple(R.id.state_duet, R.id.login_duet, R.id.logout_duet),
