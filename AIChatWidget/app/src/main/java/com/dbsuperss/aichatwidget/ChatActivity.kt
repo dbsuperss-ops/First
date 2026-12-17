@@ -78,7 +78,11 @@ class ChatActivity : Activity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            val bottom = maxOf(bars.bottom, ime.bottom)
+            val changed = v.paddingBottom != bottom || v.paddingTop != bars.top
+            v.setPadding(bars.left, bars.top, bars.right, bottom)
+            // 키보드가 올라와도 창 크기는 그대로라 레이아웃 변경 알림이 안 올 수 있다: 직접 다시 맞춘다
+            if (changed) v.post { fitCard() }
             WindowInsetsCompat.CONSUMED
         }
         card = findViewById(R.id.card)
@@ -136,6 +140,8 @@ class ChatActivity : Activity() {
 
         root.setOnClickListener { dismiss() }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitCard() }
+        // 토론 버튼·첨부 칩·여러 줄 입력으로 카드 높이가 바뀌어도 입력창이 화면 안에 남게
+        card.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) card.post { fitCard() } }
         setupDrag(findViewById(R.id.handle))
 
         // 세그먼트 크기가 정해지면 선택 표시를 제자리에

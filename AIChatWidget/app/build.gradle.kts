@@ -13,8 +13,8 @@ android {
         applicationId = "com.dbsuperss.aichatwidget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "2.1"
+        versionCode = 14
+        versionName = "2.2"
     }
 
     // 업데이트 설치가 막히지 않도록 항상 같은 키로 서명(개인 사이드로드용 디버그 키)
@@ -47,4 +47,17 @@ dependencies {
     implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
+}
+
+// 설치 파일 이름에 버전을 넣는다: 빌드 결과는 Doets-<버전>-debug.apk
+val appVersion = android.defaultConfig.versionName
+base.archivesName.set("Doets-$appVersion")
+
+// gradle dist → dist/Doets-<버전>.apk (폰에 보낼 설치 파일)
+tasks.register<Copy>("dist") {
+    dependsOn("assembleDebug")
+    from(layout.buildDirectory.dir("outputs/apk/debug"))
+    include("*.apk")
+    into(rootProject.file("dist"))
+    rename { "Doets-$appVersion.apk" }
 }
