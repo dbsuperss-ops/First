@@ -19,6 +19,9 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import android.widget.Toast
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -62,6 +65,15 @@ class ChatActivity : Activity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
         root = findViewById(R.id.root)
+        // 키보드 높이를 직접 받아 그만큼 비운다. 창 크기 조절(adjustResize)은 투명 팝업이나
+        // 최신 안드로이드에서 기기마다 안 먹힐 수 있어 거기에 기대지 않는다.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
         card = findViewById(R.id.card)
         list = findViewById(R.id.messages)
         scroll = findViewById(R.id.scroll)
@@ -202,7 +214,8 @@ class ChatActivity : Activity() {
         val a = anchor
         if (a == null) {
             val available = contentH - (16 * d).toInt() - others
-            setScrollHeight(available.coerceIn((80 * d).toInt(), (380 * d).toInt()))
+            // 공간이 좁으면 대화 목록을 줄여서라도 입력창은 늘 보이게
+            setScrollHeight(available.coerceAtMost((380 * d).toInt()).coerceAtLeast(minOf((80 * d).toInt(), available.coerceAtLeast(0))))
             return
         }
         val loc = IntArray(2)
@@ -214,7 +227,8 @@ class ChatActivity : Activity() {
         val width = a.width().coerceAtMost(root.width - root.paddingLeft - root.paddingRight)
         // 높이: 위젯 높이를 기본으로, 화면에 들어가는 만큼
         val wantScroll = (a.height() - others).coerceAtLeast((120 * d).toInt())
-        val scrollH = wantScroll.coerceAtMost(contentH - others - margin * 2).coerceAtLeast((80 * d).toInt())
+        val room = contentH - others - margin * 2
+        val scrollH = wantScroll.coerceAtMost(room).coerceAtLeast(minOf((80 * d).toInt(), room.coerceAtLeast(0)))
         setScrollHeight(scrollH)
         val cardH = others + scrollH
         val desiredTop = a.top - loc[1] - root.paddingTop
@@ -381,7 +395,7 @@ class ChatActivity : Activity() {
 
     /** 설치된 앱의 아이콘을 탭 로고로. 없으면 글자 이름을 그대로 둔다. */
     private fun showLogos() {
-        val size = (24 * resources.displayMetrics.density).toInt()
+        val size = (30 * resources.displayMetrics.density).toInt()
         for ((agent, icon, label) in listOf(
             Triple(Agent.DUET, R.id.icon_duet, R.id.label_duet),
             Triple(Agent.DOTS, R.id.icon_dots, R.id.label_dots),

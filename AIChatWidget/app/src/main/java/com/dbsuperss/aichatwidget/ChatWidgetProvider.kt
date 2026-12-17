@@ -128,7 +128,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
             val muted = context.getColor(skin.muted)
             v.setInt(android.R.id.background, "setBackgroundResource", skin.bg)
             v.setInt(R.id.seg_track, "setBackgroundResource", skin.track)
-            val iconPx = (22 * context.resources.displayMetrics.density).toInt()
+            val iconPx = (30 * context.resources.displayMetrics.density).toInt()
             for (agent in Agent.entries) {
                 val duet = agent == Agent.DUET
                 val tab = if (duet) R.id.tab_duet else R.id.tab_dots

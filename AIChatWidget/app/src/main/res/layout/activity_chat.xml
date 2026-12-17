@@ -3,8 +3,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/hScrim"
-    android:fitsSystemWindows="true">
+    android:background="?attr/hScrim">
 
     <LinearLayout
         android:id="@+id/card"
@@ -71,8 +70,8 @@
 
                         <ImageView
                             android:id="@+id/icon_duet"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="30dp"
+                            android:layout_height="30dp"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
                             android:visibility="gone" />
@@ -101,8 +100,8 @@
 
                         <ImageView
                             android:id="@+id/icon_dots"
-                            android:layout_width="24dp"
-                            android:layout_height="24dp"
+                            android:layout_width="30dp"
+                            android:layout_height="30dp"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
                             android:visibility="gone" />

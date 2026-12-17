@@ -52,7 +52,7 @@ class ScreensTest {
 
     @Test
     fun widget() {
-        AppIcons.override = fakeLogos((22 * paparazzi.context.resources.displayMetrics.density).toInt())
+        AppIcons.override = fakeLogos((30 * paparazzi.context.resources.displayMetrics.density).toInt())
         for ((theme, style) in themes()) {
             paparazzi.unsafeUpdateConfig(theme = style)
             val ctx = paparazzi.context
@@ -84,7 +84,7 @@ class ScreensTest {
             root.findViewById<View>(R.id.tab_duet).isSelected = true
             val ind = root.findViewById<View>(R.id.seg_indicator)
             ind.layoutParams = ind.layoutParams.apply { width = (150 * paparazzi.context.resources.displayMetrics.density).toInt() }
-            val logos = fakeLogos((24 * paparazzi.context.resources.displayMetrics.density).toInt())
+            val logos = fakeLogos((30 * paparazzi.context.resources.displayMetrics.density).toInt())
             for ((agent, icon, label) in listOf(Triple(Agent.DUET, R.id.icon_duet, R.id.label_duet), Triple(Agent.DOTS, R.id.icon_dots, R.id.label_dots))) {
                 root.findViewById<android.widget.ImageView>(icon).apply { setImageBitmap(logos[agent]); visibility = View.VISIBLE; alpha = if (agent == Agent.DUET) 1f else 0.5f }
                 root.findViewById<View>(label).visibility = View.GONE
