@@ -44,31 +44,74 @@ object AppIcons {
         return pick?.loadIcon(pm)
     }
 
-    /**
-     * 토론 탭 아이콘: Duet이 왼쪽 위, Dots가 오른쪽 아래에서 겹친다.
-     * 겹치는 자리는 Dots 둘레를 조금 비워 두 로고가 붙어 보이지 않게 한다.
-     */
-    fun debateBitmap(context: Context, sizePx: Int): Bitmap? {
-        val part = (sizePx * 0.68f).toInt()
-        val duet = bitmap(context, Agent.DUET, part) ?: return null
-        val dots = bitmap(context, Agent.DOTS, part) ?: return null
-        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val c = Canvas(out)
-        val off = (sizePx - part).toFloat()
-        val src = { b: Bitmap -> android.graphics.Rect(0, 0, b.width, b.height) }
-        c.drawBitmap(duet, src(duet), android.graphics.RectF(0f, 0f, part.toFloat(), part.toFloat()), null)
-        val gap = sizePx * 0.06f
-        val clear = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+    private val speakerCache = HashMap<String, Bitmap>()
+
+    /** 토론 탭 아이콘: Doets 앱 아이콘(두 점과 곡선) */
+    fun debateBitmap(context: Context, sizePx: Int): Bitmap? = synchronized(speakerCache) {
+        speakerCache.getOrPut("debate-$sizePx") {
+            // 남색 둥근 사각형 위에 전경(두 점과 곡선). 전경은 108 중 가운데 72만 쓰므로 그만큼 키워 그린다.
+            val b = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val c = Canvas(b)
+            val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.doets_icon_background) }
+            c.drawRoundRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), sizePx * 0.28f, sizePx * 0.28f, bg)
+            val fg = context.getDrawable(R.drawable.ic_doets_foreground)!!
+            val over = (sizePx * 0.25f).toInt()
+            fg.setBounds(-over, -over, sizePx + over, sizePx + over)
+            fg.draw(c)
+            b
         }
-        val r = part * 0.28f + gap
-        c.drawRoundRect(off - gap, off - gap, sizePx + gap, sizePx + gap, r, r, clear)
-        c.drawBitmap(dots, src(dots), android.graphics.RectF(off, off, sizePx.toFloat(), sizePx.toFloat()), null)
-        return out
+    }
+
+    /**
+     * 토론 발언자 아이콘. 사회는 Duet 로고, 토론자는 설치된 Claude·ChatGPT 앱 아이콘,
+     * 앱이 없으면 첫 글자를 넣은 동그라미.
+     */
+    fun speaker(context: Context, who: Speaker, sizePx: Int): Bitmap = synchronized(speakerCache) {
+        speakerCache.getOrPut("${who.name}-$sizePx") {
+            val pkg = when (who) {
+                Speaker.HOST -> null
+                Speaker.CLAUDE -> "com.anthropic.claude"
+                Speaker.GPT -> "com.openai.chatgpt"
+            }
+            val icon = if (pkg == null) drawable(context, Agent.DUET) else launcherIcon(context, pkg)
+            icon?.let { render(it, sizePx) } ?: letter(who, sizePx)
+        }
+    }
+
+    private fun launcherIcon(context: Context, pkg: String): Drawable? {
+        val pm = context.packageManager
+        return runCatching {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg), 0)
+                .firstOrNull()?.loadIcon(pm)
+        }.getOrNull()
+    }
+
+    private fun letter(who: Speaker, size: Int): Bitmap {
+        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = when (who) {
+                Speaker.HOST -> 0xFF101B32.toInt()
+                Speaker.CLAUDE -> 0xFFD97757.toInt()
+                Speaker.GPT -> 0xFF10A37F.toInt()
+            }
+        }
+        c.drawCircle(size / 2f, size / 2f, size / 2f, bg)
+        val fg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = size * 0.55f
+            textAlign = android.graphics.Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        c.drawText(who.label.take(1), size / 2f, size / 2f - (fg.descent() + fg.ascent()) / 2, fg)
+        return b
     }
 
     /** 앱을 새로 깔거나 지웠을 때 다시 찾도록 */
-    fun clear() = synchronized(cache) { cache.clear() }
+    fun clear() {
+        synchronized(cache) { cache.clear() }
+        synchronized(speakerCache) { speakerCache.clear() }
+    }
 
     private fun render(d: Drawable, size: Int): Bitmap {
         val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)

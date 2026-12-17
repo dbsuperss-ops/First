@@ -26,7 +26,7 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
     }
 
     /** 채팅 기능이 있는 조직을 고른다(agent-tincan과 같은 방식). */
-    private fun organization(): String {
+    fun organization(): String {
         store.duetOrg?.let { return it }
         if (!http.hasCookie(origin, Agent.DUET.sessionCookie)) throw SignInRequired(Agent.DUET)
         val orgs = JSONArray(call("/api/organizations"))

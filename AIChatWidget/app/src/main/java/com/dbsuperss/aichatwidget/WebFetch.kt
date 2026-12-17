@@ -88,11 +88,11 @@ object WebFetch {
     }
 
     /** 백그라운드 스레드에서 호출. 성공하면 응답 본문, 실패하면 HttpError. */
-    fun request(context: Context, origin: String, method: String, url: String, headers: Map<String, String>, body: String?): String {
+    fun request(context: Context, origin: String, method: String, url: String, headers: Map<String, String>, body: String?, timeoutSec: Long = 45): String {
         val h = JSONObject()
         headers.forEach { (k, v) -> h.put(k, v) }
         if (body != null) h.put("Content-Type", "application/json")
-        return run(context, origin, url) { id ->
+        return run(context, origin, url, timeoutSec) { id ->
             """
             (function(){
               fetch(${JSONObject.quote(url)}, {method:${JSONObject.quote(method)}, headers:$h,

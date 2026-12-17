@@ -449,9 +449,9 @@ class ChatActivity : Activity() {
         val text = input.text.toString().trim()
         if (text.isEmpty() && pending.isEmpty()) return
         val agent = store.mode
-        // 토론 질문과 답 사이에 다른 대화가 끼면 토론 답을 알아볼 수 없어서, 라운드가 도는 동안은 잠시 막는다
-        if (store.debateRunning) {
-            Toast.makeText(this, "토론 라운드가 진행 중이에요. 라운드가 끝난 뒤 보내 주세요.", Toast.LENGTH_SHORT).show()
+        // Duet이 사회를 보는 동안 Duet 대화에 다른 말이 끼면 사회자의 답을 알아볼 수 없어서 잠시 막는다
+        if (store.debateRunning && agent == Agent.DUET) {
+            Toast.makeText(this, "Duet이 토론 사회를 보는 중이에요. 라운드가 끝난 뒤 보내 주세요.", Toast.LENGTH_SHORT).show()
             return
         }
         if (!loggedIn(agent)) {
@@ -571,7 +571,7 @@ class ChatActivity : Activity() {
         val arrived = msgs.any { it.id !in shownIds }
         list.removeAllViews()
         if (msgs.isEmpty()) {
-            val hint = if (debating) "주제를 주면 Duet와 Dots가 번갈아 토론해요. 둘 다 로그인돼 있어야 해요."
+            val hint = if (debating) "주제를 주면 Claude와 ChatGPT가 토론하고 Duet이 사회를 봐요. Claude와 ChatGPT 둘 다 로그인돼 있어야 해요."
             else "${mode.label}와의 대화가 여기에 보여요."
             list.addView(ChatBubbles.create(this, ChatMessage("empty", false, hint, ""), muted = true))
         }

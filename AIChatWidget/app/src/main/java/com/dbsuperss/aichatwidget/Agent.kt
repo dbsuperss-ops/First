@@ -29,8 +29,15 @@ data class ChatMessage(
     val time: String,
     val attachments: List<Attachment> = emptyList(),
     /** 토론에서 누가 말했는지(일반 대화에서는 null) */
-    val speaker: Agent? = null,
+    val speaker: Speaker? = null,
 )
+
+/** 토론 참가자: 사회는 Duet, 토론자는 Claude·ChatGPT 일반 대화 */
+enum class Speaker(val label: String, val login: Agent) {
+    HOST("Duet 사회", Agent.DUET),
+    CLAUDE("Claude", Agent.DUET),
+    GPT("ChatGPT", Agent.DOTS),
+}
 
 /** 내려받을 주소와 함께 보낼 헤더. */
 data class DownloadTarget(val url: String, val name: String, val mime: String?, val headers: Map<String, String>)

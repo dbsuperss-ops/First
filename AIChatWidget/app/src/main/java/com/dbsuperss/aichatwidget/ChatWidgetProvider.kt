@@ -187,7 +187,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
             v.setTextColor(R.id.conversation_empty, muted)
             v.setTextViewText(
                 R.id.conversation_empty,
-                if (debate) "아래 입력창을 눌러 주제를 주면 Duet와 Dots가 토론해요." else "아래 입력창을 눌러 ${mode.label}와 대화를 시작하세요.",
+                if (debate) "입력창을 눌러 주제를 주면 Claude와 ChatGPT가 토론하고 Duet이 사회를 봐요." else "아래 입력창을 눌러 ${mode.label}와 대화를 시작하세요.",
             )
             v.setTextViewText(R.id.status, status)
             v.setTextColor(R.id.status, context.getColor(skin.accent))
@@ -198,8 +198,8 @@ class ChatWidgetProvider : AppWidgetProvider() {
         /** 목록의 한 줄. 렌더링 테스트에서도 쓴다. */
         fun item(context: Context, theme: UiTheme, m: ChatMessage): RemoteViews {
             val skin = theme.widget
-            // 토론에서는 Dots가 오른쪽, Duet이 왼쪽
-            val right = if (m.speaker != null) m.speaker == Agent.DOTS else m.fromMe
+            // 토론에서는 ChatGPT가 오른쪽, Claude와 사회는 왼쪽
+            val right = if (m.speaker != null) m.speaker == Speaker.GPT else m.fromMe
             val v = RemoteViews(context.packageName, if (right) R.layout.widget_item_me else R.layout.widget_item_agent)
             v.setInt(R.id.item_text, "setBackgroundResource", if (m.fromMe) skin.bubbleMe else skin.bubbleAgent)
             v.setTextColor(R.id.item_text, context.getColor(skin.text))

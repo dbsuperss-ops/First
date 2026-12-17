@@ -41,10 +41,11 @@ class Http(private val context: Context) {
         headers: Map<String, String> = emptyMap(),
         body: String? = null,
         viaBrowser: Boolean = false,
+        timeoutSec: Long = 45,
     ): String {
         if (viaBrowser) {
             val u = URL(url)
-            return WebFetch.request(context, "${u.protocol}://${u.host}", method, url, headers, body)
+            return WebFetch.request(context, "${u.protocol}://${u.host}", method, url, headers, body, timeoutSec)
         }
         val conn = URL(url).openConnection() as HttpURLConnection
         try {

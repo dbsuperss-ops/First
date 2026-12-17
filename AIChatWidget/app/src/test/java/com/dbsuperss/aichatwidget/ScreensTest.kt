@@ -105,8 +105,9 @@ class ScreensTest {
 
     private val debateSample = listOf(
         ChatMessage("debate-topic-1", true, "주제: 재택근무가 사무실 근무보다 나은가", ""),
-        ChatMessage("d0", false, "재택은 출퇴근 시간을 없애 집중할 시간을 돌려줍니다. 성과로 평가하는 팀이라면 생산성도 떨어지지 않아요.", "", speaker = Agent.DUET),
-        ChatMessage("d1", false, "집중 시간은 늘지만, 새로 들어온 사람이 옆에서 배우는 기회는 줄어요. 신입에게는 사무실이 더 낫습니다.", "", speaker = Agent.DOTS),
+        ChatMessage("d0", false, "재택은 출퇴근 시간을 없애 집중할 시간을 돌려줍니다. 성과로 평가하는 팀이라면 생산성도 떨어지지 않아요.", "", speaker = Speaker.CLAUDE),
+        ChatMessage("d1", false, "집중 시간은 늘지만, 새로 들어온 사람이 옆에서 배우는 기회는 줄어요. 신입에게는 사무실이 더 낫습니다.", "", speaker = Speaker.GPT),
+        ChatMessage("d2", false, "쟁점은 개인의 집중과 팀의 배움 사이의 균형입니다.\n질문: 신입이 재택으로도 잘 배우려면 무엇이 필요할까요?", "", speaker = Speaker.HOST),
     )
 
     /** 토론 화면: 합친 아이콘 탭, 말한 사람 표시, 횟수 고르기 */
@@ -139,7 +140,7 @@ class ScreensTest {
             debateSample.forEach { m -> list.addView(ChatBubbles.create(ctx, m)) }
             paparazzi.snapshot(root, "debate-popup-${theme.name.lowercase()}")
 
-            val w = ChatWidgetProvider.paint(ctx, theme, Agent.DUET, true, "1라운드: Dots 차례…").apply(ctx, FrameLayout(ctx))
+            val w = ChatWidgetProvider.paint(ctx, theme, Agent.DUET, true, "1라운드: ChatGPT 차례…").apply(ctx, FrameLayout(ctx))
             val listView = w.findViewById<ListView>(R.id.conversation_list)
             val parent = listView.parent as FrameLayout
             parent.removeAllViews()

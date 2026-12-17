@@ -109,7 +109,7 @@ class Store(context: Context) {
                     val a = atts.getJSONObject(i)
                     Attachment(a.getString("name"), a.getString("ref"))
                 },
-                o.optString("who").takeIf { it.isNotEmpty() }?.let { runCatching { Agent.valueOf(it) }.getOrNull() },
+                o.optString("who").takeIf { it.isNotEmpty() }?.let { runCatching { Speaker.valueOf(it) }.getOrNull() },
             )
         }
     }
