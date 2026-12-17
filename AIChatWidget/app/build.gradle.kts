@@ -13,8 +13,8 @@ android {
         applicationId = "com.dbsuperss.aichatwidget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "2.7"
+        versionCode = 20
+        versionName = "2.8"
     }
 
     // 업데이트 설치가 막히지 않도록 항상 같은 키로 서명(개인 사이드로드용 디버그 키)
@@ -57,7 +57,7 @@ base.archivesName.set("Doets-$appVersion")
 tasks.register<Copy>("dist") {
     dependsOn("assembleDebug")
     from(layout.buildDirectory.dir("outputs/apk/debug"))
-    include("*.apk")
+    include("Doets-$appVersion-debug.apk")
     into(rootProject.file("dist"))
     rename { "Doets-$appVersion.apk" }
 }
