@@ -98,6 +98,13 @@ class ChatActivity : Activity() {
         indicator = findViewById(R.id.seg_indicator)
         pendingBox = findViewById(R.id.pending_files)
         send = findViewById(R.id.btn_send)
+        // 대화 목록이 포커스를 가져가면 커서가 입력창에서 빠진다
+        scroll.isFocusable = false
+        list.isFocusable = false
+        shownDraft = viewKey()
+        input.setText(store.prefs.getString(draftKey(shownDraft!!), ""))
+        input.setSelection(input.text.length)
+        focusInput()
 
         tabDuet.setOnClickListener { switchTo(Agent.DUET) }
         tabDots.setOnClickListener { switchTo(Agent.DOTS) }
@@ -172,7 +179,10 @@ class ChatActivity : Activity() {
     }
 
     override fun onPause() {
+        saveDraft()
         store.prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        // 창에서 본 최신 내용을 바탕화면 위젯에도 바로 그린다
+        ChatWidgetProvider.refreshAll(this)
         super.onPause()
     }
 
@@ -310,7 +320,8 @@ class ChatActivity : Activity() {
         val lp = scroll.layoutParams
         if (lp.height != h) {
             lp.height = h
-            scroll.post { scroll.layoutParams = lp; scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+            // fullScroll은 포커스를 대화 목록으로 옮겨 입력 중인 커서를 빼앗으므로 위치만 옮긴다
+            scroll.post { scroll.layoutParams = lp; scroll.scrollTo(0, list.height) }
         }
     }
 
@@ -360,8 +371,10 @@ class ChatActivity : Activity() {
 
     private fun switchTo(agent: Agent) {
         if (store.mode == agent && !store.debate) return
+        saveDraft()
         store.debate = false
         store.mode = agent
+        loadDraft()
         placeIndicator(animate = true)
         ChatWidgetProvider.refreshAll(this)
         ChatWorker.refresh(this, agent)
@@ -370,10 +383,48 @@ class ChatActivity : Activity() {
 
     private fun switchToDebate() {
         if (store.debate) return
+        saveDraft()
         store.debate = true
+        loadDraft()
         placeIndicator(animate = true)
         ChatWidgetProvider.refreshAll(this)
         render()
+    }
+
+    // ---------- 쓰던 글 ----------
+
+    /** 입력창에 마지막으로 불러온 글이 속한 화면(에이전트 이름 또는 "DEBATE") */
+    private var shownDraft: String? = null
+
+    private fun draftKey(view: String) = "draft_$view"
+
+    /** 쓰던 글을 화면별로 남겨 둔다. 창을 닫았다 다시 열어도 이어 쓸 수 있다. */
+    private fun saveDraft() {
+        val view = shownDraft ?: return
+        store.prefs.edit().putString(draftKey(view), input.text.toString()).apply()
+    }
+
+    private fun loadDraft() {
+        val view = viewKey()
+        shownDraft = view
+        input.setText(store.prefs.getString(draftKey(view), ""))
+        input.setSelection(input.text.length)
+    }
+
+    /** 커서를 입력창에 두고 키보드를 띄운다. */
+    private fun focusInput() {
+        if (!input.isEnabled) return
+        input.requestFocus()
+        input.post {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // 창이 뜬 직후에는 키보드 요청이 무시되기도 해서, 창이 포커스를 받으면 한 번 더 붙인다
+        if (hasFocus && !input.hasFocus()) focusInput()
     }
 
     private fun viewKey() = if (store.debate) "DEBATE" else store.mode.name
@@ -466,6 +517,7 @@ class ChatActivity : Activity() {
         }
         Motion.kick(send)
         input.setText("")
+        input.requestFocus()
         val files = pending.toList()
         pending.clear()
         renderPending()
@@ -491,6 +543,7 @@ class ChatActivity : Activity() {
         Motion.kick(send)
         input.setText("")
         DebateWorker.start(this, topic)
+        input.requestFocus()
     }
 
     /** 다음 라운드 또는 마무리 라운드. 입력창에 쓴 말은 사회자의 한마디로 함께 보낸다. */
@@ -499,6 +552,7 @@ class ChatActivity : Activity() {
         val note = input.text.toString().trim().takeIf { it.isNotEmpty() }
         input.setText("")
         DebateWorker.next(this, note, final)
+        input.requestFocus()
     }
 
     /** 둘 다 로그인돼 있어야 토론할 수 있다 */
@@ -544,7 +598,9 @@ class ChatActivity : Activity() {
             debating -> "토론 주제를 입력하세요"
             else -> "${mode.label}에게 메시지"
         }
+        val wasEnabled = input.isEnabled
         input.isEnabled = !running
+        if (!wasEnabled && !running) focusInput()
         // 토론 화면: 첨부·앱 열기 대신 라운드 버튼, 진행 중엔 보내기가 멈추기로
         openBtn.visibility = if (debating) View.GONE else View.VISIBLE
         attachBtn.visibility = if (debating) View.GONE else View.VISIBLE

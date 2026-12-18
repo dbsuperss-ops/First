@@ -58,7 +58,9 @@ class DebateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val (reply, replyId) = when (speaker) {
                 Speaker.CLAUDE -> ClaudeChat(Http(applicationContext), store)
                     .ask(debaterPrompt(topic, speaker, history, note, round, final), topic) { alive() && !isStopped } to ""
-                Speaker.GPT -> GptChat.ask(applicationContext, debaterPrompt(topic, speaker, history, note, round, final)) to ""
+                Speaker.GPT -> GptChat.ask(applicationContext, debaterPrompt(topic, speaker, history, note, round, final)) { stage ->
+                    update("${round}라운드: ChatGPT $stage…")
+                } to ""
                 Speaker.HOST -> host(store, gen, turn, hostPrompt(topic, history, final))
                     ?: return@withContext stop("Duet 사회의 답이 없거나 너무 오래 걸려 이번 라운드를 멈췄어요.")
             }

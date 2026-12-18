@@ -60,6 +60,12 @@ class ChatWidgetProvider : AppWidgetProvider() {
         private const val DEBATE = "DEBATE"
         private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
+        /**
+         * 목록 항목 id. 메시지 id만 쓰면 답이 이어 써지거나 고쳐져도 런처가 같은 항목으로 보고
+         * 예전 모습을 그대로 둔다. 내용까지 넣어 바뀐 항목은 새로 그리게 한다.
+         */
+        fun itemId(m: ChatMessage): Long = (m.id + "\u0001" + m.text + "\u0001" + m.attachments.size).hashCode().toLong()
+
         fun refreshAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, ChatWidgetProvider::class.java))
@@ -88,7 +94,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
                 store.currentMessages().forEach { m ->
                     val row = item(context, store.theme, m)
                     row.setOnClickFillInIntent(R.id.item_root, Intent())
-                    items.addItem(m.id.hashCode().toLong(), row)
+                    items.addItem(itemId(m), row)
                 }
                 v.setRemoteAdapter(R.id.conversation_list, items.build())
             } else {

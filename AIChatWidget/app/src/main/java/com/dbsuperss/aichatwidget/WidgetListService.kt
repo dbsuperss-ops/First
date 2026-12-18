@@ -28,7 +28,7 @@ class WidgetListService : RemoteViewsService() {
         }
         override fun getLoadingView(): RemoteViews? = null
         override fun getViewTypeCount() = 2
-        override fun getItemId(position: Int) = items[position].id.hashCode().toLong()
+        override fun getItemId(position: Int) = ChatWidgetProvider.itemId(items[position])
         override fun hasStableIds() = true
     }
 }

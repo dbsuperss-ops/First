@@ -22,7 +22,8 @@ object AppIcons {
         override?.get(agent)?.let { return it }
         synchronized(cache) {
             if (cache.containsKey(agent)) return cache[agent]
-            val b = drawable(context, agent)?.let { render(it, sizePx) }
+            // 투명 여백을 잘라 내 Duet·Dots 로고가 칸 안에서 같은 크기로 보이게
+            val b = drawable(context, agent)?.let { fill(render(it, sizePx * 2), sizePx) }
             cache[agent] = b
             return b
         }
@@ -111,6 +112,29 @@ object AppIcons {
     fun clear() {
         synchronized(cache) { cache.clear() }
         synchronized(speakerCache) { speakerCache.clear() }
+    }
+
+    /** 보이는 부분(투명하지 않은 곳)만 남겨 size 칸을 꽉 채우도록 늘린다. 가로세로 비율은 지킨다. */
+    internal fun fill(src: Bitmap, size: Int): Bitmap {
+        var l = src.width; var t = src.height; var r = -1; var b = -1
+        for (y in 0 until src.height) for (x in 0 until src.width) {
+            if ((src.getPixel(x, y) ushr 24) > 16) {
+                if (x < l) l = x
+                if (x > r) r = x
+                if (y < t) t = y
+                if (y > b) b = y
+            }
+        }
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        if (r < l || b < t) return out
+        val w = r - l + 1f
+        val h = b - t + 1f
+        val scale = size / maxOf(w, h)
+        val dw = w * scale
+        val dh = h * scale
+        val dst = android.graphics.RectF((size - dw) / 2, (size - dh) / 2, (size + dw) / 2, (size + dh) / 2)
+        Canvas(out).drawBitmap(src, android.graphics.Rect(l, t, r + 1, b + 1), dst, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG))
+        return out
     }
 
     private fun render(d: Drawable, size: Int): Bitmap {
