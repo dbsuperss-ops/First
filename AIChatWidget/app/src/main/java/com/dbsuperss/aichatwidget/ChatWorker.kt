@@ -37,10 +37,13 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         try {
             if (text.isNullOrBlank() && fileUris.isEmpty()) {
-                if (!quiet) update("불러오는 중…")
+                // 새로고침은 보내기와 따로 돌기 때문에, 답을 기다리는 중('생각하는 중…')이면 그 상태 문구를 덮지 않는다
+                fun busy() = store.status(agent).let { it.endsWith("…") && it != LOADING }
+                val loud = !quiet && !busy()
+                if (loud) update(LOADING)
                 saveSnapshot(store, agent, client.fetch())
-                // 백그라운드 새로고침은 진행 중인 '생각하는 중…' 같은 상태를 건드리지 않는다
-                if (!quiet || store.status(agent).startsWith("오류") || store.status(agent).contains("연결")) update("")
+                val st = store.status(agent)
+                if (loud || st == LOADING || st.startsWith("오류") || st.contains("연결")) update("")
                 else ChatWidgetProvider.refreshAll(applicationContext)
                 return@withContext Result.success()
             }
@@ -159,7 +162,19 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             store.setOpenUrl(agent, snap.openUrl)
         }
 
-        fun refresh(context: Context, agent: Agent) = enqueue(context, agent, null, emptyArray(), null)
+        private const val LOADING = "불러오는 중…"
+
+        /**
+         * 새로고침. 보내기 작업 줄(chat-…)에 넣으면 답을 기다리는 작업이 끝날 때까지 몇 분씩 밀리므로 따로 돌린다.
+         * 이미 새로고침 중이면 한 번만 돈다.
+         */
+        fun refresh(context: Context, agent: Agent) {
+            val req = OneTimeWorkRequestBuilder<ChatWorker>()
+                .setInputData(workDataOf(KEY_AGENT to agent.name))
+                .setConstraints(online)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("refresh-${agent.name}", ExistingWorkPolicy.KEEP, req)
+        }
 
         private fun quietRequest(agent: Agent) = workDataOf(KEY_AGENT to agent.name, KEY_QUIET to true)
         private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

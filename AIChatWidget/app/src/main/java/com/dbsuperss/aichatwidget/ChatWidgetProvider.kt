@@ -49,7 +49,11 @@ class ChatWidgetProvider : AppWidgetProvider() {
                 }
                 refreshAll(context)
             }
-            ACTION_REFRESH -> ChatWorker.refresh(context, store.mode)
+            ACTION_REFRESH -> {
+                // 누르자마자 저장된 최신 내용으로 다시 그리고, 서버에서도 새로 받아 온다
+                refreshAll(context)
+                if (!store.debate) ChatWorker.refresh(context, store.mode)
+            }
         }
     }
 

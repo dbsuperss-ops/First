@@ -13,8 +13,8 @@ android {
         applicationId = "com.dbsuperss.aichatwidget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "3.1"
+        versionCode = 24
+        versionName = "3.2"
     }
 
     // 업데이트 설치가 막히지 않도록 항상 같은 키로 서명(개인 사이드로드용 디버그 키)
