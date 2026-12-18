@@ -61,15 +61,22 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
                 if (e.status != 404 && e.status != 403) throw e
             }
         }
+        // 저장해 둔 채널을 잃었어도(다시 로그인 등) 예전에 만든 home-widget 채널이 있으면 그것을 다시 쓴다
+        findByName(org, WIDGET_NAME)?.let { (id, meta) ->
+            store.duetChannel = id
+            return id to meta
+        }
         val created = try {
-            JSONObject(
-                call(
-                    "/v1/code/aibo/rooms", "POST",
-                    JSONObject().put("name", "home-widget").put("client_request_id", UUID.randomUUID().toString()),
-                    org,
-                )
-            ).getJSONObject("channel")
+            createRoom(org, WIDGET_NAME)
         } catch (e: HttpError) {
+            // 이름이 겹치는데 목록에서는 못 찾은 경우(목록 API가 다르게 동작): 다른 이름으로 새로 만든다
+            if (e.status == 400 && e.message.orEmpty().contains("name", ignoreCase = true)) {
+                val retry = runCatching { createRoom(org, "$WIDGET_NAME-${UUID.randomUUID().toString().take(4)}") }.getOrNull()
+                if (retry != null) {
+                    store.duetChannel = retry.getString("id")
+                    return retry.getString("id") to retry
+                }
+            }
             throw IllegalStateException(
                 "위젯용 Duet 채널을 만들지 못했어요(${e.message}). " +
                     "앱 설정에서 Duet 채널 주소(claude.ai/duet/chan_…)를 붙여 넣어 주세요."
@@ -78,6 +85,24 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
         val id = created.getString("id")
         store.duetChannel = id
         return id to created
+    }
+
+    private fun createRoom(org: String, name: String): JSONObject = JSONObject(
+        call(
+            "/v1/code/aibo/rooms", "POST",
+            JSONObject().put("name", name).put("client_request_id", UUID.randomUUID().toString()),
+            org,
+        )
+    ).getJSONObject("channel")
+
+    /** 이름이 같은 내 채널(보관·중지되지 않은 것). 목록을 못 읽으면 null. */
+    private fun findByName(org: String, name: String): Pair<String, JSONObject>? {
+        synchronized(Companion) { listCache = null } // 방금 만들어졌을 수도 있어 새로 읽는다
+        val all = listDirect(org) ?: listFromGroups(org)
+        return all.firstOrNull { (_, meta) ->
+            meta.optString("name").trim().removePrefix("#").equals(name, ignoreCase = true) &&
+                meta.isNull("archived_at") && meta.isNull("disabled_at")
+        }
     }
 
     override fun send(text: String, files: List<UploadFile>): String {
@@ -205,6 +230,7 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
         listOf("last_message_at", "last_activity_at", "updated_at", "created_at").map { meta.optString(it) }.firstOrNull { it.isNotEmpty() }.orEmpty()
 
     companion object {
+        private const val WIDGET_NAME = "home-widget"
         private val CHANNEL = Regex("^chan_[A-Za-z0-9]+$")
         private const val MAX_OTHERS = 5
         private const val KEEP = 60
