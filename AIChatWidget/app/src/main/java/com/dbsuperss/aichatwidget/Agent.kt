@@ -30,6 +30,8 @@ data class ChatMessage(
     val attachments: List<Attachment> = emptyList(),
     /** 토론에서 누가 말했는지(일반 대화에서는 null) */
     val speaker: Speaker? = null,
+    /** Duet에서 위젯 채널이 아닌 다른 채널의 메시지면 그 채널 id(저장하지 않음) */
+    val channel: String? = null,
 )
 
 /** 토론 참가자: 사회는 Duet, 토론자는 Claude·ChatGPT 일반 대화 */

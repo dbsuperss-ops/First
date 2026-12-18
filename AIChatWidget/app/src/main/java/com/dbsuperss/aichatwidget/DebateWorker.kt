@@ -135,9 +135,11 @@ class DebateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 continue
             }
             ChatWorker.saveSnapshot(store, Agent.DUET, snap)
-            val mine = snap.messages.indexOfFirst { it.id == sentId }
+            // 위젯 채널의 대화만 본다(다른 Duet 채널에서 온 말은 사회자의 답이 아니다)
+            val own = snap.messages.filter { it.channel == null }
+            val mine = own.indexOfFirst { it.id == sentId }
             // 부탁 바로 뒤에 이어진 답만 본다(그 뒤에 따로 보낸 대화는 섞지 않는다)
-            val answers = if (mine < 0) emptyList() else snap.messages.drop(mine + 1).takeWhile { !it.fromMe }
+            val answers = if (mine < 0) emptyList() else own.drop(mine + 1).takeWhile { !it.fromMe }
             val text = answers.joinToString("\n") { it.text }.trim()
             if (text != reply || snap.working) {
                 reply = text

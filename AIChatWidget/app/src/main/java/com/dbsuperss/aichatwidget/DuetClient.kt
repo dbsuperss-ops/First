@@ -112,8 +112,27 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
     override fun fetch(): Snapshot {
         val org = organization()
         val (id, meta) = channel(org)
+        // 위젯 채널은 반드시 읽는다(보낸 말의 답을 기다리는 곳)
+        val (mine, working) = timeline(org, id, meta, null)
+        val out = ArrayList(chronological(mine))
+        // 다른 곳에서 Duet에 보낸 말도 보이게, 내 다른 Duet 채널의 최근 메시지를 함께 모은다
+        for ((other, otherMeta) in otherChannels(org, id)) {
+            runCatching {
+                val name = otherMeta.optString("name").ifBlank { "Duet" }
+                out += chronological(timeline(org, other, otherMeta, name).first)
+            }
+        }
+        // 채널마다 시간순으로 맞춘 뒤 한데 모아 다시 시간순으로(같은 시각은 채널 안 순서 유지)
+        val all = out.distinctBy { it.id }
+        val merged = if (all.all { timeOrNull(it.time) != null }) all.sortedBy { timeOrNull(it.time) } else all.sortedBy { it.time }
+        return Snapshot(merged.takeLast(KEEP), working, "$origin/duet/$id")
+    }
+
+    /** 한 채널의 최근 메시지. label이 있으면 다른 채널에서 온 말이라 앞에 #채널 이름을 붙인다. */
+    private fun timeline(org: String, id: String, meta: JSONObject, label: String?): Pair<List<ChatMessage>, Boolean> {
         val agentId = meta.optString("agent_id")
-        val data = JSONObject(call("/v1/code/channels/$id/timeline?limit=32", org = org)).getJSONArray("data")
+        val limit = if (label == null) 32 else 16
+        val data = JSONObject(call("/v1/code/channels/$id/timeline?limit=$limit", org = org)).getJSONArray("data")
         val out = ArrayList<ChatMessage>()
         var working = false
         for (i in 0 until data.length()) {
@@ -126,9 +145,9 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
             m.optJSONArray("attachments")?.let { arr ->
                 for (j in 0 until arr.length()) {
                     val a = arr.optJSONObject(j) ?: continue
-                    val id = listOf("file_uuid", "file_id", "uuid", "id").map { a.optString(it) }.firstOrNull { it.isNotEmpty() } ?: continue
+                    val fid = listOf("file_uuid", "file_id", "uuid", "id").map { a.optString(it) }.firstOrNull { it.isNotEmpty() } ?: continue
                     val name = listOf("file_name", "name", "filename", "title").map { a.optString(it) }.firstOrNull { it.isNotEmpty() } ?: "첨부 파일"
-                    files += Attachment(name, id)
+                    files += Attachment(name, fid)
                 }
             }
             if ((m.optJSONArray("open_decisions")?.length() ?: 0) > 0) text += "\n[승인을 기다려요. 앱에서 확인하세요]"
@@ -136,8 +155,61 @@ class DuetClient(private val http: Http, private val store: Store) : AgentClient
                 text += "\n[첨부 결과가 있어요. 앱에서 확인하세요]"
             }
             if (text.isBlank() && files.isEmpty()) continue
-            out += ChatMessage(m.getString("id"), !fromAgent, text.trim(), m.optString("created_at"), files)
+            if (label != null) text = "#$label\n${text.trim()}"
+            out += ChatMessage(m.getString("id"), !fromAgent, text.trim(), m.optString("created_at"), files, channel = if (label != null) id else null)
         }
-        return Snapshot(chronological(out), working, "$origin/duet/$id")
+        return out to working
+    }
+
+    /**
+     * 위젯 채널 말고 내가 쓰는 Duet 채널들(최근 활동 순, 최대 [MAX_OTHERS]개).
+     * 채널 목록은 비공식이라 두 가지 방법을 차례로 쓰고, 둘 다 안 되면 빈 목록. 목록은 10분 동안 재사용한다.
+     */
+    private fun otherChannels(org: String, widget: String): List<Pair<String, JSONObject>> {
+        val now = System.currentTimeMillis()
+        val cached = synchronized(Companion) { listCache?.takeIf { it.org == org && now - it.at < LIST_TTL_MS }?.list }
+        val all = cached ?: (listDirect(org) ?: listFromGroups(org)).also { list ->
+            synchronized(Companion) { listCache = ChannelList(org, now, list) }
+        }
+        return all.filter { (id, meta) ->
+            id != widget && meta.isNull("archived_at") && meta.isNull("disabled_at")
+        }.sortedByDescending { (_, meta) -> activity(meta) }.take(MAX_OTHERS)
+    }
+
+    /** GET /v1/code/channels (있으면) */
+    private fun listDirect(org: String): List<Pair<String, JSONObject>>? = runCatching {
+        val body = JSONObject(call("/v1/code/channels?limit=50", org = org))
+        val arr = body.optJSONArray("data") ?: body.optJSONArray("channels") ?: return@runCatching null
+        (0 until arr.length()).mapNotNull { i ->
+            val c = arr.optJSONObject(i) ?: return@mapNotNull null
+            val meta = c.optJSONObject("channel") ?: c
+            val cid = meta.optString("id")
+            if (CHANNEL.matches(cid)) cid to meta else null
+        }
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /** 채널 묶음(사이드바 그룹)에 든 채널들. 채널마다 정보를 따로 읽는다. */
+    private fun listFromGroups(org: String): List<Pair<String, JSONObject>> = runCatching {
+        val groups = JSONObject(call("/v1/code/channel-groups", org = org)).optJSONArray("data") ?: return@runCatching emptyList()
+        val ids = LinkedHashSet<String>()
+        for (i in 0 until groups.length()) {
+            val ch = groups.optJSONObject(i)?.optJSONArray("channel_ids") ?: continue
+            for (j in 0 until ch.length()) ch.optString(j).takeIf { CHANNEL.matches(it) }?.let { ids += it }
+        }
+        ids.take(20).mapNotNull { cid ->
+            runCatching { cid to JSONObject(call("/v1/code/channels/$cid", org = org)).getJSONObject("channel") }.getOrNull()
+        }
+    }.getOrDefault(emptyList())
+
+    private fun activity(meta: JSONObject): String =
+        listOf("last_message_at", "last_activity_at", "updated_at", "created_at").map { meta.optString(it) }.firstOrNull { it.isNotEmpty() }.orEmpty()
+
+    companion object {
+        private val CHANNEL = Regex("^chan_[A-Za-z0-9]+$")
+        private const val MAX_OTHERS = 5
+        private const val KEEP = 60
+        private const val LIST_TTL_MS = 10 * 60_000L
+        private class ChannelList(val org: String, val at: Long, val list: List<Pair<String, JSONObject>>)
+        private var listCache: ChannelList? = null
     }
 }

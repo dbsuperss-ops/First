@@ -65,8 +65,9 @@ class ChatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 }
                 saveSnapshot(store, agent, snap)
                 val mine = snap.messages.indexOfFirst { it.id == sentId }
+                // 다른 Duet 채널에서 온 말은 이 질문의 답이 아니다
                 val reply = if (mine < 0) "" else snap.messages.drop(mine + 1)
-                    .filter { !it.fromMe }.joinToString("\n") { it.text }
+                    .filter { !it.fromMe && it.channel == null }.joinToString("\n") { it.text }
                 if (reply != last || snap.working) {
                     last = reply
                     stableSince = System.currentTimeMillis()
