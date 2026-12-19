@@ -47,19 +47,11 @@ object AppIcons {
 
     private val speakerCache = HashMap<String, Bitmap>()
 
-    /** 토론 탭 아이콘: Doets 앱 아이콘(두 점과 곡선) */
+    /** 토론 탭 아이콘: 앱 아이콘과 같은 그라데이션 입력창 모양(배경 없이 칸 너비에 맞춤) */
     fun debateBitmap(context: Context, sizePx: Int): Bitmap? = synchronized(speakerCache) {
         speakerCache.getOrPut("debate-$sizePx") {
-            // 남색 둥근 사각형 위에 전경(두 점과 곡선). 전경은 108 중 가운데 72만 쓰므로 그만큼 키워 그린다.
-            val b = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-            val c = Canvas(b)
-            val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.doets_icon_background) }
-            c.drawRoundRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), sizePx * 0.28f, sizePx * 0.28f, bg)
-            val fg = context.getDrawable(R.drawable.ic_doets_foreground)!!
-            val over = (sizePx * 0.25f).toInt()
-            fg.setBounds(-over, -over, sizePx + over, sizePx + over)
-            fg.draw(c)
-            b
+            val fg = context.getDrawable(R.mipmap.ic_doets_fg)!!
+            fill(render(fg, sizePx * 3), sizePx)
         }
     }
 
