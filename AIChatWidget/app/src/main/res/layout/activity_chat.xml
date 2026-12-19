@@ -260,7 +260,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:addStatesFromChildren="true"
-            android:background="@drawable/input_pill"
+            android:background="@drawable/input_bar"
             android:gravity="center_vertical"
             android:minHeight="52dp"
             android:orientation="horizontal"
@@ -271,12 +271,11 @@
                 android:id="@+id/btn_attach"
                 android:layout_width="42dp"
                 android:layout_height="42dp"
-                android:background="@drawable/icon_btn"
+                android:background="@drawable/bar_btn"
                 android:contentDescription="파일 첨부"
-                android:padding="11dp"
+                android:padding="10dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_attach"
-                android:tint="?attr/hMuted" />
+                android:src="@drawable/ic_plus" />
 
             <EditText
                 android:id="@+id/input"
@@ -291,8 +290,8 @@
                 android:paddingStart="6dp"
                 android:paddingTop="12dp"
                 android:paddingBottom="12dp"
-                android:textColor="?attr/hText"
-                android:textColorHint="?attr/hMuted"
+                android:textColor="@color/bar_text"
+                android:textColorHint="@color/bar_hint"
                 android:textSize="16sp" />
 
             <ImageButton
@@ -300,12 +299,11 @@
                 android:layout_width="42dp"
                 android:layout_height="42dp"
                 android:layout_marginStart="6dp"
-                android:background="@drawable/send_circle"
+                android:background="@drawable/bar_btn"
                 android:contentDescription="보내기"
-                android:padding="11dp"
+                android:padding="10dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_send"
-                android:tint="?attr/hOnAccent" />
+                android:src="@drawable/ic_send_bar" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

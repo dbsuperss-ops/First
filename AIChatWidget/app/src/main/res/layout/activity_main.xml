@@ -390,15 +390,15 @@
                 android:layout_width="0dp"
                 android:layout_height="48dp"
                 android:layout_weight="1"
-                android:background="@drawable/input_pill"
+                android:background="@drawable/input_bar"
                 android:hint="https://claude.ai/duet/chan_…"
                 android:importantForAutofill="no"
                 android:inputType="textUri"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:singleLine="true"
-                android:textColor="?attr/hText"
-                android:textColorHint="?attr/hMuted"
+                android:textColor="@color/bar_text"
+                android:textColorHint="@color/bar_hint"
                 android:textSize="14sp" />
 
             <Button

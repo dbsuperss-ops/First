@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 입력창 그라데이션(사용자가 준 디자인에서 뽑은 색) -->
+    <color name="bar_start">#F4E2C0</color>
+    <color name="bar_center">#BDEDCD</color>
+    <color name="bar_end">#62D1B1</color>
+    <color name="bar_text">#1D3A32</color>
+    <color name="bar_hint">#4A6A60</color>
+</resources>

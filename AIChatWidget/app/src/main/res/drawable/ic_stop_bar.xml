@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 진행 중 멈추기: 같은 결의 흰 X -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp" android:height="20dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#2E1F4A40" android:strokeWidth="3.4" android:strokeLineCap="round"
+        android:pathData="M6.5,7.1L17.5,18.1M17.5,7.1L6.5,18.1" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M6.5,6.5L17.5,17.5M17.5,6.5L6.5,17.5" />
+</vector>

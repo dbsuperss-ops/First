@@ -607,7 +607,7 @@ class ChatActivity : Activity() {
         val showActions = between && debateActions.visibility != View.VISIBLE
         debateActions.visibility = if (between) View.VISIBLE else View.GONE
         if (showActions) Motion.popIn(debateActions, 16 * resources.displayMetrics.density)
-        send.setImageResource(if (running) R.drawable.ic_close else R.drawable.ic_send)
+        send.setImageResource(if (running) R.drawable.ic_stop_bar else R.drawable.ic_send_bar)
         send.contentDescription = when {
             running -> "이번 라운드 멈추기"
             between -> "덧붙인 말과 함께 다음 라운드"

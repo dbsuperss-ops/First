@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 입력창: 복숭아색에서 민트로 번지는 알약(사용자가 준 디자인). 위쪽은 살짝 밝게 빛을 받는다. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:drawable="@drawable/input_bar_focused" />
+    <item android:drawable="@drawable/input_bar_base" />
+</selector>

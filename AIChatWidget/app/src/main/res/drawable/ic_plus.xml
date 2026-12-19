@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 첨부: 둥근 끝의 흰 더하기. 밝은 바탕에서도 보이게 아래에 옅은 그림자를 깐다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp" android:height="20dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#2E1F4A40" android:strokeWidth="3.4" android:strokeLineCap="round"
+        android:pathData="M12,5.6V19.6M5,12.6H19" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M12,5V19M5,12H19" />
+</vector>

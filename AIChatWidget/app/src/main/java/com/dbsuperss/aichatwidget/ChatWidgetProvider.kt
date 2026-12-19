@@ -185,15 +185,13 @@ class ChatWidgetProvider : AppWidgetProvider() {
                 // 토론은 한 앱의 대화가 아니라서 새로고침·앱 열기가 없다
                 v.setViewVisibility(id, if (debate) View.GONE else View.VISIBLE)
             }
-            v.setInt(R.id.input_hint, "setBackgroundResource", skin.input)
-            v.setTextColor(R.id.input_hint, muted)
+            // 입력창은 테마와 상관없이 같은 그라데이션이라 글자색도 고정
+            v.setTextColor(R.id.input_hint, context.getColor(R.color.bar_hint))
             v.setTextViewText(R.id.input_hint, when {
                 between -> "다음 라운드 또는 마무리"
                 debate -> "토론 주제 입력"
                 else -> "${mode.label}에게 메시지"
             })
-            v.setInt(R.id.btn_compose, "setBackgroundResource", skin.send)
-            v.setInt(R.id.btn_compose, "setColorFilter", context.getColor(skin.onAccent))
             v.setTextColor(R.id.conversation_empty, muted)
             v.setTextViewText(
                 R.id.conversation_empty,

@@ -15,7 +15,7 @@ enum class UiTheme(
         "Refract", R.style.Theme_Hall_Refract, R.style.Theme_Hall_Popup_Refract,
         WidgetSkin(
             bg = R.drawable.w_bg_r, track = R.drawable.w_track_r, selected = R.drawable.w_sel_r, idle = R.drawable.w_idle_r,
-            input = R.drawable.w_input_r, send = R.drawable.w_send_r, icon = R.drawable.w_icon_r,
+            icon = R.drawable.w_icon_r,
             bubbleMe = R.drawable.w_bubble_me_r, bubbleAgent = R.drawable.w_bubble_agent_r,
             text = R.color.refract_text, muted = R.color.refract_muted, accent = R.color.refract_accent, onAccent = R.color.refract_on_accent,
         ),
@@ -24,7 +24,7 @@ enum class UiTheme(
         "Midnight", R.style.Theme_Hall_Midnight, R.style.Theme_Hall_Popup_Midnight,
         WidgetSkin(
             bg = R.drawable.w_bg_m, track = R.drawable.w_track_m, selected = R.drawable.w_sel_m, idle = R.drawable.w_idle_m,
-            input = R.drawable.w_input_m, send = R.drawable.w_send_m, icon = R.drawable.w_icon_m,
+            icon = R.drawable.w_icon_m,
             bubbleMe = R.drawable.w_bubble_me_m, bubbleAgent = R.drawable.w_bubble_agent_m,
             text = R.color.midnight_text, muted = R.color.midnight_muted, accent = R.color.midnight_accent, onAccent = R.color.midnight_on_accent,
         ),
@@ -33,7 +33,7 @@ enum class UiTheme(
         "Glass", R.style.Theme_Hall_Glass, R.style.Theme_Hall_Popup_Glass,
         WidgetSkin(
             bg = R.drawable.w_bg_g, track = R.drawable.w_track_g, selected = R.drawable.w_sel_g, idle = R.drawable.w_idle_g,
-            input = R.drawable.w_input_g, send = R.drawable.w_send_g, icon = R.drawable.w_icon_g,
+            icon = R.drawable.w_icon_g,
             bubbleMe = R.drawable.w_bubble_me_g, bubbleAgent = R.drawable.w_bubble_agent_g,
             text = R.color.glass_text, muted = R.color.glass_muted, accent = R.color.glass_accent, onAccent = R.color.glass_on_accent,
         ),
@@ -43,7 +43,7 @@ enum class UiTheme(
         "Auto", R.style.Theme_Hall_Auto, R.style.Theme_Hall_Popup_Auto,
         WidgetSkin(
             bg = R.drawable.w_bg_a, track = R.drawable.w_track_a, selected = R.drawable.w_sel_a, idle = R.drawable.w_idle_a,
-            input = R.drawable.w_input_a, send = R.drawable.w_send_a, icon = R.drawable.w_icon_a,
+            icon = R.drawable.w_icon_a,
             bubbleMe = R.drawable.w_bubble_me_a, bubbleAgent = R.drawable.w_bubble_agent_a,
             text = R.color.auto_text, muted = R.color.auto_muted, accent = R.color.auto_accent, onAccent = R.color.auto_on_accent,
         ),
@@ -51,7 +51,7 @@ enum class UiTheme(
 }
 
 data class WidgetSkin(
-    val bg: Int, val track: Int, val selected: Int, val idle: Int, val input: Int, val send: Int, val icon: Int,
+    val bg: Int, val track: Int, val selected: Int, val idle: Int, val icon: Int,
     val bubbleMe: Int, val bubbleAgent: Int,
     val text: Int, val muted: Int, val accent: Int, val onAccent: Int,
 )
