@@ -119,6 +119,8 @@ class ChatWidgetProvider : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.btn_refresh, broadcast(context, ACTION_REFRESH, null, 10))
             val open = Intent(Intent.ACTION_VIEW, Uri.parse(store.openUrl(store.mode)))
             v.setOnClickPendingIntent(R.id.btn_open, PendingIntent.getActivity(context, 20 + store.mode.ordinal, open, FLAGS))
+            val settings = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            v.setOnClickPendingIntent(R.id.btn_settings, PendingIntent.getActivity(context, 25, settings, FLAGS))
 
             // 위젯 빈 곳·입력창을 누르면 위젯 전체가 눌린 것으로 처리된다.
             // 그러면 런처가 위젯 전체의 화면 위치(sourceBounds)를 넘겨 주고, 대화창이 그 자리에서 펼쳐진다.
@@ -179,7 +181,7 @@ class ChatWidgetProvider : AppWidgetProvider() {
                 v.setViewVisibility(R.id.icon_debate, View.GONE)
                 v.setViewVisibility(R.id.label_debate, View.VISIBLE)
             }
-            for (id in listOf(R.id.btn_refresh, R.id.btn_open)) {
+            for (id in listOf(R.id.btn_refresh, R.id.btn_open, R.id.btn_settings)) {
                 v.setInt(id, "setBackgroundResource", skin.icon)
                 v.setInt(id, "setColorFilter", muted)
                 // 토론은 한 앱의 대화가 아니라서 새로고침·앱 열기가 없다

@@ -112,6 +112,8 @@ class ChatActivity : Activity() {
         val open = findViewById<ImageButton>(R.id.btn_open)
         openBtn = open
         open.setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(store.openUrl(store.mode)))) }
+        val settings = findViewById<ImageButton>(R.id.btn_settings)
+        settings.setOnClickListener { startActivity(Intent(this, MainActivity::class.java)) }
         val attach = findViewById<ImageButton>(R.id.btn_attach)
         attachBtn = attach
         attach.setOnClickListener { pickFile() }
@@ -137,7 +139,7 @@ class ChatActivity : Activity() {
             }
         }
         Motion.pressable(tabDuet, tabDots, tabDebate, depth = 0.95f)
-        Motion.pressable(open, attach, send, depth = 0.86f)
+        Motion.pressable(open, settings, attach, send, depth = 0.86f)
 
         anchor = resolveAnchor()
         if (anchor != null) {

@@ -138,6 +138,15 @@
             android:contentDescription="앱에서 열기"
             android:padding="9dp"
             android:src="@drawable/ic_open" />
+
+        <ImageView
+            android:id="@+id/btn_settings"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/w_icon_r"
+            android:contentDescription="설정"
+            android:padding="9dp"
+            android:src="@drawable/ic_settings" />
     </LinearLayout>
 
     <!-- 위젯에서 바로 스크롤되는 대화 목록 -->
